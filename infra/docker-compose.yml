@@ -1,0 +1,71 @@
+services:
+  postgres:
+    image: timescale/timescaledb-ha:pg16
+    container_name: voltflow-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-voltflow}
+      POSTGRES_USER: ${POSTGRES_USER:-voltflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-voltflow_dev_pw}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pg_data:/home/postgres/pgdata/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-voltflow} -d ${POSTGRES_DB:-voltflow}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: voltflow-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Tesla 공식 Fleet Telemetry 서버 (mTLS 인증서 준비 후: docker compose --profile tesla up -d)
+  fleet-telemetry:
+    image: tesla/fleet-telemetry:latest
+    container_name: voltflow-fleet-telemetry
+    profiles: ["tesla"]
+    restart: unless-stopped
+    ports:
+      - "4443:443"
+    volumes:
+      - ./fleet-telemetry/config.json:/etc/fleet-telemetry/config.json:ro
+      - ./fleet-telemetry/certs:/etc/fleet-telemetry/certs:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  # Tesla 공식 Vehicle Command HTTP Proxy (ECDSA 개인키 준비 후 실행)
+  vehicle-command-proxy:
+    image: tesla/vehicle-command:latest
+    container_name: voltflow-command-proxy
+    profiles: ["tesla"]
+    restart: unless-stopped
+    command:
+      - tesla-http-proxy
+      - -tls-key=/certs/tls-key.pem
+      - -cert=/certs/tls-cert.pem
+      - -key-file=/certs/tesla-private-key.pem
+      - -host=0.0.0.0
+      - -port=4444
+    ports:
+      - "4444:4444"
+    volumes:
+      - ./vehicle-command-proxy/certs:/certs:ro
+
+volumes:
+  pg_data:
+  redis_data:

@@ -1,0 +1,24 @@
+{
+  "host": "0.0.0.0",
+  "port": 443,
+  "log_level": "info",
+  "json_log_enable": true,
+  "namespace": "voltflow",
+  "reliable_ack": true,
+  "transmit_decoded_records": true,
+  "records": {
+    "V": ["redis"],
+    "alerts": ["redis"],
+    "errors": ["redis"],
+    "connectivity": ["redis"]
+  },
+  "redis": {
+    "address": "redis:6379",
+    "db": 0,
+    "stream_max_length": 50000
+  },
+  "tls": {
+    "server_cert": "/etc/fleet-telemetry/certs/server.crt",
+    "server_key": "/etc/fleet-telemetry/certs/server.key"
+  }
+}

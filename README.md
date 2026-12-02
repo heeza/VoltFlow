@@ -6,7 +6,7 @@ VoltFlow는 **Tesla Fleet Telemetry(실시간 스트리밍)**와 **BLE(저전력
 
 ---
 
-## 설계 문서 목차 (Architecture & Planning Docs)
+## 1. 설계 문서 목차 (Architecture & Planning Docs)
 
 | 문서 | 핵심 내용 |
 | :--- | :--- |
@@ -18,7 +18,32 @@ VoltFlow는 **Tesla Fleet Telemetry(실시간 스트리밍)**와 **BLE(저전력
 
 ---
 
-## 기술 스택 요약
-- **Mobile**: Flutter (iOS / Android) + Swift / Kotlin Native Bridge (BLE Protobuf, WidgetKit / Glance, Watch)
-- **Backend**: Node.js (TypeScript, NestJS) + BullMQ + Tesla Official `fleet-telemetry` & `vehicle-command-proxy` (Go)
-- **Database**: PostgreSQL 16 + TimescaleDB + PostGIS, Redis 7
+## 2. 인터랙티브 UI/UX 프로토타입 확인
+
+별도 빌드나 서버 없이 브라우저에서 바로 열어서 클릭·체험할 수 있습니다.
+- 파일 위치: [`prototype/index.html`](prototype/index.html)
+- 포함 화면: 홈/BLE 0.5초 제어 & 내비 브릿지, 한국형 충전비 정산 & SNS 공유 영수증, 배터리 SOH 백분위 & 주행 로그, 복합 자동화 빌더 & 안전 알림
+
+---
+
+## 3. Phase 1 로컬 개발 환경 실행
+
+### 인프라 실행 (TimescaleDB + PostGIS + Redis)
+```bash
+cd infra
+docker compose up -d
+# Tesla 공식 Fleet Telemetry & Command Proxy까지 함께 실행 시 (인증서 배치 후):
+# docker compose --profile tesla up -d
+```
+
+### 백엔드 API 실행 및 테스트 (NestJS)
+```bash
+cd apps/backend
+cp .env.example .env
+npm install
+npm test        # 핵심 도메인 엔진 단위 테스트 실행
+npm run start:dev
+```
+- 헬스 체크: `GET http://localhost:3000/api/v1/health`
+- 차량 상태 조회 (Sleep Guard): `GET http://localhost:3000/api/v1/vehicles/demo-1/state`
+- 한국 충전 사업자 프리셋: `GET http://localhost:3000/api/v1/charging/kr-providers`
