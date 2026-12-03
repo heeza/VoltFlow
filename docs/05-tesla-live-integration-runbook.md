@@ -1,0 +1,134 @@
+# 05. Tesla live integration 런북
+
+이 문서는 `docs/02`의 OAuth, Virtual Key, Fleet Telemetry 설계를 코드로 올린 **스캐폴딩**의 운영 절차다. `voltflow.kr`은 아직 등록되지 않았다. 호스트는 환경 변수로만 바꾸고, 기본값은 설계상의 `api.voltflow.kr` / `telemetry.voltflow.kr`이다.
+
+## 1. 지금 되는 것
+
+| 조각 | 구현 | 기본 동작 |
+| :--- | :--- | :--- |
+| 공개 키 | `GET /.well-known/appspecific/com.tesla.3p.public-key.pem` | `TESLA_PUBLIC_KEY_PATH` 또는 `TESLA_PUBLIC_KEY_PEM`의 ECDSA P-256 공개 키만 제공. 개인 키 PEM은 거절 |
+| OAuth 2.0 PKCE | `GET /api/v1/auth/tesla/authorize`, `GET`/`POST /api/v1/auth/tesla/callback` | 스코프 `openid offline_access vehicle_device_data vehicle_location vehicle_cmds vehicle_charging_cmds`. code_verifier는 서버에만 저장. 토큰은 AES-256-GCM |
+| Virtual Key | `GET /api/v1/vehicles/:id/virtual-key` | 딥링크 `https://tesla.com/_ak/<TESLA_DOMAIN>`. `vin` 쿼리를 붙이지 않음 |
+| Telemetry 설정 | `POST /api/v1/vehicles/:id/telemetry/enable` | 차주가 Tesla 앱에서 승인했다고 표시한 뒤에만 진행. `TESLA_FLEET_API_ENABLED=true`가 아니면 `POST /api/1/vehicles/fleet_telemetry_config`를 보내지 않음 |
+| 수신 워커 | `TELEMETRY_WORKER_ENABLED=true` | 공식 `fleet-telemetry`의 Redis pub/sub(`voltflow_V_*`)를 `stream:telemetry:raw`로 옮기고 consumer group으로 읽어 `telemetry_samples` / `drives` / `charges`에 기록 |
+
+`TESLA_FLEET_API_ENABLED`의 기본값은 `false`다. 테스트와 CI는 이 값을 바꾸지 않는다.
+
+## 2. 아직 하지 않은 것
+
+- Tesla Developer 앱을 등록하지 않았다. 클라이언트 ID/시크릿은 placeholder다.
+- 도메인을 구매하거나 DNS를 연결하지 않았다.
+- 파트너 등록 API를 실제로 호출하지 않는다. 스크립트 기본값은 dry-run이다.
+- 실제 차량과 Virtual Key를 페어링하지 않는다. 차량 명령(`wake_up`, `signed_command`, 문/트렁크/공조)을 보내지 않는다.
+- 실제 VIN으로 `fleet_telemetry_config`를 보내지 않는다. 응답 본문에도 vehicle ref와 access token을 넣지 않는다.
+- Fleet Telemetry mTLS 인증서를 발급하지 않았다. 차가 `telemetry.voltflow.kr:443`으로 접속하는 단계는 인증서와 공개 호스트가 생긴 뒤다.
+- OAuth `id_token` 서명을 Tesla JWKS로 검증하지 않는다. `sub`만 payload에서 읽는다.
+- `GET /api/1/vehicles`로 차량 목록을 동기화하지 않는다. 차량 행은 운영자가 DB에 넣은 뒤에야 텔레메트리와 매칭된다.
+- access token 자동 갱신 스케줄러가 없다. `TeslaOAuthService.refreshStoredAccount()`는 라이브 플래그가 켜져 있을 때만 호출할 수 있고 HTTP 라우트는 없다.
+- 충전 세션이 끝나도 한국형 요금 정산 워커를 자동 실행하지 않는다. 기존 `ChargeCostService`는 그대로 두고, 세션 종료 이벤트만 기록한다.
+- 워커를 재시작하면 주차 2분 타이머(`pendingParkSince`)는 메모리에만 있어서 다시 2분을 센다.
+- Phase 1 데모 상태 API(`GET /api/v1/vehicles/demo-1/state`)와 데모 명령 라우트는 Tesla를 호출하지 않는다.
+
+## 3. 로컬에서 테스트
+
+Tesla 자격 증명, 도메인, Docker, Redis, Postgres 없이 실행한다.
+
+```bash
+cd apps/backend
+npm install
+npm test
+```
+
+개발용 키 쌍은 저장소 밖에 둔다. 기본 출력 경로는 gitignore된 `infra/vehicle-command-proxy/certs/`다.
+
+```bash
+scripts/tesla/generate-dev-keypair.sh
+```
+
+개인 키 파일 내용을 출력하지 않는다. 공개 키만 `TESLA_PUBLIC_KEY_PATH`로 가리킨다.
+
+## 4. 공개 키와 파트너 등록
+
+1. `openssl ecparam -name prime256v1`로 만든 공개 키를 `https://<TESLA_DOMAIN>/.well-known/appspecific/com.tesla.3p.public-key.pem`에서 HTTPS로 제공한다. 개인 키는 AWS KMS 또는 Secrets Manager에 두고 `vehicle-command-proxy`의 `-key-file`로만 마운트한다.
+2. Tesla Developer Portal에서 앱을 만들고 Redirect URI를 `TESLA_REDIRECT_URI`와 같게 맞춘다. 설계 기본값은 `https://api.voltflow.kr/api/v1/auth/tesla/callback`이다.
+3. 파트너 등록은 사람이 직접 실행한다.
+
+```bash
+set -a
+source apps/backend/.env
+set +a
+scripts/tesla/register-partner.sh                 # dry-run. 시크릿은 set(len=N)으로만 보인다
+TESLA_PARTNER_REGISTER_CONFIRM=yes scripts/tesla/register-partner.sh --execute
+```
+
+`--execute`는 `CI=true` 또는 `GITHUB_ACTIONS=true`이면 종료 코드 2로 거절한다. 호출은 다음 두 단계다.
+
+- `POST https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token` (`grant_type=client_credentials`)
+- `POST <TESLA_FLEET_API_BASE_URL>/api/1/partner_accounts` body `{"domain":"<TESLA_DOMAIN>"}`
+
+한국 오너 트래픽의 기본 Fleet API 베이스는 설계서와 같이 `https://fleet-api.prd.na.vn.cloud.tesla.com`이다. EU 차량을 받을 경우 그 리전 베이스로 파트너 등록을 한 번 더 해야 한다. 등록 확인은 `GET /api/1/partner_accounts/public_key?domain=<TESLA_DOMAIN>`이다. 스크립트의 `--execute`가 상태 코드만 출력한다.
+
+## 5. OAuth
+
+앱은 `GET /api/v1/auth/tesla/authorize?userId=<voltflow-user-id>`로 받은 `authorizationUrl`을 연다. PKCE S256 verifier는 10분 동안 서버(기본 메모리, 다중 인스턴스는 `TESLA_OAUTH_STATE_STORE=redis`)에만 있다. 콜백은 state로 verifier를 찾고, 토큰 URL로만 교환한다.
+
+토큰 저장 형식은 `version(1) || iv(12) || tag(16) || ciphertext`이고 AAD는 `voltflow-tesla-token-v1`이다. `TESLA_PERSISTENCE=postgres`일 때 `tesla_accounts.access_token_enc` / `refresh_token_enc`에 암호문을 넣는다. 평문 토큰은 응답과 로그에 넣지 않는다.
+
+프로덕션(`NODE_ENV=production`)에서는 `.env.example`의 0으로 채운 `TOKEN_ENCRYPTION_KEY`를 거절한다. 키는 `openssl rand -hex 32`로 만든다.
+
+`userId`는 아직 VoltFlow 로그인 세션이 아니라 쿼리 파라미터다. 출시 전에 인증된 사용자 ID로 바꿔야 한다. 콜백에서 클라이언트가 보낸 userId는 받지 않는다.
+
+차량 목록 조회는 라이브 플래그가 켜져 있어도 콜백에서 호출하지 않는다 (`vehiclesSync.attempted: false`).
+
+## 6. Virtual Key
+
+`GET /api/v1/vehicles/<id>/virtual-key`가 딥링크를 준다. 차주가 차 근처에서 Tesla 앱으로 링크를 열고, 필요하면 카드키를 태그해 승인한다. 이 API는 그 승인을 대신하지 않고 차량 명령을 보내지 않는다.
+
+승인을 마친 뒤:
+
+```http
+POST /api/v1/vehicles/<id>/telemetry/enable
+Content-Type: application/json
+
+{"ownerApprovedInTeslaApp": true}
+```
+
+`ownerApprovedInTeslaApp`이 true가 아니면 설정 요청을 만들지 않는다. true여도 기본 설정에서는 `telemetryDispatched: false`, `reason: "live_tesla_api_disabled"`다.
+
+라이브 플래그를 켠 뒤에만, 그리고 `vehicles` 행과 만료되지 않은 access token이 있을 때만 vehicle-command proxy로 다음을 보낸다.
+
+```http
+POST {TESLA_COMMAND_PROXY_URL}/api/1/vehicles/fleet_telemetry_config
+```
+
+프록시가 개인 키로 설정에 서명하고 Fleet API로 전달한다. 직접 `fleet_telemetry_config_jws`를 만들지 않는다. 구독 필드는 `docs/02`의 배터리, 주행, 위치, 공조, 보안 시그널이고 `PedalPosition`은 넣지 않는다. `prefer_typed`는 2025-08 이후 차량이 무시하고 항상 typed 값을 보내므로 요청에 넣지 않는다.
+
+## 7. Fleet Telemetry 수신
+
+`infra/docker-compose.yml`의 `tesla` 프로필이 공식 `tesla/fleet-telemetry`와 `tesla/vehicle-command`를 그대로 쓴다. 현재 공식 서버는 Redis Streams가 아니라 pub/sub 채널 `voltflow_V_{...}`로 JSON을 발행한다 (`transmit_decoded_records: true`, `publish_vin_topics: true`). 설계서의 consumer group을 유지하기 위해 워커가 그 메시지를 `stream:telemetry:raw`에 `XADD`하고 그룹 `voltflow-telemetry`로 소비한다. 채널 이름은 로그에 남기지 않는다.
+
+```bash
+cd infra
+docker compose --profile tesla up -d
+cd ../apps/backend
+TELEMETRY_WORKER_ENABLED=true TESLA_PERSISTENCE=postgres npm run start:telemetry-worker
+```
+
+`telemetry.samples`에 쓰기 전에 `vehicles.vin`으로 차량을 찾는다. 행이 없으면 메시지는 집계만 하고 ack한다. 거리/속도는 Tesla 신호 단위(마일, mph)를 km / km/h로 바꿔 저장한다. `TELEMETRY_DISTANCE_UNIT=km`이면 변환하지 않는다.
+
+주행은 기어 D/R에서 시작하고, P가 2분 유지되면 `drives`를 마감한다. 충전은 `Charging`/`Starting`에서 시작하고 `Complete`/`Disconnected`/`Stopped`/`NoPower`에서 마감한다. 충전 전력량은 샘플을 합산하지 않고 차량이 보고한 세션 누적값의 마지막 값을 쓴다.
+
+기존 DB 볼륨은 `infra/db/init/02-tesla-live.sql`의 unique index를 한 번 적용해야 `tesla_accounts` upsert가 동작한다.
+
+## 8. 출시 체크리스트
+
+1. 도메인과 TLS (API 호스트, telemetry 호스트)를 준비한다.
+2. `.well-known` 공개 키가 차량과 Tesla 등록 서버에서 열린다.
+3. Developer Portal Redirect URI, 클라이언트 ID/시크릿, `TOKEN_ENCRYPTION_KEY`를 시크릿 매니저에 둔다. `NODE_ENV=production`.
+4. 파트너 등록을 NA(필요하면 EU)에 대해 `--execute`로 한 번 실행하고 public key 확인 상태 코드를 본다.
+5. 차주 OAuth 후, 차 옆에서 Virtual Key를 승인한다.
+6. `TESLA_FLEET_API_ENABLED=true`로 telemetry config를 command proxy를 통해 보낸다.
+7. mTLS 서버 인증서와 CA를 `TESLA_TELEMETRY_CA_*` 및 `infra/fleet-telemetry/certs/`에 둔다. 개인 키 파일은 커밋하지 않는다.
+8. 워커 로그에 `telemetry_worker_retry`가 없고 `telemetry_samples`에 행이 쌓이는지 확인한다.
+
+어떤 단계에서도 VIN, 개인 키, 클라이언트 시크릿, 토큰 평문을 git에 넣지 않는다.

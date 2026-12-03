@@ -34,6 +34,9 @@ services:
       retries: 10
 
   # Tesla 공식 Fleet Telemetry 서버 (mTLS 인증서 준비 후: docker compose --profile tesla up -d)
+  # 현재 공식 이미지는 Redis pub/sub로 발행한다. NestJS 워커가 voltflow_V_* 를
+  # stream:telemetry:raw 로 옮긴 뒤 TimescaleDB에 적재한다. 인증서와 로컬 config.json
+  # 오버라이드는 gitignore 된다.
   fleet-telemetry:
     image: tesla/fleet-telemetry:latest
     container_name: voltflow-fleet-telemetry
@@ -42,7 +45,7 @@ services:
     ports:
       - "4443:443"
     volumes:
-      - ./fleet-telemetry/config.json:/etc/fleet-telemetry/config.json:ro
+      - ./fleet-telemetry/config.example.json:/etc/fleet-telemetry/config.json:ro
       - ./fleet-telemetry/certs:/etc/fleet-telemetry/certs:ro
     depends_on:
       redis:

@@ -6,8 +6,10 @@ import { ChargeCostService } from './modules/charging/charge-cost.service';
 import { NavBridgeController } from './modules/nav-bridge/nav-bridge.controller';
 import { NavBridgeService } from './modules/nav-bridge/nav-bridge.service';
 import { AutomationEvaluatorService } from './modules/automation/automation-evaluator.service';
+import { TeslaModule } from './modules/tesla/tesla.module';
 
 @Module({
+  imports: [TeslaModule],
   controllers: [
     HealthController,
     VehiclesController,

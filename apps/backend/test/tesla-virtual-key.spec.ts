@@ -1,0 +1,163 @@
+import { randomBytes } from 'crypto';
+import { describe, expect, it } from 'vitest';
+import { encryptToken } from '../src/modules/tesla/crypto/token-cipher';
+import { FleetTelemetryClient } from '../src/modules/tesla/fleet/fleet-api.client';
+import { VOLTFLOW_TELEMETRY_FIELDS } from '../src/modules/tesla/fleet/fleet-telemetry-config';
+import type { HttpRequest, HttpTransport } from '../src/modules/tesla/http/http-transport';
+import { loadTeslaConfig, type TeslaConfig } from '../src/modules/tesla/tesla.config';
+import { MemoryVehicleFlagStore } from '../src/modules/tesla/virtual-key/vehicle-flag.store';
+import {
+  PostgresVehicleCredentialLookup,
+  VEHICLE_DISPATCH_SQL,
+  type VehicleCredentialLookup,
+} from '../src/modules/tesla/virtual-key/vehicle-credential.lookup';
+import { VirtualKeyService } from '../src/modules/tesla/virtual-key/virtual-key.service';
+
+const VEHICLE_ID = '11111111-1111-4111-8111-111111111111';
+const VEHICLE_REF = 'vehicle-ref-alpha';
+const ACCESS = 'test-access-token';
+
+function config(overrides: NodeJS.ProcessEnv = {}): TeslaConfig {
+  return loadTeslaConfig({
+    NODE_ENV: 'test',
+    TESLA_DOMAIN: 'api.voltflow.kr',
+    TESLA_FLEET_API_ENABLED: 'false',
+    TESLA_COMMAND_PROXY_URL: 'https://localhost:4444',
+    TESLA_TELEMETRY_HOST: 'telemetry.voltflow.kr',
+    TOKEN_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
+    ...overrides,
+  });
+}
+
+function recordingTransport(): HttpTransport & { calls: HttpRequest[] } {
+  const calls: HttpRequest[] = [];
+  return {
+    calls,
+    request: async (input) => {
+      calls.push(input);
+      return { status: 200, body: '{"response":{"updated_vehicles":1}}' };
+    },
+  };
+}
+
+describe('Virtual Key pairing and fleet telemetry config', () => {
+  it('returns the Tesla app deep link and does not issue a command', () => {
+    const transport = recordingTransport();
+    const service = new VirtualKeyService(
+      config(),
+      new FleetTelemetryClient(config(), transport),
+      new MemoryVehicleFlagStore(),
+      { findForDispatch: async () => { throw new Error('should_not_lookup'); } },
+    );
+
+    const link = service.pairingLink('demo-1');
+    expect(link.deepLink).toBe('https://tesla.com/_ak/api.voltflow.kr');
+    expect(link.deepLink.includes('?')).toBe(false);
+    expect(link.publicKeyUrl).toBe('https://api.voltflow.kr/.well-known/appspecific/com.tesla.3p.public-key.pem');
+    expect(link.commandsIssued).toBe(false);
+    expect(link.instructions.toLowerCase()).toContain('near the car');
+    expect(transport.calls).toHaveLength(0);
+  });
+
+  it('does not call Tesla until the owner approves and the live flag is on', async () => {
+    const transport = recordingTransport();
+    const flags = new MemoryVehicleFlagStore();
+    const service = new VirtualKeyService(
+      config(),
+      new FleetTelemetryClient(config(), transport),
+      flags,
+      { findForDispatch: async () => { throw new Error('should_not_lookup'); } },
+    );
+
+    const waiting = await service.enableTelemetry('demo-1', false);
+    expect(waiting.reason).toBe('owner_approval_required');
+    expect(waiting.telemetryDispatched).toBe(false);
+    expect(waiting.commandsIssued).toBe(false);
+    expect(flags.isPaired('demo-1')).toBe(false);
+
+    const approved = await service.enableTelemetry('demo-1', true);
+    expect(approved.reason).toBe('live_tesla_api_disabled');
+    expect(approved.virtualKeyPairedLocally).toBe(true);
+    expect(approved.telemetryDispatched).toBe(false);
+    expect(approved.teslaAccepted).toBe(false);
+    expect(approved.preparedRequest.path).toBe('/api/1/vehicles/fleet_telemetry_config');
+    expect(approved.preparedRequest.config.fields).toContain('Location');
+    expect(approved.preparedRequest.config.fields).toContain('BatteryLevel');
+    expect(approved.preparedRequest.config.fields).not.toContain('PedalPosition');
+    expect(JSON.stringify(approved).includes(VEHICLE_REF)).toBe(false);
+    expect(transport.calls).toHaveLength(0);
+  });
+
+  it('posts fleet_telemetry_config through the command proxy only for a stored ref', async () => {
+    const live = config({ TESLA_FLEET_API_ENABLED: 'true', TESLA_TELEMETRY_CA_PEM: 'TEST-CA-PLACEHOLDER' });
+    const transport = recordingTransport();
+    const client = new FleetTelemetryClient(live, transport);
+    const disabled = await client.configure({ accessToken: ACCESS, vehicleRefs: [VEHICLE_REF] });
+    expect(disabled.dispatched).toBe(true);
+
+    const off = new FleetTelemetryClient(config(), transport);
+    transport.calls.length = 0;
+    const skipped = await off.configure({ accessToken: ACCESS, vehicleRefs: [VEHICLE_REF] });
+    expect(skipped).toMatchObject({ dispatched: false, reason: 'live_tesla_api_disabled' });
+    expect(transport.calls).toHaveLength(0);
+
+    const sent = await client.configure({ accessToken: ACCESS, vehicleRefs: [VEHICLE_REF] });
+    expect(sent.teslaAccepted).toBe(true);
+    expect(transport.calls).toHaveLength(1);
+    expect(transport.calls[0].url).toBe('https://localhost:4444/api/1/vehicles/fleet_telemetry_config');
+    expect(transport.calls[0].url.includes('fleet-api.prd')).toBe(false);
+    const body = JSON.parse(transport.calls[0].body ?? '{}') as {
+      vins: string[];
+      config: { hostname: string; ca: string; fields: Record<string, unknown> };
+    };
+    expect(body.vins).toEqual([VEHICLE_REF]);
+    expect(body.config.hostname).toBe('telemetry.voltflow.kr');
+    expect(body.config.ca).toBe('TEST-CA-PLACEHOLDER\n');
+    expect(body.config.fields.PedalPosition).toBeUndefined();
+    expect(Object.keys(VOLTFLOW_TELEMETRY_FIELDS)).toContain('Gear');
+  });
+
+  it('dispatches from stored ciphertext without returning the token or vehicle ref', async () => {
+    const live = config({ TESLA_FLEET_API_ENABLED: 'true' });
+    const ciphertext = encryptToken(ACCESS, live.tokenEncryptionKey!);
+    const lookup = new PostgresVehicleCredentialLookup(
+      {
+        query: async (sql: string, params?: unknown[]) => {
+          expect(sql).toBe(VEHICLE_DISPATCH_SQL);
+          expect(params).toEqual([VEHICLE_ID]);
+          return {
+            rows: [
+              {
+                vehicle_ref: VEHICLE_REF,
+                access_token_enc: ciphertext,
+                token_expires_at: new Date(Date.now() + 60_000).toISOString(),
+              },
+            ],
+          };
+        },
+      },
+      live,
+    );
+    const transport = recordingTransport();
+    const service = new VirtualKeyService(live, new FleetTelemetryClient(live, transport), new MemoryVehicleFlagStore(), lookup);
+
+    const result = await service.enableTelemetry(VEHICLE_ID, true);
+    expect(result.telemetryDispatched).toBe(true);
+    expect(result.teslaAccepted).toBe(true);
+    expect(JSON.stringify(result).includes(ACCESS)).toBe(false);
+    expect(JSON.stringify(result).includes(VEHICLE_REF)).toBe(false);
+    expect(transport.calls[0].headers.Authorization).toBe(`Bearer ${ACCESS}`);
+    expect(transport.calls[0].body?.includes(VEHICLE_REF)).toBe(true);
+  });
+
+  it('does not dispatch an expired token', async () => {
+    const live = config({ TESLA_FLEET_API_ENABLED: 'true' });
+    const lookup: VehicleCredentialLookup = { findForDispatch: async () => 'expired' };
+    const transport = recordingTransport();
+    const service = new VirtualKeyService(live, new FleetTelemetryClient(live, transport), new MemoryVehicleFlagStore(), lookup);
+    const result = await service.enableTelemetry(VEHICLE_ID, true);
+    expect(result.reason).toBe('access_token_expired');
+    expect(result.telemetryDispatched).toBe(false);
+    expect(transport.calls).toHaveLength(0);
+  });
+});

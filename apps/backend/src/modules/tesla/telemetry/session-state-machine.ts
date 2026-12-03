@@ -1,0 +1,163 @@
+import { PARK_END_HOLD_MS } from '../tesla.constants';
+import type {
+  ChargeSession,
+  DriveSession,
+  ParsedSample,
+  SessionEffect,
+  SessionSnapshot,
+  VehicleSleepState,
+} from './telemetry.types';
+
+/**
+ * Drive / charge session reducer from docs/02 §3.2.
+ * A drive ends only after the gear stays in P for two minutes.
+ * Charge energy is the latest session total reported by the car, not a sum of samples.
+ */
+export function reduceSession(
+  prev: SessionSnapshot,
+  sample: ParsedSample,
+  ids: { driveId: string; chargeId: string },
+): { next: SessionSnapshot; effects: SessionEffect[] } {
+  const effects: SessionEffect[] = [];
+  let drive = prev.drive ? { ...prev.drive } : undefined;
+  let charge = prev.charge ? { ...prev.charge } : undefined;
+  const driving = sample.gear === 'D' || sample.gear === 'R';
+  const parked = sample.gear === 'P';
+  const chargingNow = sample.chargeState === 'Charging' || sample.chargeState === 'Starting';
+  const chargeDone =
+    sample.chargeState === 'Complete' ||
+    sample.chargeState === 'Disconnected' ||
+    sample.chargeState === 'Stopped' ||
+    sample.chargeState === 'NoPower';
+
+  if (driving && !drive) {
+    drive = {
+      id: ids.driveId,
+      startedAt: sample.ts,
+      startOdometerKm: sample.odometerKm,
+      startSoc: sample.batteryLevel,
+      startLat: sample.lat,
+      startLng: sample.lng,
+      pendingParkSince: null,
+      outsideTempSumC: 0,
+      outsideTempSamples: 0,
+      lastOdometerKm: sample.odometerKm,
+      lastSoc: sample.batteryLevel,
+      lastLat: sample.lat,
+      lastLng: sample.lng,
+    };
+    effects.push({ type: 'start_drive', drive: { ...drive } });
+  }
+
+  if (drive) {
+    if (sample.odometerKm != null) drive.lastOdometerKm = sample.odometerKm;
+    if (sample.batteryLevel != null) drive.lastSoc = sample.batteryLevel;
+    if (sample.lat != null && sample.lng != null) {
+      drive.lastLat = sample.lat;
+      drive.lastLng = sample.lng;
+    }
+    if (sample.outsideTempC != null) {
+      drive.outsideTempSumC += sample.outsideTempC;
+      drive.outsideTempSamples += 1;
+    }
+    if (parked) {
+      if (!drive.pendingParkSince) {
+        drive.pendingParkSince = sample.ts;
+      } else if (elapsedMs(drive.pendingParkSince, sample.ts) >= PARK_END_HOLD_MS) {
+        effects.push(completeDrive(drive, sample.ts));
+        drive = undefined;
+      }
+    } else if (sample.gear && sample.gear !== 'P') {
+      drive.pendingParkSince = null;
+    }
+  }
+
+  if (chargingNow && !charge) {
+    charge = {
+      id: ids.chargeId,
+      startedAt: sample.ts,
+      startSoc: sample.batteryLevel,
+      maxPowerKw: sample.chargerPowerKw,
+      energyAddedKwh: sample.chargeEnergyAddedKwh,
+      lat: sample.lat,
+      lng: sample.lng,
+      chargeType: sample.dcCharging ? 'DC_FAST' : 'AC_SLOW',
+      lastSoc: sample.batteryLevel,
+    };
+    effects.push({ type: 'start_charge', charge: { ...charge } });
+  }
+
+  if (charge && !chargeDone) {
+    if (sample.chargerPowerKw != null) {
+      charge.maxPowerKw =
+        charge.maxPowerKw == null ? sample.chargerPowerKw : Math.max(charge.maxPowerKw, sample.chargerPowerKw);
+    }
+    if (sample.chargeEnergyAddedKwh != null) charge.energyAddedKwh = sample.chargeEnergyAddedKwh;
+    if (sample.batteryLevel != null) charge.lastSoc = sample.batteryLevel;
+    if (sample.dcCharging) charge.chargeType = 'DC_FAST';
+    if (charge.lat == null && sample.lat != null && sample.lng != null) {
+      charge.lat = sample.lat;
+      charge.lng = sample.lng;
+    }
+  }
+
+  if (charge && chargeDone) {
+    if (sample.chargeEnergyAddedKwh != null) charge.energyAddedKwh = sample.chargeEnergyAddedKwh;
+    if (sample.batteryLevel != null) charge.lastSoc = sample.batteryLevel;
+    effects.push({
+      type: 'complete_charge',
+      charge: { ...charge },
+      endedAt: sample.ts,
+      endSoc: charge.lastSoc,
+      energyAddedKwh: charge.energyAddedKwh,
+    });
+    charge = undefined;
+  }
+
+  const currentState = resolveState(sample, driving, chargingNow, charge);
+  effects.push({ type: 'update_vehicle_state', state: currentState, seenAt: sample.ts });
+  return { next: { currentState, drive, charge }, effects };
+}
+
+function completeDrive(drive: DriveSession, endedAt: string): SessionEffect {
+  const endOdometerKm = drive.lastOdometerKm;
+  const distanceKm =
+    drive.startOdometerKm != null && endOdometerKm != null && endOdometerKm >= drive.startOdometerKm
+      ? roundTo(endOdometerKm - drive.startOdometerKm, 2)
+      : null;
+  const avgOutsideTempC =
+    drive.outsideTempSamples > 0 ? roundTo(drive.outsideTempSumC / drive.outsideTempSamples, 1) : null;
+  return {
+    type: 'complete_drive',
+    drive: { ...drive },
+    endedAt,
+    distanceKm,
+    endSoc: drive.lastSoc,
+    endOdometerKm,
+    avgOutsideTempC,
+    endLat: drive.lastLat,
+    endLng: drive.lastLng,
+  };
+}
+
+function resolveState(
+  sample: ParsedSample,
+  driving: boolean,
+  chargingNow: boolean,
+  charge: ChargeSession | undefined,
+): VehicleSleepState {
+  if (sample.serviceMode === true) return 'SERVICE_MODE';
+  if (driving) return 'DRIVING';
+  if (chargingNow || charge) return 'CHARGING';
+  return 'ONLINE_IDLE';
+}
+
+function elapsedMs(startIso: string, endIso: string): number {
+  const elapsed = Date.parse(endIso) - Date.parse(startIso);
+  return Number.isFinite(elapsed) ? elapsed : -1;
+}
+
+function roundTo(value: number, digits: number): number {
+  const factor = 10 ** digits;
+  return Math.round((value + Number.EPSILON) * factor) / factor;
+}

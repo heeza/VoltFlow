@@ -13,9 +13,9 @@
     "connectivity": ["redis"]
   },
   "redis": {
-    "address": "redis:6379",
+    "addrs": ["redis:6379"],
     "db": 0,
-    "stream_max_length": 50000
+    "publish_vin_topics": true
   },
   "tls": {
     "server_cert": "/etc/fleet-telemetry/certs/server.crt",
