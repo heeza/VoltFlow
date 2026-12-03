@@ -88,6 +88,11 @@ export async function runRedisTelemetryLoop(options: {
     });
     while (!options.stopped()) {
       const stats = await worker.pollOnce(200);
+      try {
+        await options.ingestion.expireParkHolds(new Date());
+      } catch {
+        console.error('telemetry_park_hold_sweep_failed');
+      }
       if (stats.failed > 0) await sleep(1000);
     }
   } finally {

@@ -10,6 +10,19 @@ export class RedisVehicleStateCache implements VehicleStateCache {
 
   constructor(@Inject(TESLA_CONFIG) private readonly config: TeslaConfig) {}
 
+  async get(vehicleRef: string): Promise<VehicleCacheSnapshot | null> {
+    if (!this.config.redisUrl) return null;
+    try {
+      const client = await this.connect();
+      const raw = await client.get(vehicleStateCacheKey(vehicleRef));
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as VehicleCacheSnapshot;
+      return parsed?.vehicleId ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
   async set(vehicleRef: string, snapshot: VehicleCacheSnapshot): Promise<void> {
     if (!this.config.redisUrl) return;
     try {

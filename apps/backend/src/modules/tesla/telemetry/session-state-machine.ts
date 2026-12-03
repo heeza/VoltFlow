@@ -61,14 +61,14 @@ export function reduceSession(
       drive.outsideTempSamples += 1;
     }
     if (parked) {
-      if (!drive.pendingParkSince) {
-        drive.pendingParkSince = sample.ts;
-      } else if (elapsedMs(drive.pendingParkSince, sample.ts) >= PARK_END_HOLD_MS) {
-        effects.push(completeDrive(drive, sample.ts));
-        drive = undefined;
-      }
-    } else if (sample.gear && sample.gear !== 'P') {
+      if (!drive.pendingParkSince) drive.pendingParkSince = sample.ts;
+    } else if (sample.gear != null) {
       drive.pendingParkSince = null;
+    }
+    // A later sample can omit Gear. The hold still ends once two minutes have passed.
+    if (drive.pendingParkSince && elapsedMs(drive.pendingParkSince, sample.ts) >= PARK_END_HOLD_MS) {
+      effects.push(completeDrive(drive, sample.ts));
+      drive = undefined;
     }
   }
 
@@ -114,9 +114,32 @@ export function reduceSession(
     charge = undefined;
   }
 
-  const currentState = resolveState(sample, driving, chargingNow, charge);
+  const currentState = resolveState(sample, driving, chargingNow, charge, drive, prev.currentState, Boolean(prev.drive) && !drive);
   effects.push({ type: 'update_vehicle_state', state: currentState, seenAt: sample.ts });
   return { next: { currentState, drive, charge }, effects };
+}
+
+/**
+ * Close a drive that has already been in P for two minutes when no newer sample arrived.
+ * Returns null when the hold is still running or there is no hold.
+ */
+export function expireParkHold(
+  snapshot: SessionSnapshot,
+  nowIso: string,
+): { next: SessionSnapshot; effects: SessionEffect[] } | null {
+  const drive = snapshot.drive;
+  if (!drive?.pendingParkSince || elapsedMs(drive.pendingParkSince, nowIso) < PARK_END_HOLD_MS) return null;
+  const effect = completeDrive(drive, nowIso);
+  const currentState: VehicleSleepState = snapshot.charge
+    ? 'CHARGING'
+    : snapshot.currentState === 'SERVICE_MODE'
+      ? 'SERVICE_MODE'
+      : 'ONLINE_IDLE';
+  const next: SessionSnapshot = { currentState, charge: snapshot.charge };
+  return {
+    next,
+    effects: [effect, { type: 'update_vehicle_state', state: currentState, seenAt: nowIso }],
+  };
 }
 
 function completeDrive(drive: DriveSession, endedAt: string): SessionEffect {
@@ -145,11 +168,22 @@ function resolveState(
   driving: boolean,
   chargingNow: boolean,
   charge: ChargeSession | undefined,
+  drive: DriveSession | undefined,
+  previous: VehicleSleepState,
+  closedDrive: boolean,
 ): VehicleSleepState {
   if (sample.serviceMode === true) return 'SERVICE_MODE';
   if (driving) return 'DRIVING';
-  if (chargingNow || charge) return 'CHARGING';
-  return 'ONLINE_IDLE';
+  if (closedDrive || sample.gear === 'P' || sample.gear === 'N') {
+    return chargingNow || charge ? 'CHARGING' : 'ONLINE_IDLE';
+  }
+  if (chargingNow) return 'CHARGING';
+  if (sample.chargeState && !charge) return 'ONLINE_IDLE';
+  if (drive) return previous === 'SERVICE_MODE' && sample.serviceMode !== false ? 'SERVICE_MODE' : 'DRIVING';
+  if (charge) return 'CHARGING';
+  if (sample.serviceMode === false && previous === 'SERVICE_MODE') return 'ONLINE_IDLE';
+  if (previous === 'ASLEEP') return 'ONLINE_IDLE';
+  return previous;
 }
 
 function elapsedMs(startIso: string, endIso: string): number {

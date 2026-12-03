@@ -1,9 +1,10 @@
 import { randomUUID } from 'crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { parseFleetTelemetryPayload } from './telemetry-record.mapper';
-import { reduceSession } from './session-state-machine';
+import { expireParkHold, reduceSession } from './session-state-machine';
 import type { TelemetryRepository } from './telemetry.repository';
 import {
+  mergeVehicleCache,
   toTelemetryRow,
   vehicleStateCacheKey,
   type VehicleCacheSnapshot,
@@ -11,11 +12,18 @@ import {
 import { TELEMETRY_REPOSITORY, TESLA_CONFIG, VEHICLE_STATE_CACHE, type TeslaConfig } from '../tesla.tokens';
 
 export interface VehicleStateCache {
+  get(vehicleRef: string): Promise<VehicleCacheSnapshot | null>;
   set(vehicleRef: string, snapshot: VehicleCacheSnapshot): Promise<void>;
 }
 
 export class InMemoryVehicleStateCache implements VehicleStateCache {
   readonly entries = new Map<string, string>();
+
+  async get(vehicleRef: string): Promise<VehicleCacheSnapshot | null> {
+    const raw = this.entries.get(vehicleStateCacheKey(vehicleRef));
+    if (!raw) return null;
+    return JSON.parse(raw) as VehicleCacheSnapshot;
+  }
 
   async set(vehicleRef: string, snapshot: VehicleCacheSnapshot): Promise<void> {
     this.entries.set(vehicleStateCacheKey(vehicleRef), JSON.stringify(snapshot));
@@ -50,22 +58,39 @@ export class TelemetryIngestionService {
       effects: reduced.effects,
     });
     try {
-      await this.cache.set(parsed.vehicleRef, {
-        vehicleId: vehicle.id,
-        state: reduced.next.currentState,
-        batteryLevel: parsed.sample.batteryLevel,
-        chargeState: parsed.sample.chargeState,
-        gear: parsed.sample.gear,
-        locked: parsed.sample.locked,
-        sentryMode: parsed.sample.sentryMode,
-        serviceMode: parsed.sample.serviceMode,
-        lat: parsed.sample.lat,
-        lng: parsed.sample.lng,
-        seenAt: parsed.sample.ts,
-      });
+      const previous = await this.cache.get(parsed.vehicleRef);
+      await this.cache.set(
+        parsed.vehicleRef,
+        mergeVehicleCache(previous, {
+          vehicleId: vehicle.id,
+          state: reduced.next.currentState,
+          batteryLevel: parsed.sample.batteryLevel,
+          chargeState: parsed.sample.chargeState,
+          gear: parsed.sample.gear,
+          locked: parsed.sample.locked,
+          sentryMode: parsed.sample.sentryMode,
+          serviceMode: parsed.sample.serviceMode,
+          lat: parsed.sample.lat,
+          lng: parsed.sample.lng,
+          seenAt: parsed.sample.ts,
+        }),
+      );
     } catch {
       // The Timescale write already succeeded. Cache loss must not drop the sample.
     }
     return { status: 'stored', vehicleId: vehicle.id, effectTypes: reduced.effects.map((effect) => effect.type) };
+  }
+
+  /** Finish drives whose park hold has already lasted two minutes without a new sample. */
+  async expireParkHolds(now: Date): Promise<number> {
+    const open = await this.repository.openSessions();
+    let closed = 0;
+    for (const session of open) {
+      const expired = expireParkHold(session.snapshot, now.toISOString());
+      if (!expired) continue;
+      await this.repository.applySession(session.vehicleId, expired.next, expired.effects);
+      closed += 1;
+    }
+    return closed;
   }
 }

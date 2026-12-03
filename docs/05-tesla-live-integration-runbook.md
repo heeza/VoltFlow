@@ -26,7 +26,7 @@
 - `GET /api/1/vehicles`로 차량 목록을 동기화하지 않는다. 차량 행은 운영자가 DB에 넣은 뒤에야 텔레메트리와 매칭된다.
 - access token 자동 갱신 스케줄러가 없다. `TeslaOAuthService.refreshStoredAccount()`는 라이브 플래그가 켜져 있을 때만 호출할 수 있고 HTTP 라우트는 없다.
 - 충전 세션이 끝나도 한국형 요금 정산 워커를 자동 실행하지 않는다. 기존 `ChargeCostService`는 그대로 두고, 세션 종료 이벤트만 기록한다.
-- 워커를 재시작하면 주차 2분 타이머(`pendingParkSince`)는 메모리에만 있어서 다시 2분을 센다.
+- 워커를 재시작하면 진행 중인 `drives` / `charges` 행은 다시 불러와 같은 세션을 이어 간다. 주차 2분 타이머(`pendingParkSince`)만 메모리에 있어서 그 시점부터 다시 2분을 센다. 프로세스가 살아있는 동안 추가 샘플이 없어도 2분이 지나면 주행을 마감한다.
 - Phase 1 데모 상태 API(`GET /api/v1/vehicles/demo-1/state`)와 데모 명령 라우트는 Tesla를 호출하지 않는다.
 
 ## 3. 로컬에서 테스트

@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { MILES_TO_KM } from '../src/modules/tesla/tesla.constants';
 import { loadTeslaConfig } from '../src/modules/tesla/tesla.config';
 import { parseFleetTelemetryPayload, parseTeslaLocationString } from '../src/modules/tesla/telemetry/telemetry-record.mapper';
-import { reduceSession } from '../src/modules/tesla/telemetry/session-state-machine';
+import { expireParkHold, reduceSession } from '../src/modules/tesla/telemetry/session-state-machine';
 import { InMemoryTelemetryRepository, PostgresTelemetryRepository } from '../src/modules/tesla/telemetry/telemetry.repository';
-import { buildTelemetryInsert, FIND_VEHICLE_BY_REF_SQL } from '../src/modules/tesla/telemetry/telemetry-sql';
+import { buildTelemetryInsert, FIND_VEHICLE_BY_REF_SQL, LOAD_OPEN_DRIVE_SQL } from '../src/modules/tesla/telemetry/telemetry-sql';
 import { InMemoryVehicleStateCache, TelemetryIngestionService } from '../src/modules/tesla/telemetry/telemetry-ingestion.service';
 import { InMemoryTelemetryStream, pubSubMessageToStreamFields, TelemetryStreamWorker } from '../src/modules/tesla/telemetry/telemetry-stream';
 import type { ParsedSample, SessionSnapshot, TelemetryRow } from '../src/modules/tesla/telemetry/telemetry.types';
@@ -222,6 +222,136 @@ describe('Fleet telemetry ingestion', () => {
     expect(bridged).toEqual({ payload: '{"ok":true}' });
     expect(Object.keys(bridged ?? {})).toEqual(['payload']);
     expect(pubSubMessageToStreamFields(`voltflow_alerts_{${REF}}`, '{"ok":true}', 'voltflow')).toBeNull();
+  });
+
+  it('ends a park hold on a later sample that does not repeat Gear, and when telemetry goes quiet', () => {
+    let state: SessionSnapshot = { currentState: 'ASLEEP' };
+    const ids = { driveId: 'drive-1', chargeId: 'charge-1' };
+    state = reduceSession(state, at('2026-01-01T00:00:00.000Z', { gear: 'D' }), ids).next;
+    state = reduceSession(state, at('2026-01-01T00:10:00.000Z', { gear: 'P' }), ids).next;
+    const later = reduceSession(
+      state,
+      at('2026-01-01T00:12:00.000Z', { gear: null, batteryLevel: 77, chargeState: null }),
+      ids,
+    );
+    const completed = later.effects.find((effect) => effect.type === 'complete_drive');
+    expect(completed && completed.type === 'complete_drive' && completed.drive.id).toBe('drive-1');
+    expect(later.next.drive).toBeUndefined();
+    expect(later.next.currentState).toBe('ONLINE_IDLE');
+
+    state = reduceSession(
+      { currentState: 'ASLEEP' },
+      at('2026-01-01T01:00:00.000Z', { gear: 'P' }),
+      ids,
+    ).next;
+    state = reduceSession(state, at('2026-01-01T01:00:00.000Z', { gear: 'D' }), ids).next;
+    state = reduceSession(state, at('2026-01-01T01:05:00.000Z', { gear: 'P' }), ids).next;
+    expect(expireParkHold(state, '2026-01-01T01:06:00.000Z')).toBeNull();
+    const quiet = expireParkHold(state, '2026-01-01T01:07:00.000Z');
+    expect(quiet?.next.drive).toBeUndefined();
+    expect(quiet?.effects.some((effect) => effect.type === 'complete_drive' && effect.drive.id === 'drive-1')).toBe(true);
+  });
+
+  it('keeps the last known cache fields when a record only contains some signals', async () => {
+    const config = loadTeslaConfig({ NODE_ENV: 'test', TELEMETRY_DISTANCE_UNIT: 'km' });
+    const repository = new InMemoryTelemetryRepository();
+    repository.seed(REF, 'vehicle-1');
+    const cache = new InMemoryVehicleStateCache();
+    const ingestion = new TelemetryIngestionService(config, repository, cache);
+    await ingestion.ingestPayload(JSON.stringify({
+      vin: REF,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      BatteryLevel: 80,
+      Gear: 'D',
+      Location: { latitude: 37.5, longitude: 127 },
+      Locked: true,
+    }));
+    await ingestion.ingestPayload(JSON.stringify({
+      vin: REF,
+      createdAt: '2026-01-01T00:00:30.000Z',
+      InsideTemp: 22,
+    }));
+    const cached = JSON.parse(cache.entries.get(`vehicle:state:${REF}`) ?? '{}') as {
+      batteryLevel: number;
+      gear: string;
+      lat: number;
+      locked: boolean;
+      state: string;
+    };
+    expect(cached.batteryLevel).toBe(80);
+    expect(cached.gear).toBe('D');
+    expect(cached.lat).toBe(37.5);
+    expect(cached.locked).toBe(true);
+    expect(cached.state).toBe('DRIVING');
+    expect(repository.drives).toHaveLength(1);
+  });
+
+  it('reloads an open drive from Postgres instead of starting a second session', async () => {
+    const queries: string[] = [];
+    const repository = new PostgresTelemetryRepository({
+      query: async (sql: string) => {
+        queries.push(sql);
+        if (sql === LOAD_OPEN_DRIVE_SQL) {
+          return {
+            rows: [{
+              id: 'drive-open',
+              started_at: '2026-01-01T00:00:00.000Z',
+              start_odometer_km: '10.00',
+              start_soc: 70,
+              start_lat: 37.5,
+              start_lng: 127,
+            }],
+          };
+        }
+        if (sql.includes('FROM charges')) return { rows: [] };
+        if (sql.includes('FROM vehicles') && sql.includes('current_state')) {
+          return { rows: [{ current_state: 'DRIVING' }] };
+        }
+        return { rows: [] };
+      },
+      connect: async () => {
+        throw new Error('hydrate_should_not_write');
+      },
+    } as never);
+
+    const first = await repository.loadSession('vehicle-1');
+    const second = await repository.loadSession('vehicle-1');
+    expect(first?.drive?.id).toBe('drive-open');
+    expect(first?.drive?.startOdometerKm).toBe(10);
+    expect(second?.drive?.id).toBe('drive-open');
+    expect(queries.filter((sql) => sql === LOAD_OPEN_DRIVE_SQL)).toHaveLength(1);
+
+    const continued = reduceSession(
+      first ?? { currentState: 'DRIVING' },
+      at('2026-01-01T00:05:00.000Z', { gear: 'D', odometerKm: 12 }),
+      { driveId: 'drive-new', chargeId: 'charge-new' },
+    );
+    expect(continued.effects.some((effect) => effect.type === 'start_drive')).toBe(false);
+    expect(continued.next.drive?.id).toBe('drive-open');
+  });
+
+  it('closes a quiet park hold without writing another telemetry sample', async () => {
+    const config = loadTeslaConfig({ NODE_ENV: 'test', TELEMETRY_DISTANCE_UNIT: 'km' });
+    const repository = new InMemoryTelemetryRepository();
+    repository.seed(REF, 'vehicle-1');
+    const ingestion = new TelemetryIngestionService(config, repository, new InMemoryVehicleStateCache());
+    await ingestion.ingestPayload(JSON.stringify({
+      vin: REF,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      Gear: 'D',
+      Odometer: 10,
+    }));
+    await ingestion.ingestPayload(JSON.stringify({
+      vin: REF,
+      createdAt: '2026-01-01T00:05:00.000Z',
+      Gear: 'P',
+      Odometer: 11,
+    }));
+    expect(repository.drives[0].status).toBe('IN_PROGRESS');
+    const closed = await ingestion.expireParkHolds(new Date('2026-01-01T00:07:00.000Z'));
+    expect(closed).toBe(1);
+    expect(repository.drives[0].status).toBe('COMPLETED');
+    expect(repository.samples).toHaveLength(2);
   });
 
   it('builds parameterized Timescale SQL and a postgres transaction without embedding a vehicle ref', async () => {

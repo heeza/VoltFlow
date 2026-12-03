@@ -142,3 +142,25 @@ WHERE id = $1`,
 }
 
 export const FIND_VEHICLE_BY_REF_SQL = 'SELECT id FROM vehicles WHERE vin = $1';
+
+export const LOAD_OPEN_DRIVE_SQL = `
+SELECT id, started_at, start_odometer_km, start_soc,
+       ST_Y(start_location::geometry) AS start_lat,
+       ST_X(start_location::geometry) AS start_lng
+FROM drives
+WHERE vehicle_id = $1 AND status = 'IN_PROGRESS'
+ORDER BY started_at DESC
+LIMIT 1
+`.trim();
+
+export const LOAD_OPEN_CHARGE_SQL = `
+SELECT id, started_at, start_soc, energy_added_kwh, max_power_kw, charge_type,
+       ST_Y(location::geometry) AS lat,
+       ST_X(location::geometry) AS lng
+FROM charges
+WHERE vehicle_id = $1 AND status = 'IN_PROGRESS'
+ORDER BY started_at DESC
+LIMIT 1
+`.trim();
+
+export const LOAD_VEHICLE_STATE_SQL = 'SELECT current_state FROM vehicles WHERE id = $1';

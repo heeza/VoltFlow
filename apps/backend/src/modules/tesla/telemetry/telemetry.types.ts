@@ -123,6 +123,28 @@ export function vehicleStateCacheKey(vehicleRef: string): string {
   return `vehicle:state:${vehicleRef}`;
 }
 
+/** Keep the last known value when a record does not include that signal. */
+export function mergeVehicleCache(
+  previous: VehicleCacheSnapshot | null,
+  update: VehicleCacheSnapshot,
+): VehicleCacheSnapshot {
+  if (!previous || previous.vehicleId !== update.vehicleId) return update;
+  const hasLocation = update.lat != null && update.lng != null;
+  return {
+    vehicleId: update.vehicleId,
+    state: update.state,
+    seenAt: update.seenAt,
+    batteryLevel: update.batteryLevel ?? previous.batteryLevel,
+    chargeState: update.chargeState ?? previous.chargeState,
+    gear: update.gear ?? previous.gear,
+    locked: update.locked ?? previous.locked,
+    sentryMode: update.sentryMode ?? previous.sentryMode,
+    serviceMode: update.serviceMode ?? previous.serviceMode,
+    lat: hasLocation ? update.lat : previous.lat,
+    lng: hasLocation ? update.lng : previous.lng,
+  };
+}
+
 export function toTelemetryRow(vehicleId: string, sample: ParsedSample): TelemetryRow {
   return {
     vehicleId,
