@@ -6,6 +6,7 @@ node_modules/
 dist/
 build/
 .next/
+*.tsbuildinfo
 
 # Environment files
 .env
@@ -16,7 +17,12 @@ build/
 *.pem
 *.key
 *.crt
+*.p12
+*.pfx
+*.jks
+*.keystore
 infra/fleet-telemetry/certs/
+infra/fleet-telemetry/config.json
 infra/vehicle-command-proxy/certs/
 
 # OS & IDE

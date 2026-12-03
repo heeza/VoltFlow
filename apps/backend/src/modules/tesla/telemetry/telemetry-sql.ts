@@ -1,0 +1,166 @@
+import type { SessionEffect, TelemetryRow } from './telemetry.types';
+
+export interface SqlStatement {
+  text: string;
+  values: unknown[];
+}
+
+const SAMPLE_COLUMNS = 20;
+
+export function buildTelemetryInsert(rows: TelemetryRow[]): SqlStatement {
+  if (rows.length === 0) throw new Error('telemetry_insert_empty');
+  const values: unknown[] = [];
+  const tuples = rows.map((row, index) => {
+    const base = index * SAMPLE_COLUMNS;
+    values.push(
+      row.ts,
+      row.vehicleId,
+      row.batteryLevel,
+      row.usableBatteryLevel,
+      row.estRangeKm,
+      row.idealRangeKm,
+      row.odometerKm,
+      row.speedKph,
+      row.gear,
+      row.chargeState,
+      row.chargerPowerKw,
+      row.chargeEnergyAddedKwh,
+      row.insideTempC,
+      row.outsideTempC,
+      row.sentryMode,
+      row.locked,
+      row.serviceMode,
+      row.lat,
+      row.lng,
+      JSON.stringify(row.rawExtra),
+    );
+    const p = (offset: number) => `$${base + offset}`;
+    return `(${p(1)}, ${p(2)}, ${p(3)}, ${p(4)}, ${p(5)}, ${p(6)}, ${p(7)}, ${p(8)}, ${p(9)}, ${p(10)}, ${p(11)}, ${p(12)}, ${p(13)}, ${p(14)}, ${p(15)}, ${p(16)}, ${p(17)}, CASE WHEN ${p(18)}::float8 IS NULL OR ${p(19)}::float8 IS NULL THEN NULL ELSE ST_SetSRID(ST_MakePoint(${p(19)}::float8, ${p(18)}::float8), 4326)::geography END, ${p(20)}::jsonb)`;
+  });
+  return {
+    text: `INSERT INTO telemetry_samples (
+  ts, vehicle_id, battery_level, usable_battery_level, est_range_km, ideal_range_km,
+  odometer_km, speed_kph, gear, charge_state, charger_power_kw, charge_energy_added_kwh,
+  inside_temp_c, outside_temp_c, sentry_mode, locked, service_mode, location, raw_extra
+) VALUES ${tuples.join(', ')}`,
+    values,
+  };
+}
+
+export function buildSessionStatement(vehicleId: string, effect: SessionEffect): SqlStatement | null {
+  if (effect.type === 'start_drive') {
+    return {
+      text: `INSERT INTO drives (
+  id, vehicle_id, started_at, start_odometer_km, start_soc, start_location, status
+) VALUES (
+  $1, $2, $3, $4, $5,
+  CASE WHEN $6::float8 IS NULL OR $7::float8 IS NULL THEN NULL ELSE ST_SetSRID(ST_MakePoint($7::float8, $6::float8), 4326)::geography END,
+  'IN_PROGRESS'
+)`,
+      values: [
+        effect.drive.id,
+        vehicleId,
+        effect.drive.startedAt,
+        effect.drive.startOdometerKm,
+        effect.drive.startSoc,
+        effect.drive.startLat,
+        effect.drive.startLng,
+      ],
+    };
+  }
+  if (effect.type === 'complete_drive') {
+    return {
+      text: `UPDATE drives SET
+  ended_at = $2,
+  end_odometer_km = $3,
+  distance_km = $4,
+  end_soc = $5,
+  avg_outside_temp_c = $6,
+  end_location = CASE WHEN $7::float8 IS NULL OR $8::float8 IS NULL THEN NULL ELSE ST_SetSRID(ST_MakePoint($8::float8, $7::float8), 4326)::geography END,
+  status = 'COMPLETED'
+WHERE id = $1 AND status = 'IN_PROGRESS'`,
+      values: [
+        effect.drive.id,
+        effect.endedAt,
+        effect.endOdometerKm,
+        effect.distanceKm,
+        effect.endSoc,
+        effect.avgOutsideTempC,
+        effect.endLat,
+        effect.endLng,
+      ],
+    };
+  }
+  if (effect.type === 'start_charge') {
+    return {
+      text: `INSERT INTO charges (
+  id, vehicle_id, started_at, start_soc, max_power_kw, energy_added_kwh, charge_type, location, status
+) VALUES (
+  $1, $2, $3, $4, $5, $6, $7,
+  CASE WHEN $8::float8 IS NULL OR $9::float8 IS NULL THEN NULL ELSE ST_SetSRID(ST_MakePoint($9::float8, $8::float8), 4326)::geography END,
+  'IN_PROGRESS'
+)`,
+      values: [
+        effect.charge.id,
+        vehicleId,
+        effect.charge.startedAt,
+        effect.charge.startSoc,
+        effect.charge.maxPowerKw,
+        effect.charge.energyAddedKwh,
+        effect.charge.chargeType,
+        effect.charge.lat,
+        effect.charge.lng,
+      ],
+    };
+  }
+  if (effect.type === 'complete_charge') {
+    return {
+      text: `UPDATE charges SET
+  ended_at = $2,
+  end_soc = $3,
+  energy_added_kwh = $4,
+  max_power_kw = $5,
+  charge_type = $6,
+  status = 'COMPLETED'
+WHERE id = $1 AND status = 'IN_PROGRESS'`,
+      values: [
+        effect.charge.id,
+        effect.endedAt,
+        effect.endSoc,
+        effect.energyAddedKwh,
+        effect.charge.maxPowerKw,
+        effect.charge.chargeType,
+      ],
+    };
+  }
+  return {
+    text: `UPDATE vehicles
+SET current_state = $2, last_seen_at = $3, telemetry_enabled = TRUE
+WHERE id = $1`,
+    values: [vehicleId, effect.state, effect.seenAt],
+  };
+}
+
+export const FIND_VEHICLE_BY_REF_SQL = 'SELECT id FROM vehicles WHERE vin = $1';
+
+export const LOAD_OPEN_DRIVE_SQL = `
+SELECT id, started_at, start_odometer_km, start_soc,
+       ST_Y(start_location::geometry) AS start_lat,
+       ST_X(start_location::geometry) AS start_lng
+FROM drives
+WHERE vehicle_id = $1 AND status = 'IN_PROGRESS'
+ORDER BY started_at DESC
+LIMIT 1
+`.trim();
+
+export const LOAD_OPEN_CHARGE_SQL = `
+SELECT id, started_at, start_soc, energy_added_kwh, max_power_kw, charge_type,
+       ST_Y(location::geometry) AS lat,
+       ST_X(location::geometry) AS lng
+FROM charges
+WHERE vehicle_id = $1 AND status = 'IN_PROGRESS'
+ORDER BY started_at DESC
+LIMIT 1
+`.trim();
+
+export const LOAD_VEHICLE_STATE_SQL = 'SELECT current_state FROM vehicles WHERE id = $1';

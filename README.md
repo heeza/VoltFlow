@@ -47,3 +47,16 @@ npm run start:dev
 - 헬스 체크: `GET http://localhost:3000/api/v1/health`
 - 차량 상태 조회 (Sleep Guard): `GET http://localhost:3000/api/v1/vehicles/demo-1/state`
 - 한국 충전 사업자 프리셋: `GET http://localhost:3000/api/v1/charging/kr-providers`
+
+## 4. Tesla live integration scaffolding
+
+Tesla 계정 연결, Virtual Key 딥링크, Fleet Telemetry 수신 워커의 뼈대입니다. 도메인 `voltflow.kr`은 아직 등록되지 않았고, 테스트는 Tesla 자격 증명과 실차 없이 통과합니다. 실제 등록·페어링·텔레메트리 수신 절차는 [docs/05-tesla-live-integration-runbook.md](docs/05-tesla-live-integration-runbook.md)에 있습니다.
+
+```bash
+cd apps/backend
+npm test
+```
+
+공개 키 경로: `GET /.well-known/appspecific/com.tesla.3p.public-key.pem`  
+OAuth 시작: `GET /api/v1/auth/tesla/authorize?userId=...` (Tesla가 `GET /api/v1/auth/tesla/callback` 으로 돌아옵니다)  
+Virtual Key: `GET /api/v1/vehicles/{id}/virtual-key` → `https://tesla.com/_ak/<TESLA_DOMAIN>`
