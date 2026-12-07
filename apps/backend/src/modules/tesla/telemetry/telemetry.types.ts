@@ -82,6 +82,18 @@ export interface SessionSnapshot {
   charge?: ChargeSession;
 }
 
+/**
+ * Last known signal values. A session can start on a partial record (for
+ * example a Gear-only update), so the reducer seeds the missing metrics from
+ * what the vehicle already reported instead of leaving them null forever.
+ */
+export interface SessionSeed {
+  odometerKm?: number | null;
+  batteryLevel?: number | null;
+  lat?: number | null;
+  lng?: number | null;
+}
+
 export type SessionEffect =
   | { type: 'start_drive'; drive: DriveSession }
   | {
@@ -109,6 +121,7 @@ export interface VehicleCacheSnapshot {
   vehicleId: string;
   state: VehicleSleepState;
   batteryLevel: number | null;
+  odometerKm: number | null;
   chargeState: string | null;
   gear: Gear | null;
   locked: boolean | null;
@@ -135,6 +148,7 @@ export function mergeVehicleCache(
     state: update.state,
     seenAt: update.seenAt,
     batteryLevel: update.batteryLevel ?? previous.batteryLevel,
+    odometerKm: update.odometerKm ?? previous.odometerKm,
     chargeState: update.chargeState ?? previous.chargeState,
     gear: update.gear ?? previous.gear,
     locked: update.locked ?? previous.locked,

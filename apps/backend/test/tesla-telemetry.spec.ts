@@ -6,6 +6,7 @@ import { expireParkHold, reduceSession } from '../src/modules/tesla/telemetry/se
 import { InMemoryTelemetryRepository, PostgresTelemetryRepository } from '../src/modules/tesla/telemetry/telemetry.repository';
 import { buildTelemetryInsert, FIND_VEHICLE_BY_REF_SQL, LOAD_OPEN_DRIVE_SQL } from '../src/modules/tesla/telemetry/telemetry-sql';
 import { InMemoryVehicleStateCache, TelemetryIngestionService } from '../src/modules/tesla/telemetry/telemetry-ingestion.service';
+import { shouldSweepParkHolds } from '../src/modules/tesla/telemetry/redis-telemetry';
 import { InMemoryTelemetryStream, pubSubMessageToStreamFields, TelemetryStreamWorker } from '../src/modules/tesla/telemetry/telemetry-stream';
 import type { ParsedSample, SessionSnapshot, TelemetryRow } from '../src/modules/tesla/telemetry/telemetry.types';
 
@@ -352,6 +353,55 @@ describe('Fleet telemetry ingestion', () => {
     expect(closed).toBe(1);
     expect(repository.drives[0].status).toBe('COMPLETED');
     expect(repository.samples).toHaveLength(2);
+  });
+
+  it('seeds a drive that opens on a gear-only record from the last known values', () => {
+    const ids = { driveId: 'drive-1', chargeId: 'charge-1' };
+    const started = reduceSession(
+      { currentState: 'ONLINE_IDLE' },
+      at('2026-01-01T00:00:00.000Z', { gear: 'D', odometerKm: null, batteryLevel: null, lat: null, lng: null }),
+      ids,
+      { odometerKm: 1000, batteryLevel: 80, lat: 37.5, lng: 127 },
+    );
+    expect(started.next.drive?.startOdometerKm).toBe(1000);
+    expect(started.next.drive?.startSoc).toBe(80);
+    expect(started.next.drive?.startLat).toBe(37.5);
+
+    const parked = reduceSession(started.next, at('2026-01-01T00:10:00.000Z', { gear: 'P', odometerKm: 1012 }), ids);
+    const closed = reduceSession(parked.next, at('2026-01-01T00:12:00.000Z', { gear: 'P', odometerKm: 1012 }), ids);
+    const completed = closed.effects.find((effect) => effect.type === 'complete_drive');
+    expect(completed && completed.type === 'complete_drive' && completed.distanceKm).toBe(12);
+  });
+
+  it('seeds the drive from the cached vehicle state when a gear-only record starts it', async () => {
+    const config = loadTeslaConfig({ NODE_ENV: 'test', TELEMETRY_DISTANCE_UNIT: 'km' });
+    const repository = new InMemoryTelemetryRepository();
+    repository.seed(REF, 'vehicle-1');
+    const ingestion = new TelemetryIngestionService(config, repository, new InMemoryVehicleStateCache());
+    await ingestion.ingestPayload(
+      JSON.stringify({ vin: REF, createdAt: '2026-01-01T00:00:00.000Z', Odometer: 1000, BatteryLevel: 80, Gear: 'P' }),
+    );
+    await ingestion.ingestPayload(JSON.stringify({ vin: REF, createdAt: '2026-01-01T00:01:00.000Z', Gear: 'D' }));
+    expect(repository.drives).toHaveLength(1);
+    expect(repository.drives[0].startOdometerKm).toBe(1000);
+    expect(repository.drives[0].startSoc).toBe(80);
+  });
+
+  it('fills a read with pending and new entries, and only reports drained on a short read', async () => {
+    const stream = new InMemoryTelemetryStream();
+    await stream.add('a');
+    await stream.add('b');
+    await stream.add('c');
+
+    const first = await stream.read(2);
+    expect(first.map((entry) => entry.payload)).toEqual(['a', 'b']);
+    const mixed = await stream.read(3);
+    expect(mixed.map((entry) => entry.payload)).toEqual(['a', 'b', 'c']);
+
+    const worker = new TelemetryStreamWorker(stream, async () => 'stored');
+    expect(shouldSweepParkHolds(await worker.pollOnce(2), 2)).toBe(false);
+    expect(shouldSweepParkHolds(await worker.pollOnce(3), 3)).toBe(true);
+    expect(shouldSweepParkHolds({ read: 0, stored: 0, unmapped: 0, invalid: 0, failed: 1 }, 200)).toBe(false);
   });
 
   it('builds parameterized Timescale SQL and a postgres transaction without embedding a vehicle ref', async () => {

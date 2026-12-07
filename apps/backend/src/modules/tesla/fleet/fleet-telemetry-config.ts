@@ -28,6 +28,8 @@ export const VOLTFLOW_TELEMETRY_FIELDS: Record<string, TelemetryFieldConfig> = {
   ACChargingPower: { interval_seconds: 10, minimum_delta: 0.1 },
   DCChargingPower: { interval_seconds: 10, minimum_delta: 0.1 },
   ChargerVoltage: { interval_seconds: 30, minimum_delta: 1 },
+  // Read by the mapper for DC detection; without it `dcCharging` only sees power and energy.
+  FastChargerPresent: { interval_seconds: 30 },
   ACChargingEnergyIn: { interval_seconds: 30, minimum_delta: 0.01 },
   DCChargingEnergyIn: { interval_seconds: 30, minimum_delta: 0.01 },
   ChargeLimitSoc: { interval_seconds: 60 },

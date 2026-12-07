@@ -61,6 +61,7 @@ export function parseFleetTelemetryPayload(
   copyExtra(rawExtra, 'tpms_rl', readNumber(fields.get('TpmsPressureRl')));
   copyExtra(rawExtra, 'tpms_rr', readNumber(fields.get('TpmsPressureRr')));
   copyExtra(rawExtra, 'charge_limit_soc', readNumber(fields.get('ChargeLimitSoc')));
+  copyExtra(rawExtra, 'charger_voltage', readNumber(fields.get('ChargerVoltage')));
   copyExtra(rawExtra, 'seat_heater_left', readNumber(fields.get('SeatHeaterLeft')));
   copyExtra(rawExtra, 'hvac_power', fields.get('HvacPower'));
   copyExtra(rawExtra, 'defrost_mode', fields.get('DefrostMode'));

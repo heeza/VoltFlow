@@ -4,6 +4,7 @@ import type {
   DriveSession,
   ParsedSample,
   SessionEffect,
+  SessionSeed,
   SessionSnapshot,
   VehicleSleepState,
 } from './telemetry.types';
@@ -17,10 +18,17 @@ export function reduceSession(
   prev: SessionSnapshot,
   sample: ParsedSample,
   ids: { driveId: string; chargeId: string },
+  seed?: SessionSeed | null,
 ): { next: SessionSnapshot; effects: SessionEffect[] } {
   const effects: SessionEffect[] = [];
   let drive = prev.drive ? { ...prev.drive } : undefined;
   let charge = prev.charge ? { ...prev.charge } : undefined;
+  // A session can open on a Gear-only or ChargeState-only record, so fall back
+  // to the last known values instead of starting the session with nulls.
+  const startOdometerKm = sample.odometerKm ?? seed?.odometerKm ?? null;
+  const startSoc = sample.batteryLevel ?? seed?.batteryLevel ?? null;
+  const startLat = sample.lat ?? seed?.lat ?? null;
+  const startLng = sample.lng ?? seed?.lng ?? null;
   const driving = sample.gear === 'D' || sample.gear === 'R';
   const parked = sample.gear === 'P';
   const chargingNow = sample.chargeState === 'Charging' || sample.chargeState === 'Starting';
@@ -34,17 +42,17 @@ export function reduceSession(
     drive = {
       id: ids.driveId,
       startedAt: sample.ts,
-      startOdometerKm: sample.odometerKm,
-      startSoc: sample.batteryLevel,
-      startLat: sample.lat,
-      startLng: sample.lng,
+      startOdometerKm,
+      startSoc,
+      startLat,
+      startLng,
       pendingParkSince: null,
       outsideTempSumC: 0,
       outsideTempSamples: 0,
-      lastOdometerKm: sample.odometerKm,
-      lastSoc: sample.batteryLevel,
-      lastLat: sample.lat,
-      lastLng: sample.lng,
+      lastOdometerKm: startOdometerKm,
+      lastSoc: startSoc,
+      lastLat: startLat,
+      lastLng: startLng,
     };
     effects.push({ type: 'start_drive', drive: { ...drive } });
   }
@@ -76,13 +84,13 @@ export function reduceSession(
     charge = {
       id: ids.chargeId,
       startedAt: sample.ts,
-      startSoc: sample.batteryLevel,
+      startSoc,
       maxPowerKw: sample.chargerPowerKw,
       energyAddedKwh: sample.chargeEnergyAddedKwh,
-      lat: sample.lat,
-      lng: sample.lng,
+      lat: startLat,
+      lng: startLng,
       chargeType: sample.dcCharging ? 'DC_FAST' : 'AC_SLOW',
-      lastSoc: sample.batteryLevel,
+      lastSoc: startSoc,
     };
     effects.push({ type: 'start_charge', charge: { ...charge } });
   }

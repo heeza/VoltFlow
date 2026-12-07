@@ -1,7 +1,25 @@
 import { createClient, type RedisClientType } from 'redis';
 import type { TeslaConfig } from '../tesla.config';
 import { TelemetryIngestionService } from './telemetry-ingestion.service';
-import { pubSubMessageToStreamFields, TelemetryStreamWorker, type StreamEntry, type TelemetryStream } from './telemetry-stream';
+import {
+  pubSubMessageToStreamFields,
+  TelemetryStreamWorker,
+  type PollStats,
+  type StreamEntry,
+  type TelemetryStream,
+} from './telemetry-stream';
+
+/** Entries per poll. A short read means the stream is drained. */
+const BATCH_SIZE = 200;
+
+/**
+ * Wall-clock park-hold expiry is only safe once the queue is drained. During a
+ * backlog a queued D/R sample can still cancel a hold that already looks two
+ * minutes old, which would split one trip into two.
+ */
+export function shouldSweepParkHolds(stats: PollStats, batchSize: number): boolean {
+  return stats.failed === 0 && stats.read < batchSize;
+}
 
 export class RedisTelemetryStream implements TelemetryStream {
   constructor(
@@ -21,9 +39,14 @@ export class RedisTelemetryStream implements TelemetryStream {
   }
 
   async read(count: number): Promise<StreamEntry[]> {
-    const pending = await this.readGroup('0', count, undefined);
-    if (pending.length > 0) return pending;
-    return this.readGroup('>', count, this.blockMs);
+    // Own pending entries first, then fill the rest of the batch with new ones.
+    // Returning fewer than `count` therefore means the queue is drained, which
+    // the park-hold sweep relies on.
+    const entries = await this.readGroup('0', count, undefined);
+    if (entries.length < count) {
+      entries.push(...(await this.readGroup('>', count - entries.length, this.blockMs)));
+    }
+    return entries;
   }
 
   async ack(ids: string[]): Promise<void> {
@@ -79,19 +102,22 @@ export async function runRedisTelemetryLoop(options: {
     await subscriber.pSubscribe(config.telemetryPubSubPattern, (message, channel) => {
       const fields = pubSubMessageToStreamFields(String(channel), String(message), config.telemetryNamespace);
       if (!fields) return;
-      void client.xAdd(
-        config.telemetryStreamKey,
-        '*',
-        fields,
-        { TRIM: { strategy: 'MAXLEN', strategyModifier: '~', threshold: config.telemetryStreamMaxLen } },
-      );
+      // A rejected XADD would otherwise become an unhandled rejection and take
+      // the whole worker down, so the bridge swallows and reports it instead.
+      client
+        .xAdd(config.telemetryStreamKey, '*', fields, {
+          TRIM: { strategy: 'MAXLEN', strategyModifier: '~', threshold: config.telemetryStreamMaxLen },
+        })
+        .catch(() => console.error('telemetry_stream_bridge_failed'));
     });
     while (!options.stopped()) {
-      const stats = await worker.pollOnce(200);
-      try {
-        await options.ingestion.expireParkHolds(new Date());
-      } catch {
-        console.error('telemetry_park_hold_sweep_failed');
+      const stats = await worker.pollOnce(BATCH_SIZE);
+      if (shouldSweepParkHolds(stats, BATCH_SIZE)) {
+        try {
+          await options.ingestion.expireParkHolds(new Date());
+        } catch {
+          console.error('telemetry_park_hold_sweep_failed');
+        }
       }
       if (stats.failed > 0) await sleep(1000);
     }

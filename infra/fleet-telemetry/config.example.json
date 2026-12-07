@@ -4,7 +4,11 @@
   "log_level": "info",
   "json_log_enable": true,
   "namespace": "voltflow",
-  "reliable_ack": true,
+  "reliable_ack_sources": {
+    "V": "redis",
+    "alerts": "redis",
+    "errors": "redis"
+  },
   "transmit_decoded_records": true,
   "records": {
     "V": ["redis"],

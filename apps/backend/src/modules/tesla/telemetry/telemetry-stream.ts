@@ -33,11 +33,12 @@ export class InMemoryTelemetryStream implements TelemetryStream {
   }
 
   async read(count: number): Promise<StreamEntry[]> {
-    if (this.pending.length > 0) {
-      return this.pending.slice(0, count).map((entry) => ({ ...entry }));
+    const batch = this.pending.slice(0, count);
+    if (batch.length < count) {
+      const fresh = this.incoming.splice(0, count - batch.length);
+      this.pending.push(...fresh);
+      batch.push(...fresh);
     }
-    const batch = this.incoming.splice(0, count);
-    this.pending.push(...batch);
     return batch.map((entry) => ({ ...entry }));
   }
 

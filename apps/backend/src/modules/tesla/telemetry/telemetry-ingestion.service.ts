@@ -49,8 +49,14 @@ export class TelemetryIngestionService {
     const vehicle = await this.repository.findVehicleByRef(parsed.vehicleRef);
     if (!vehicle) return { status: 'unmapped' };
 
+    const previous = await this.readCache(parsed.vehicleRef);
     const snapshot = (await this.repository.loadSession(vehicle.id)) ?? { currentState: 'ASLEEP' as const };
-    const reduced = reduceSession(snapshot, parsed.sample, { driveId: randomUUID(), chargeId: randomUUID() });
+    const reduced = reduceSession(
+      snapshot,
+      parsed.sample,
+      { driveId: randomUUID(), chargeId: randomUUID() },
+      previous,
+    );
     await this.repository.persist({
       vehicleId: vehicle.id,
       row: toTelemetryRow(vehicle.id, parsed.sample),
@@ -58,13 +64,13 @@ export class TelemetryIngestionService {
       effects: reduced.effects,
     });
     try {
-      const previous = await this.cache.get(parsed.vehicleRef);
       await this.cache.set(
         parsed.vehicleRef,
         mergeVehicleCache(previous, {
           vehicleId: vehicle.id,
           state: reduced.next.currentState,
           batteryLevel: parsed.sample.batteryLevel,
+          odometerKm: parsed.sample.odometerKm,
           chargeState: parsed.sample.chargeState,
           gear: parsed.sample.gear,
           locked: parsed.sample.locked,
@@ -79,6 +85,15 @@ export class TelemetryIngestionService {
       // The Timescale write already succeeded. Cache loss must not drop the sample.
     }
     return { status: 'stored', vehicleId: vehicle.id, effectTypes: reduced.effects.map((effect) => effect.type) };
+  }
+
+  /** A cache read must never drop a sample; a failure just means no seed values. */
+  private async readCache(vehicleRef: string): Promise<VehicleCacheSnapshot | null> {
+    try {
+      return await this.cache.get(vehicleRef);
+    } catch {
+      return null;
+    }
   }
 
   /** Finish drives whose park hold has already lasted two minutes without a new sample. */

@@ -56,7 +56,14 @@ export class InMemoryTelemetryRepository implements TelemetryRepository {
   readonly vehicles = new Map<string, { id: string; currentState: string; lastSeenAt: string | null; telemetryEnabled: boolean }>();
   readonly refs = new Map<string, string>();
   readonly samples: TelemetryRow[] = [];
-  readonly drives: Array<StoredDrive & { startOdometerKm: number | null }> = [];
+  readonly drives: Array<
+    StoredDrive & {
+      startOdometerKm: number | null;
+      startSoc: number | null;
+      startLat: number | null;
+      startLng: number | null;
+    }
+  > = [];
   readonly charges: StoredCharge[] = [];
   private readonly sessions = new Map<string, SessionSnapshot>();
 
@@ -110,6 +117,9 @@ export class InMemoryTelemetryRepository implements TelemetryRepository {
         endedAt: null,
         distanceKm: null,
         startOdometerKm: effect.drive.startOdometerKm,
+        startSoc: effect.drive.startSoc,
+        startLat: effect.drive.startLat,
+        startLng: effect.drive.startLng,
       });
       return;
     }
