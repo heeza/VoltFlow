@@ -8,6 +8,8 @@ export const VEHICLE_CREDENTIAL_LOOKUP = Symbol('VEHICLE_CREDENTIAL_LOOKUP');
 export const VEHICLE_FLAG_STORE = Symbol('VEHICLE_FLAG_STORE');
 export const TELEMETRY_REPOSITORY = Symbol('TELEMETRY_REPOSITORY');
 export const VEHICLE_STATE_CACHE = Symbol('VEHICLE_STATE_CACHE');
-export const POSTGRES_POOL = Symbol('POSTGRES_POOL');
+
+/** The pool itself now lives in the shared database module. */
+export { POSTGRES_POOL } from '../../database/database.tokens';
 
 export type { TeslaConfig };

@@ -1,6 +1,6 @@
-import { Module, type OnModuleDestroy } from '@nestjs/common';
-import { Inject, Injectable } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { Pool } from 'pg';
+import { DatabaseModule } from '../../database/database.module';
 import { FetchHttpTransport } from './http/http-transport';
 import { InMemoryKvStore, OAuthStateDirectory, RedisKvStore, type KvStore } from './oauth/oauth-state.store';
 import { TeslaOAuthController } from './oauth/tesla-oauth.controller';
@@ -33,35 +33,14 @@ import { NestVehicleFlagStore } from './virtual-key/vehicle-flag.store';
 import { VirtualKeyController } from './virtual-key/virtual-key.controller';
 import { VirtualKeyService } from './virtual-key/virtual-key.service';
 
-@Injectable()
-class PostgresLifecycle implements OnModuleDestroy {
-  constructor(@Inject(POSTGRES_POOL) private readonly pool: Pool | null) {}
-
-  async onModuleDestroy(): Promise<void> {
-    await this.pool?.end();
-  }
-}
-
 @Module({
+  imports: [DatabaseModule],
   controllers: [TeslaOAuthController, VirtualKeyController],
   providers: [
     {
       provide: TESLA_CONFIG,
       useFactory: () => loadTeslaConfig(process.env),
     },
-    {
-      provide: POSTGRES_POOL,
-      inject: [TESLA_CONFIG],
-      useFactory: (config: TeslaConfig) => {
-        if (config.persistence !== 'postgres' || !config.databaseUrl) return null;
-        return new Pool({
-          connectionString: config.databaseUrl,
-          max: 5,
-          application_name: 'voltflow-tesla',
-        });
-      },
-    },
-    PostgresLifecycle,
     { provide: HTTP_TRANSPORT, useClass: FetchHttpTransport },
     {
       provide: OAUTH_KV,
