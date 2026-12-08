@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 import type { Pool } from 'pg';
 import { POSTGRES_POOL } from '../../database/database.tokens';
 import { SAFETY_ALERT_STORE } from './alerts.tokens';
@@ -9,6 +10,7 @@ import { SafetyAlertService } from './safety-alert.service';
 import { SafetyAlertWorker } from './safety-alert.worker';
 
 @Module({
+  imports: [SubscriptionsModule],
   controllers: [AlertInboxController],
   providers: [
     {

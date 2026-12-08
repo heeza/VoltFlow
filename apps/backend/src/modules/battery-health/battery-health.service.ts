@@ -1,4 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { ENTITLEMENTS } from '../subscriptions/entitlements';
+import { EntitlementService } from '../subscriptions/entitlement.service';
 import type { BatteryHealthStore, SnapshotRow, VehicleSohTarget } from './battery-health.repository';
 import { BATTERY_HEALTH_STORE } from './battery-health.tokens';
 import {
@@ -37,7 +39,8 @@ export interface BatteryHealthLatest extends BatteryHealthPoint {
 
 export interface BatteryHealthResponse {
   latest: BatteryHealthLatest | null;
-  series: BatteryHealthPoint[];
+  series: BatteryHealthPoint[] | null;
+  upgradeRequired?: true;
 }
 
 /** KST calendar date (YYYY-MM-DD) of an instant. */
@@ -47,7 +50,10 @@ export function kstDate(iso: string): string {
 
 @Injectable()
 export class BatteryHealthService {
-  constructor(@Inject(BATTERY_HEALTH_STORE) private readonly store: BatteryHealthStore) {}
+  constructor(
+    @Inject(BATTERY_HEALTH_STORE) private readonly store: BatteryHealthStore,
+    private readonly entitlements: EntitlementService,
+  ) {}
 
   /** Writes one snapshot per vehicle for the KST day of `nowIso`, then ranks the day's cohorts. */
   async runDaily(nowIso: string): Promise<BatteryHealthRunSummary> {
@@ -87,31 +93,33 @@ export class BatteryHealthService {
     };
   }
 
-  async getHealth(vehicleId: string, days: number, nowIso: string): Promise<BatteryHealthResponse> {
-    const sinceDate = kstDate(new Date(Date.parse(nowIso) - days * DAY_MS).toISOString());
-    const rows = await this.store.loadSnapshots(vehicleId, sinceDate);
-    const latest = rows[rows.length - 1];
+  async getHealth(userId: string, vehicleId: string, days: number, nowIso: string): Promise<BatteryHealthResponse> {
+    const { batteryHealthTrend, batteryHealthPercentile } = ENTITLEMENTS[await this.entitlements.planFor(userId)];
+    const sinceDate = batteryHealthTrend ? kstDate(new Date(Date.parse(nowIso) - days * DAY_MS).toISOString()) : null;
+    const rows = await this.store.loadSnapshots(vehicleId, sinceDate, batteryHealthTrend ? null : 1);
+    const latest = rows.at(-1);
     return {
-      latest: latest ? toLatest(latest) : null,
-      series: rows.map(toPoint),
+      latest: latest ? toLatest(latest, batteryHealthPercentile) : null,
+      series: batteryHealthTrend ? rows.map((row) => toPoint(row, batteryHealthPercentile)) : null,
+      ...(!batteryHealthTrend || !batteryHealthPercentile ? { upgradeRequired: true } : {}),
     };
   }
 }
 
-function toPoint(row: SnapshotRow): BatteryHealthPoint {
+function toPoint(row: SnapshotRow, withPercentile: boolean): BatteryHealthPoint {
   return {
     date: row.recordedDate,
     odometerKm: row.odometerKm,
     estimatedCapacityKwh: row.estimatedCapacityKwh,
     sohPercent: row.sohPercent,
-    peerPercentile: row.peerPercentile,
+    peerPercentile: withPercentile ? row.peerPercentile : null,
   };
 }
 
-function toLatest(row: SnapshotRow): BatteryHealthLatest {
+function toLatest(row: SnapshotRow, withPercentile: boolean): BatteryHealthLatest {
   return {
-    ...toPoint(row),
-    cohortSizeBucket: cohortSizeBucket(row.peerCohortSize),
+    ...toPoint(row, withPercentile),
+    cohortSizeBucket: withPercentile ? cohortSizeBucket(row.peerCohortSize) : null,
     rangeBasedFullRangeKm: row.rangeBasedFullRangeKm,
   };
 }

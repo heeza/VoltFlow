@@ -1,3 +1,4 @@
+import { entitlementsFor, TEST_USER_ID } from './entitlement.fixture';
 import { HttpException } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_HEALTH_DAYS, MAX_HEALTH_DAYS, parseDays } from '../src/modules/battery-health/battery-health.controller';
@@ -140,7 +141,7 @@ describe('BatteryHealthService', () => {
     seedVehicle(store);
     store.charges.set(VEHICLE_ID, [charge({ energyAddedKwh: 45 })]);
     store.rangeSamples.set(VEHICLE_ID, [{ batteryLevel: 50, idealRangeKm: 200 }]);
-    const service = new BatteryHealthService(store);
+    const service = new BatteryHealthService(store, entitlementsFor('PRO'));
 
     const first = await service.runDaily(NOW);
     expect(first).toMatchObject({ recordedDate: '2026-03-10', written: 1, skipped: 0, failed: 0 });
@@ -170,7 +171,7 @@ describe('BatteryHealthService', () => {
       return upsert(snapshot);
     };
 
-    const summary = await new BatteryHealthService(store).runDaily(NOW);
+    const summary = await new BatteryHealthService(store, entitlementsFor('PRO')).runDaily(NOW);
     expect(summary).toMatchObject({ written: 0, skipped: 2, failed: 1 });
     expect(errors).toHaveBeenCalledWith('battery_health_snapshot_failed', {
       vehicleId: VEHICLE_ID,
@@ -200,9 +201,9 @@ describe('BatteryHealthService', () => {
         rangeBasedFullRangeKm: 405,
       },
     ]);
-    const service = new BatteryHealthService(store);
+    const service = new BatteryHealthService(store, entitlementsFor('PRO'));
 
-    const health = await service.getHealth(VEHICLE_ID, 180, NOW);
+    const health = await service.getHealth(TEST_USER_ID, VEHICLE_ID, 180, NOW);
     expect(health.latest).toEqual({
       date: '2026-03-09',
       odometerKm: 30_000,
@@ -212,10 +213,19 @@ describe('BatteryHealthService', () => {
       cohortSizeBucket: '10-49',
       rangeBasedFullRangeKm: 405,
     });
-    expect(health.series.map((point) => point.date)).toEqual(['2026-01-01', '2026-03-09']);
+    expect(health.series?.map((point) => point.date)).toEqual(['2026-01-01', '2026-03-09']);
 
-    const narrow = await service.getHealth(VEHICLE_ID, 30, NOW);
-    expect(narrow.series.map((point) => point.date)).toEqual(['2026-03-09']);
-    expect((await service.getHealth('44444444-4444-4444-8444-444444444444', 30, NOW)).latest).toBeNull();
+    const narrow = await service.getHealth(TEST_USER_ID, VEHICLE_ID, 30, NOW);
+    expect(narrow.series?.map((point) => point.date)).toEqual(['2026-03-09']);
+    expect(health).not.toHaveProperty('upgradeRequired');
+
+    const free = new BatteryHealthService(store, entitlementsFor('FREE'));
+    await expect(free.getHealth(TEST_USER_ID, VEHICLE_ID, 1, '2026-03-30T00:00:00.000Z'))
+      .resolves.toMatchObject({
+        latest: { date: '2026-03-09', sohPercent: 100, peerPercentile: null, cohortSizeBucket: null },
+        series: null,
+        upgradeRequired: true,
+      });
+    expect((await service.getHealth(TEST_USER_ID, '44444444-4444-4444-8444-444444444444', 30, NOW)).latest).toBeNull();
   });
 });

@@ -1,3 +1,4 @@
+import { entitlementsFor } from './entitlement.fixture';
 import { randomBytes, randomUUID } from 'crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { PublicTempKeysController, TempKeysController } from '../src/modules/temp-keys/temp-keys.controller';
@@ -21,6 +22,7 @@ const service = new TempKeysService(
   }),
   new TempKeyRateLimiter(),
   'https://voltflow.kr',
+  entitlementsFor('PRO'),
 );
 const owner = new TempKeysController(service);
 
@@ -59,6 +61,46 @@ describe('Temporary key input', () => {
   });
 });
 
+it.each(['FREE', 'PRO'] as const)('applies the %s temporary-key plan when creating a second key', async (plan) => {
+  const issued = new Map<string, Date[]>();
+  const store: TempKeyStore = {
+    create: async (userId, _vehicleId, _hash, input, monthlyLimit) => {
+      const now = new Date();
+      const month = (date: Date) => new Date(+date + 9 * 3_600_000).toISOString().slice(0, 7);
+      const dates = issued.get(userId) ?? [];
+      if (dates.filter((created) => month(created) === month(now)).length >= monthlyLimit) return 'plan_limit';
+      issued.set(userId, [...dates, now]);
+      return { id: randomUUID(), label: input.label, scopes: input.scopes, expires_at: now, created_at: now, revoked_at: null };
+    },
+    list: async () => [],
+    revoke: async () => false,
+    usage: async () => null,
+    findActive: async () => null,
+    appendUsage: async () => {},
+  };
+  const tesla = new TeslaCommandService(loadTeslaConfig({}), {
+    request: async () => { throw new Error('Unexpected external request'); },
+  }, { findForDispatch: async () => null });
+  const api = new TempKeysController(new TempKeysService(store, tesla, new TempKeyRateLimiter(), 'https://voltflow.kr', entitlementsFor(plan)));
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    vi.setSystemTime(new Date('2026-11-30T14:59:59.999Z'));
+    await expect(api.create(user, vehicle, KEY_INPUT)).resolves.toHaveProperty('token');
+    const second = api.create(user, randomUUID(), KEY_INPUT);
+    if (plan === 'FREE') {
+      await expect(second).rejects.toMatchObject({
+        status: 402, response: { error: 'plan_limit', feature: 'temporaryKeysPerMonth', limit: 1 },
+      });
+    } else {
+      await expect(second).resolves.toHaveProperty('token');
+    }
+    vi.setSystemTime(new Date('2026-11-30T15:00:00.000Z'));
+    await expect(api.create(user, vehicle, KEY_INPUT)).resolves.toHaveProperty('token');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 const ONLINE = { status: 200, body: '{"response":{"state":"online"}}' };
 const ACCEPTED = { status: 200, body: '{"response":{"result":true}}' };
 const ASLEEP = { status: 408, body: '' };
@@ -89,7 +131,7 @@ function commandFixture(reply: (request: HttpRequest, index: number) => HttpResp
   }, {
     findForDispatch: async () => ({ vehicleRef: 'hidden-vehicle-ref', accessToken: 'hidden-credential', expiresAt: key.expires_at }),
   });
-  const controller = new PublicTempKeysController(new TempKeysService(store, tesla, new TempKeyRateLimiter(), 'https://voltflow.kr'));
+  const controller = new PublicTempKeysController(new TempKeysService(store, tesla, new TempKeyRateLimiter(), 'https://voltflow.kr', entitlementsFor('PRO'));
   const command = (candidate = token, ip = '192.0.2.1') =>
     controller.command(candidate, { command: 'frunk' }, { socket: { remoteAddress: ip } });
   return { command, findActive, requests, usage };

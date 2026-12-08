@@ -1,4 +1,5 @@
 import { Controller, Get, HttpException, Param, Query } from '@nestjs/common';
+import { CurrentUserId } from '../auth/current-user.decorator';
 import { parseVehicleId } from '../drives/drives-query';
 import { BatteryHealthService } from './battery-health.service';
 
@@ -19,7 +20,11 @@ export class BatteryHealthController {
   constructor(private readonly batteryHealth: BatteryHealthService) {}
 
   @Get(':vehicleId/battery-health')
-  async getHealth(@Param('vehicleId') vehicleId: string, @Query('days') days?: string) {
-    return this.batteryHealth.getHealth(parseVehicleId(vehicleId), parseDays(days), new Date().toISOString());
+  async getHealth(
+    @CurrentUserId() userId: string,
+    @Param('vehicleId') vehicleId: string,
+    @Query('days') days?: string,
+  ) {
+    return this.batteryHealth.getHealth(userId, parseVehicleId(vehicleId), parseDays(days), new Date().toISOString());
   }
 }

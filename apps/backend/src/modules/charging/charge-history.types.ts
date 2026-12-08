@@ -86,7 +86,8 @@ export interface ChargeShareCard {
 
 export interface MonthlyChargeSummary {
   month: string;
-  /** KST month boundaries as UTC instants. */
+  historyLimitedToDays?: number;
+  /** Requested KST month bounds in UTC, with the lower bound clamped for limited plans. */
   from: string;
   to: string;
   sessions: number;

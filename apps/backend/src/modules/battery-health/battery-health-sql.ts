@@ -95,7 +95,7 @@ FROM ranked r
 WHERE s.id = r.id
 `.trim();
 
-/** Daily series since $2, oldest first; the last row is the latest snapshot. */
+/** Latest daily snapshots since $2, with an optional row limit. */
 export const LOAD_SNAPSHOTS_SQL = `
 SELECT recorded_date,
        odometer_km,
@@ -105,6 +105,7 @@ SELECT recorded_date,
        peer_cohort_size,
        range_based_full_range_km
 FROM battery_health_snapshots
-WHERE vehicle_id = $1 AND recorded_date >= $2::date
-ORDER BY recorded_date ASC
+WHERE vehicle_id = $1 AND ($2::date IS NULL OR recorded_date >= $2::date)
+ORDER BY recorded_date DESC
+LIMIT $3
 `.trim();

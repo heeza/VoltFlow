@@ -1,4 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Query } from '@nestjs/common';
+import { planLimitError } from '../subscriptions/plan-limit.error';
+import { ENTITLEMENTS } from '../subscriptions/entitlements';
+import { EntitlementService } from '../subscriptions/entitlement.service';
 import { CurrentUserId } from '../auth/current-user.decorator';
 import { AUTOMATION_STORE, type AutomationStore } from './automation.repository';
 import type { RuleSpec } from './automation.types';
@@ -6,7 +9,10 @@ import { apiError, parseRule, ruleBody, runPage, uuid } from './automation-valid
 
 @Controller('vehicles/:vehicleId/automations')
 export class AutomationController {
-  constructor(@Inject(AUTOMATION_STORE) private readonly store: AutomationStore) {}
+  constructor(
+    @Inject(AUTOMATION_STORE) private readonly store: AutomationStore,
+    private readonly entitlements: EntitlementService,
+  ) {}
 
   @Get()
   async list(@Param('vehicleId') vehicleId: string) {
@@ -18,7 +24,9 @@ export class AutomationController {
     const vehicle = uuid(vehicleId, 'vehicle_not_found', 404);
     const spec = parseRule(ruleBody(body));
     await this.checkLocation(this.store, userId, spec);
-    const created = await this.store.create(vehicle, spec);
+    const limit = ENTITLEMENTS[await this.entitlements.planFor(userId)].automationRules;
+    const created = await this.store.create(userId, vehicle, spec, limit);
+    if (created === 'plan_limit') throw planLimitError('automationRules', limit);
     return created ?? apiError('automation_rule_limit', 409);
   }
 

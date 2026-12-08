@@ -1,5 +1,16 @@
 import type { VehicleEvent } from './automation.types';
 
+export const lockRuleOwnerSql = `SELECT pg_advisory_xact_lock(hashtextextended('automation-user:' || $1::uuid::text, 0))`;
+export const lockRuleVehicleSql = `SELECT pg_advisory_xact_lock(hashtextextended('automation-vehicle:' || $1::uuid::text, 0))`;
+
+export const ruleOwnerCapReachedSql = `
+SELECT count(*) >= $2::integer AS reached
+FROM automation_rules r
+JOIN vehicles v ON v.id = r.vehicle_id
+JOIN tesla_accounts a ON a.id = v.tesla_account_id
+WHERE a.user_id = $1
+`;
+
 export const insertRuleSql = `
 INSERT INTO automation_rules (
   vehicle_id, name, is_enabled, trigger_type, trigger_config, conditions, actions, cooldown_mins, created_at

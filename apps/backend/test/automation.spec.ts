@@ -1,3 +1,4 @@
+import { entitlementsFor } from './entitlement.fixture';
 import { randomUUID } from 'crypto';
 import { describe, expect, it } from 'vitest';
 import { AutomationController } from '../src/modules/automation/automation.controller';
@@ -43,7 +44,7 @@ describe('automation API', () => {
   const vehicleId = randomUUID();
 
   it('creates, patches, lists and deletes only within a vehicle', async () => {
-    const api = new AutomationController(new InMemoryAutomationStore());
+    const api = new AutomationController(new InMemoryAutomationStore(), entitlementsFor('PRO'));
     const rule = await api.create(userId, vehicleId, schedule);
     await expect(api.get(randomUUID(), rule.id)).rejects.toMatchObject({ status: 404 });
     await expect(api.patch(userId, vehicleId, rule.id, { is_enabled: false })).resolves.toMatchObject({ is_enabled: false });
@@ -62,12 +63,24 @@ describe('automation API', () => {
     { ...schedule, conditions: [{ field: 'soc', op: '<=', value: '50' }] },
     { ...schedule, conditions: [{ field: 'sentryMode', op: '>', value: true }] },
   ])('rejects invalid rule input %#', async (input) => {
-    const api = new AutomationController(new InMemoryAutomationStore());
+    const api = new AutomationController(new InMemoryAutomationStore(), entitlementsFor('PRO'));
     await expect(api.create(userId, vehicleId, input)).rejects.toMatchObject({ status: 400 });
   });
 
+  it('counts disabled rules across vehicles for Free and restores a slot after deletion', async () => {
+    const api = new AutomationController(new InMemoryAutomationStore(), entitlementsFor('FREE'));
+    const rule = await api.create(userId, vehicleId, { ...schedule, is_enabled: false });
+    const secondVehicle = randomUUID();
+    await expect(api.create(userId, secondVehicle, schedule)).rejects.toMatchObject({
+      status: 402, response: { error: 'plan_limit', feature: 'automationRules', limit: 1 },
+    });
+    await expect(api.create(randomUUID(), randomUUID(), schedule)).resolves.toHaveProperty('id');
+    await api.remove(vehicleId, rule.id);
+    await expect(api.create(userId, secondVehicle, schedule)).resolves.toHaveProperty('id');
+  });
+
   it('limits concurrent creates to 20 rules', async () => {
-    const api = new AutomationController(new InMemoryAutomationStore());
+    const api = new AutomationController(new InMemoryAutomationStore(), entitlementsFor('PRO'));
     const results = await Promise.allSettled(Array.from({ length: 21 }, () => api.create(userId, vehicleId, schedule)));
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(20);
     expect(results.find((result) => result.status === 'rejected')).toMatchObject({ reason: { status: 409 } });
@@ -105,7 +118,7 @@ describe('automation weather and schedule evaluation', () => {
 
   it('fires once per matched minute and applies cooldown between minutes', async () => {
     const store = new InMemoryAutomationStore();
-    const api = new AutomationController(store);
+    const api = new AutomationController(store, entitlementsFor('PRO'));
     const rule = await api.create(randomUUID(), vehicle, {
       ...schedule, trigger_config: { cron: '* * * * *' }, cooldown_mins: 2,
     });
@@ -122,7 +135,7 @@ describe('automation weather and schedule evaluation', () => {
 
   it('resumes pending alerts and records an interrupted command without dispatching it again', async () => {
     const store = new InMemoryAutomationStore();
-    const api = new AutomationController(store);
+    const api = new AutomationController(store, entitlementsFor('PRO'));
     const rule = await api.create(randomUUID(), vehicle, {
       ...schedule, trigger_config: { cron: '* * * * *' },
       actions: [{ type: 'TESLA_COMMAND', command: 'climate_on', params: {} }, schedule.actions[0]],

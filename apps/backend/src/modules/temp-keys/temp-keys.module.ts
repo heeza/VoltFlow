@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { EntitlementService } from '../subscriptions/entitlement.service';
+import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 import type { Pool } from 'pg';
 import { POSTGRES_POOL } from '../../database/database.tokens';
 import { TeslaCommandService } from '../tesla/commands/tesla-command.service';
@@ -22,7 +24,7 @@ function loadPublicBaseUrl(raw: string | undefined): string {
 }
 
 @Module({
-  imports: [TeslaModule],
+  imports: [SubscriptionsModule, TeslaModule],
   controllers: [TempKeysController, PublicTempKeysController],
   providers: [
     {
@@ -32,13 +34,14 @@ function loadPublicBaseUrl(raw: string | undefined): string {
     },
     {
       provide: TempKeysService,
-      inject: [POSTGRES_POOL, TeslaCommandService, TempKeyRateLimiter],
-      useFactory: (pool: Pool | null, tesla: TeslaCommandService, limiter: TempKeyRateLimiter) =>
+      inject: [POSTGRES_POOL, TeslaCommandService, TempKeyRateLimiter, EntitlementService],
+      useFactory: (pool: Pool | null, tesla: TeslaCommandService, limiter: TempKeyRateLimiter, entitlements: EntitlementService) =>
         new TempKeysService(
           pool ? new PostgresTempKeyStore(pool) : null,
           tesla,
           limiter,
           loadPublicBaseUrl(process.env.TEMP_KEY_PUBLIC_BASE_URL),
+          entitlements,
         ),
     },
   ],

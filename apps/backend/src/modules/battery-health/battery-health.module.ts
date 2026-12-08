@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 import type { Pool } from 'pg';
 import { POSTGRES_POOL } from '../../database/database.tokens';
 import { BatteryHealthController } from './battery-health.controller';
@@ -8,6 +9,7 @@ import { BATTERY_HEALTH_STORE } from './battery-health.tokens';
 import { BatteryHealthWorker } from './battery-health.worker';
 
 @Module({
+  imports: [SubscriptionsModule],
   controllers: [BatteryHealthController],
   providers: [
     {
