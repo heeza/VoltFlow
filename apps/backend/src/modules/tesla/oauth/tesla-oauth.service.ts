@@ -114,7 +114,7 @@ export class TeslaOAuthService {
   }
 
   /**
-   * Refresh is implemented for go-live but is not scheduled and has no HTTP route.
+   * Refresh is scheduled by TeslaTokenRefreshWorker and has no HTTP route.
    * It calls Tesla only when TESLA_FLEET_API_ENABLED=true.
    */
   async refreshStoredAccount(accountId: string): Promise<{ accountId: string; tokenExpiresAt: string }> {
