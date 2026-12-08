@@ -1,10 +1,10 @@
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { TeslaCommandService, type TeslaCommandResult, type TeslaWakeResult } from '../tesla/commands/tesla-command.service';
 import type { HttpTransport } from '../tesla/http/http-transport';
 import { HTTP_TRANSPORT } from '../tesla/tesla.tokens';
 import { KakaoGeocoder } from './kakao-geocoder';
-import { FetchRedirectTransport, NAV_REDIRECT_TRANSPORT, type RedirectTransport } from './manual-redirect.transport';
-import { NAV_BRIDGE_CONFIG, loadNavBridgeConfig, type NavBridgeConfig } from './nav-bridge.config';
+import { NAV_REDIRECT_TRANSPORT, type RedirectTransport } from './manual-redirect.transport';
+import { NAV_BRIDGE_CONFIG, type NavBridgeConfig } from './nav-bridge.config';
 import { NavBridgeError } from './nav-bridge.errors';
 import { ShortUrlResolver, isNavLinkRefusal } from './short-url.resolver';
 import {
@@ -42,12 +42,10 @@ export class NavBridgeService {
   private readonly resolver: ShortUrlResolver;
   private readonly geocoder: KakaoGeocoder;
 
-  // shortcut: until AppModule imports NavBridgeModule it constructs this service with no module
-  // bindings, so those two default to what the module provides; drop @Optional once it does.
   constructor(
     private readonly commands: TeslaCommandService,
-    @Optional() @Inject(NAV_BRIDGE_CONFIG) private readonly config: NavBridgeConfig = loadNavBridgeConfig(process.env),
-    @Optional() @Inject(NAV_REDIRECT_TRANSPORT) redirects: RedirectTransport = new FetchRedirectTransport(),
+    @Inject(NAV_BRIDGE_CONFIG) private readonly config: NavBridgeConfig,
+    @Inject(NAV_REDIRECT_TRANSPORT) redirects: RedirectTransport,
     @Inject(HTTP_TRANSPORT) http: HttpTransport,
   ) {
     this.resolver = new ShortUrlResolver(redirects);
