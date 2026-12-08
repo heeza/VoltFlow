@@ -1,4 +1,6 @@
 import { Body, Controller, Get, Header, HttpCode, HttpException, Post, Query, Res } from '@nestjs/common';
+import { CurrentUserId } from '../../auth/current-user.decorator';
+import { Public } from '../../auth/public.decorator';
 import { renderOauthCallbackHtml } from './oauth-callback-page';
 import { TeslaOAuthError, TeslaOAuthService } from './tesla-oauth.service';
 
@@ -15,14 +17,17 @@ export class TeslaOAuthController {
 
   @Get('authorize')
   @Header('Cache-Control', 'no-store')
-  async authorize(@Query('userId') userId?: string) {
+  async authorize(@CurrentUserId() userId: string) {
+    // The user id comes from the verified bearer token. A `userId` query parameter is ignored.
     try {
-      return await this.oauth.beginAuthorization({ userId: userId ?? '' });
+      return await this.oauth.beginAuthorization({ userId });
     } catch (error) {
       throw toHttpException(error);
     }
   }
 
+  // Tesla redirects the browser here, so there is no bearer token. The one-time `state` binds it to the authorize call.
+  @Public()
   @Get('callback')
   async callbackGet(
     @Query('code') code: string | undefined,
@@ -50,6 +55,7 @@ export class TeslaOAuthController {
     }
   }
 
+  @Public()
   @Post('callback')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')

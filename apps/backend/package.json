@@ -9,6 +9,7 @@
     "start:dev": "nest start --watch",
     "start:prod": "node dist/main",
     "start:telemetry-worker": "TELEMETRY_WORKER_ENABLED=true nest start",
+    "auth:issue-token": "node dist/modules/auth/issue-token.cli.js",
     "tesla:register-partner": "node dist/modules/tesla/partner/register-partner.cli.js",
     "test": "vitest run",
     "test:watch": "vitest"

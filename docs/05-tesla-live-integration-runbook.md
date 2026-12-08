@@ -47,6 +47,19 @@ scripts/tesla/generate-dev-keypair.sh
 
 개인 키 파일 내용을 출력하지 않는다. 공개 키만 `TESLA_PUBLIC_KEY_PATH`로 가리킨다.
 
+### API 인증 토큰
+
+`/api/v1/health`, Tesla OAuth 콜백, `.well-known` 공개 키를 뺀 모든 라우트는 `Authorization: Bearer <JWT>`가 필요하다. `apps/backend/.env`에 `VOLTFLOW_AUTH_SECRET`(`openssl rand -hex 32`)을 넣고 개발용 토큰을 만든다. 시크릿이 없으면 보호 라우트는 503으로 닫힌다.
+
+```bash
+cd apps/backend
+npm run build                                   # dist/ 생성 (gitignore)
+npm run auth:issue-token -- demo-user 3600      # 1시간짜리 토큰을 stdout으로 출력
+curl -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/v1/vehicles/demo-1/state
+```
+
+토큰은 자격 증명이다. 티켓·채팅·git에 붙이지 않는다. 차량 소유권 검사와 실제 로그인(토큰 발급 서비스)은 아직 없다(`docs/04` 1.0절).
+
 ## 4. 공개 키와 파트너 등록
 
 1. `openssl ecparam -name prime256v1`로 만든 공개 키를 `https://<TESLA_DOMAIN>/.well-known/appspecific/com.tesla.3p.public-key.pem`에서 HTTPS로 제공한다. 개인 키는 AWS KMS 또는 Secrets Manager에 두고 `vehicle-command-proxy`의 `-key-file`로만 마운트한다.
@@ -76,7 +89,7 @@ TESLA_PARTNER_REGISTER_CONFIRM=yes scripts/tesla/register-partner.sh --execute
 
 프로덕션(`NODE_ENV=production`)에서는 `.env.example`의 0으로 채운 `TOKEN_ENCRYPTION_KEY`를 거절한다. 키는 `openssl rand -hex 32`로 만든다.
 
-`userId`는 아직 VoltFlow 로그인 세션이 아니라 쿼리 파라미터다. 출시 전에 인증된 사용자 ID로 바꿔야 한다. 콜백에서 클라이언트가 보낸 userId는 받지 않는다.
+`authorize`의 사용자 ID는 Bearer 토큰의 `sub`에서만 읽는다(`userId` 쿼리는 무시). 콜백에서 클라이언트가 보낸 userId는 받지 않는다. 토큰 형식과 공개 라우트는 `docs/04` 1.0절, 로컬 토큰 발급은 이 문서 3절을 본다.
 
 차량 목록 조회는 라이브 플래그가 켜져 있어도 콜백에서 호출하지 않는다 (`vehiclesSync.attempted: false`).
 
@@ -128,7 +141,7 @@ TELEMETRY_WORKER_ENABLED=true TESLA_PERSISTENCE=postgres npm run start:telemetry
 
 1. 도메인과 TLS (API 호스트, telemetry 호스트)를 준비한다.
 2. `.well-known` 공개 키가 차량과 Tesla 등록 서버에서 열린다.
-3. Developer Portal Redirect URI, 클라이언트 ID/시크릿, `TOKEN_ENCRYPTION_KEY`를 시크릿 매니저에 둔다. `NODE_ENV=production`.
+3. Developer Portal Redirect URI, 클라이언트 ID/시크릿, `TOKEN_ENCRYPTION_KEY`, `VOLTFLOW_AUTH_SECRET`을 시크릿 매니저에 둔다. `NODE_ENV=production` (시크릿이 없으면 기동하지 않는다).
 4. 파트너 등록을 NA(필요하면 EU)에 대해 `--execute`로 한 번 실행하고 public key 확인 상태 코드를 본다.
 5. 차주 OAuth 후, 차 옆에서 Virtual Key를 승인한다.
 6. `TESLA_FLEET_API_ENABLED=true`로 telemetry config를 command proxy를 통해 보낸다.

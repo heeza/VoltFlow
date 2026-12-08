@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { NestFactory } from '@nestjs/core';
 import type { INestApplication } from '@nestjs/common';
 import { AppModule } from '../src/app.module';
+import { signAccessToken } from '../src/modules/auth/access-token';
 import { configureApp, handleTeslaPublicKey, type PublicKeyResponse } from '../src/bootstrap';
 import { loadDotEnvFile } from '../src/config/load-dot-env';
 import { assertTeslaPublicKeyPem, TeslaPublicKeyService } from '../src/modules/tesla/public-key/tesla-public-key.service';
@@ -80,6 +81,7 @@ describe('Tesla public key', () => {
 describe('Tesla HTTP routes and Phase 1 demo routes', () => {
   let app: INestApplication;
   let base: string;
+  let bearer: Record<string, string>;
   const outbound: string[] = [];
   const originalFetch = globalThis.fetch;
 
@@ -95,6 +97,10 @@ describe('Tesla HTTP routes and Phase 1 demo routes', () => {
     process.env.TESLA_REDIRECT_URI = 'https://api.voltflow.kr/api/v1/auth/tesla/callback';
     process.env.TESLA_DOMAIN = 'api.voltflow.kr';
     process.env.TOKEN_ENCRYPTION_KEY = randomBytes(32).toString('hex');
+    const authSecret = randomBytes(32).toString('hex');
+    process.env.VOLTFLOW_AUTH_SECRET = authSecret;
+    delete process.env.VOLTFLOW_AUTH_ISSUER;
+    bearer = { Authorization: `Bearer ${signAccessToken({ userId: 'user-test-1' }, authSecret)}` };
     process.env.TESLA_PUBLIC_KEY_PEM = publicKey.export({ type: 'spki', format: 'pem' }).toString();
     delete process.env.TESLA_PUBLIC_KEY_PATH;
 
@@ -130,7 +136,7 @@ describe('Tesla HTTP routes and Phase 1 demo routes', () => {
     const health = await originalFetch(`${base}/api/v1/health`);
     expect((await health.json()).status).toBe('ok');
 
-    const state = await originalFetch(`${base}/api/v1/vehicles/demo-1/state`);
+    const state = await originalFetch(`${base}/api/v1/vehicles/demo-1/state`, { headers: bearer });
     const body = await state.json();
     expect(body.sleepGuardActive).toBe(true);
     expect(body.wakeUpTriggered).toBe(false);
@@ -138,7 +144,7 @@ describe('Tesla HTTP routes and Phase 1 demo routes', () => {
   });
 
   it('starts OAuth and virtual-key onboarding without outbound Tesla calls', async () => {
-    const authorize = await originalFetch(`${base}/api/v1/auth/tesla/authorize?userId=user-test-1`);
+    const authorize = await originalFetch(`${base}/api/v1/auth/tesla/authorize`, { headers: bearer });
     const authBody = await authorize.json();
     expect(authorize.status).toBe(200);
     expect(authBody.authorizationUrl).toContain('https://auth.tesla.com/oauth2/v3/authorize');
@@ -151,14 +157,14 @@ describe('Tesla HTTP routes and Phase 1 demo routes', () => {
     expect(html.includes('<script>')).toBe(false);
     expect(html).toContain('&lt;script&gt;');
 
-    const link = await originalFetch(`${base}/api/v1/vehicles/demo-1/virtual-key`);
+    const link = await originalFetch(`${base}/api/v1/vehicles/demo-1/virtual-key`, { headers: bearer });
     const linkBody = await link.json();
     expect(linkBody.deepLink).toBe('https://tesla.com/_ak/api.voltflow.kr');
     expect(linkBody.commandsIssued).toBe(false);
 
     const enable = await originalFetch(`${base}/api/v1/vehicles/demo-1/telemetry/enable`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...bearer },
       body: JSON.stringify({ ownerApprovedInTeslaApp: true }),
     });
     const enableBody = await enable.json();
@@ -170,6 +176,91 @@ describe('Tesla HTTP routes and Phase 1 demo routes', () => {
 
     expect(outbound).toEqual([]);
     expect(app.get(TESLA_CONFIG).fleetApiEnabled).toBe(false);
+  });
+});
+
+describe('API authentication over HTTP', () => {
+  let app: INestApplication;
+  let base: string;
+  const secret = randomBytes(32).toString('hex');
+
+  beforeAll(async () => {
+    process.env.NODE_ENV = 'test';
+    process.env.TESLA_FLEET_API_ENABLED = 'false';
+    process.env.TELEMETRY_WORKER_ENABLED = 'false';
+    process.env.TESLA_PERSISTENCE = 'memory';
+    process.env.TESLA_OAUTH_STATE_STORE = 'memory';
+    process.env.TESLA_CLIENT_ID = 'test-client-id';
+    process.env.TESLA_CLIENT_SECRET = 'test-client-secret';
+    process.env.TESLA_REDIRECT_URI = 'https://api.voltflow.kr/api/v1/auth/tesla/callback';
+    process.env.TOKEN_ENCRYPTION_KEY = randomBytes(32).toString('hex');
+    process.env.VOLTFLOW_AUTH_SECRET = secret;
+    delete process.env.VOLTFLOW_AUTH_ISSUER;
+    process.env.TESLA_PUBLIC_KEY_PEM = p256().publicKey.export({ type: 'spki', format: 'pem' }).toString();
+    delete process.env.TESLA_PUBLIC_KEY_PATH;
+    app = await NestFactory.create(AppModule, { logger: ['error'], abortOnError: false });
+    configureApp(app);
+    await app.listen(0);
+    const address = app.getHttpServer().address();
+    base = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`;
+  });
+
+  afterAll(async () => {
+    await app?.close();
+  });
+
+  const post = (path: string, headers: Record<string, string> = {}) =>
+    fetch(`${base}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify({ ownerApprovedInTeslaApp: true, sharedText: 'x', chargeType: 'AC_SLOW', slices: [], tariffs: [] }),
+    });
+
+  it('rejects anonymous calls to vehicle, OAuth start, charging and nav routes', async () => {
+    const gets = [
+      '/api/v1/vehicles/demo-1/state',
+      '/api/v1/vehicles/demo-1/virtual-key',
+      '/api/v1/auth/tesla/authorize',
+      '/api/v1/charging/kr-providers',
+    ];
+    for (const path of gets) {
+      const res = await fetch(`${base}${path}`);
+      expect(res.status, path).toBe(401);
+      expect(await res.json()).toEqual({ error: 'unauthorized' });
+    }
+    const posts = [
+      '/api/v1/vehicles/demo-1/telemetry/enable',
+      '/api/v1/vehicles/demo-1/commands/frunk',
+      '/api/v1/vehicles/demo-1/nav/share',
+      '/api/v1/charging/simulate-cost',
+    ];
+    for (const path of posts) expect((await post(path)).status, path).toBe(401);
+  });
+
+  it('rejects malformed, wrongly signed and expired tokens', async () => {
+    const other = signAccessToken({ userId: 'user-test-1' }, randomBytes(32).toString('hex'));
+    const expired = signAccessToken({ userId: 'user-test-1', ttlSeconds: 60 }, secret, Date.now() - 3_600_000);
+    for (const header of ['Bearer not-a-jwt', `Bearer ${other}`, `Bearer ${expired}`, `Basic ${expired}`]) {
+      const res = await fetch(`${base}/api/v1/vehicles/demo-1/state`, { headers: { Authorization: header } });
+      expect(res.status, header.slice(0, 12)).toBe(401);
+    }
+  });
+
+  it('accepts a valid token and keeps health, OAuth callback and the public key open', async () => {
+    const token = signAccessToken({ userId: 'user-test-1' }, secret);
+    const ok = await fetch(`${base}/api/v1/vehicles/demo-1/state`, { headers: { Authorization: `Bearer ${token}` } });
+    expect(ok.status).toBe(200);
+
+    expect((await fetch(`${base}/api/v1/health`)).status).toBe(200);
+    expect((await fetch(`${base}/.well-known/appspecific/com.tesla.3p.public-key.pem`)).status).toBe(200);
+    // The callback is public: without a one-time state it is refused by the OAuth layer (not by the guard).
+    const callback = await fetch(`${base}/api/v1/auth/tesla/callback?code=x&state=unknown`);
+    expect(callback.status).not.toBe(401);
+    expect((await fetch(`${base}/api/v1/auth/tesla/callback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: 'x', state: 'unknown' }),
+    })).status).not.toBe(401);
   });
 });
 

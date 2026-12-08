@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from './database/database.module';
+import { AuthModule } from './modules/auth/auth.module';
 import { AutomationEvaluatorService } from './modules/automation/automation-evaluator.service';
 import { ChargingModule } from './modules/charging/charging.module';
 import { HealthController } from './modules/health/health.controller';
@@ -9,7 +10,7 @@ import { TeslaModule } from './modules/tesla/tesla.module';
 import { VehiclesController } from './modules/vehicles/vehicles.controller';
 
 @Module({
-  imports: [DatabaseModule, ChargingModule, TeslaModule],
+  imports: [AuthModule, DatabaseModule, ChargingModule, TeslaModule],
   controllers: [HealthController, VehiclesController, NavBridgeController],
   providers: [NavBridgeService, AutomationEvaluatorService],
 })

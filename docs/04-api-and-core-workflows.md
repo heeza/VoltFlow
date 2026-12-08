@@ -4,6 +4,16 @@
 
 모든 클라이언트 API는 `/api/v1` 프리픽스를 사용하며 JWT Bearer 인증을 적용한다. (단, 임시 스마트키 엔드포인트는 발급된 단기 `access_token` 기반 검증)
 
+### 1.0 인증 (구현됨)
+
+전역 `AuthGuard`(`apps/backend/src/modules/auth/`)가 모든 라우트에 `Authorization: Bearer <JWT>`를 요구한다. 토큰은 HS256이며 서버 환경 변수 `VOLTFLOW_AUTH_SECRET`(32자 이상)으로 서명한다. 알고리즘은 서버가 HS256으로 고정하고 토큰 헤더 값을 따르지 않는다. 클레임은 `sub`(VoltFlow 사용자 ID, `[A-Za-z0-9_-]{1,64}`)와 `exp`(필수)이고, `VOLTFLOW_AUTH_ISSUER`를 설정하면 `iss`도 같아야 한다. 검증 실패는 이유를 구분하지 않고 `401 {"error":"unauthorized"}`로 답한다. 시크릿이 없으면 보호 라우트는 `503 {"error":"auth_not_configured"}`로 닫힌다(fail closed). `NODE_ENV=production`에서는 시크릿이 없으면 기동하지 않는다.
+
+공개 라우트는 세 곳뿐이다: `GET /api/v1/health`, `GET`/`POST /api/v1/auth/tesla/callback`(Tesla가 브라우저를 되돌리는 경로이며 1회용 `state`로 보호), `GET /.well-known/appspecific/com.tesla.3p.public-key.pem`. 라우트를 공개하려면 `@Public()`을 붙이고 이 목록을 갱신한다.
+
+`GET /api/v1/auth/tesla/authorize`의 사용자 ID는 토큰의 `sub`에서만 가져온다. `userId` 쿼리는 무시한다. PostgreSQL 영속화(`TESLA_PERSISTENCE=postgres`)에서는 `tesla_accounts.user_id`가 UUID이므로 `sub`에 `users.id`(UUID)를 넣는다.
+
+현재 범위: **인증(누구인가)만** 구현했다. 차량 소유권 검사(이 사용자의 차량인가)는 아직 없다. `/vehicles/:id/*`는 로그인한 사용자라면 어떤 `:id`든 호출할 수 있으므로 출시 전에 `vehicles → tesla_accounts.user_id = sub` 검사를 추가해야 한다. 사용자 가입/로그인(소셜 로그인 → 이 토큰 발급)도 아직 없고, 개발용 토큰은 `npm run auth:issue-token -- <userId> [ttlSeconds]`로 발급한다.
+
 | 도메인 | Method & Endpoint | 설명 |
 | :--- | :--- | :--- |
 | **인증 / 온보딩** | `POST /api/v1/auth/tesla/callback` | Tesla OAuth2 Code 교환 및 차량 목록 동기화 |
