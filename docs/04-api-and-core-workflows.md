@@ -79,7 +79,7 @@
   - 캘린더 연동: 앱이 로컬 캘린더의 당일 일정 중 위치 정보가 있는 항목을 백엔드(또는 로컬 스케줄러)에 동기화 → 출발 15분 전 자동 내비게이션 전송.
 
 ### 2.5 이상 징후 감지 워커 (`AlertWorker`)
-> 구현 현황: 1·2번은 `SafetyAlertWorker`(`apps/backend/src/modules/alerts`)가 `alert_events`에 기록한다(푸시 미연동). 두 기준 모두 최근 4시간 창으로 판정한다(센트리 켜짐: 4시간 6%p 초과). 세부 판정은 docs/05 참조.
+> 구현 현황: 1·2번은 `SafetyAlertWorker`(`apps/backend/src/modules/alerts`)가 `alert_events`에 기록한다(푸시 미연동). 두 기준 모두 시간당 감소율로 판정하며, 차량이 잠들어 보고가 끊긴 구간은 감소율이 희석되도록 실제 기록 간격으로 나눈다. 세부 판정은 docs/05 참조.
 
 1. **팬텀 드레인(대기 전력 누수) 감지**:
    - 주차(`ASLEEP` 또는 `ONLINE_IDLE`, 미충전) 구간에서 시간당 SOC 감소율을 추적.

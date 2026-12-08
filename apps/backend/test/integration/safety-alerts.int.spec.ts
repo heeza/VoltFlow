@@ -27,6 +27,7 @@ describe.skipIf(!reachable)('Safety alerts against Postgres/PostGIS', () => {
   let homeVehicleId: string;
   let freshVehicleId: string;
   let fullVehicleId: string;
+  let sleptVehicleId: string;
 
   async function insertVehicle(accountId: string, state: string): Promise<string> {
     const result = await pool.query(
@@ -81,6 +82,15 @@ describe.skipIf(!reachable)('Safety alerts against Postgres/PostGIS', () => {
     await insertSample(freshVehicleId, hoursAgo(2.5), { soc: 80 });
     await insertSample(freshVehicleId, hoursAgo(0.1), { soc: 70 });
 
+    // Parked 48h ago and asleep since: 80% before parking, 78% on wake. Normal, not drain.
+    sleptVehicleId = await insertVehicle(accountId, 'ASLEEP');
+    await pool.query(
+      `INSERT INTO drives (vehicle_id, started_at, ended_at, status) VALUES ($1, $2, $3, 'COMPLETED')`,
+      [sleptVehicleId, hoursAgo(49), hoursAgo(48)],
+    );
+    await insertSample(sleptVehicleId, hoursAgo(48.5), { soc: 80, sentry: false });
+    await insertSample(sleptVehicleId, hoursAgo(0.1), { soc: 78 });
+
     // Parked at HOME; each signal arrived on a different partial record.
     homeVehicleId = await insertVehicle(accountId, 'ONLINE_IDLE');
     await pool.query(
@@ -114,8 +124,11 @@ describe.skipIf(!reachable)('Safety alerts against Postgres/PostGIS', () => {
     const windows = await store.loadParkedWindows(10_000);
     const window = windows.find((candidate) => candidate.vehicleId === drainVehicleId);
 
-    expect(window).toMatchObject({ baseSoc: 80, latest: { soc: 77 }, sentryMode: false });
+    expect(window).toMatchObject({ base: { soc: 80 }, latest: { soc: 77 }, sentryMode: false });
     expect(evaluatePhantomDrain(window!)).toMatchObject({ dropPct: 3 });
+    const slept = windows.find((candidate) => candidate.vehicleId === sleptVehicleId);
+    expect(slept).toMatchObject({ base: { soc: 80 }, latest: { soc: 78 } });
+    expect(evaluatePhantomDrain(slept!)).toBeNull();
     const ids = windows.map((candidate) => candidate.vehicleId);
     expect(ids).not.toContain(freshVehicleId);
     expect(ids).not.toContain(homeVehicleId);

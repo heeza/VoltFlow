@@ -1,8 +1,8 @@
 /**
  * Idle vehicles with no drive or charge in progress, parked at least 4 hours (the park
  * starts at the last finished drive or charge). Per vehicle: the latest SOC since the
- * park start, the SOC held 4 hours before it, and the latest sentry state. Every
- * lookup is LIMIT 1 on (vehicle_id, ts DESC) with a bounded lookback.
+ * park start, the last SOC reading at or before 4 hours before it, and the latest
+ * sentry state. Every lookup is LIMIT 1 on (vehicle_id, ts DESC) with a bounded lookback.
  * $1 = limit.
  */
 export const LOAD_PARKED_WINDOWS_SQL = `
@@ -10,6 +10,7 @@ SELECT v.id AS vehicle_id,
        p.park_started_at,
        latest.ts AS latest_ts,
        latest.battery_level AS latest_soc,
+       base.ts AS base_ts,
        base.battery_level AS base_soc,
        sentry.sentry_mode
 FROM vehicles v
@@ -25,7 +26,7 @@ JOIN LATERAL (
   ORDER BY t.ts DESC LIMIT 1
 ) latest ON TRUE
 LEFT JOIN LATERAL (
-  SELECT t.battery_level FROM telemetry_samples t
+  SELECT t.ts, t.battery_level FROM telemetry_samples t
   WHERE t.vehicle_id = v.id
     AND t.ts <= latest.ts - INTERVAL '4 hours'
     AND t.ts > p.park_started_at - INTERVAL '7 days'

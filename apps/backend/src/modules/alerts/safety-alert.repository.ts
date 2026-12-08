@@ -2,7 +2,7 @@ import type { Pool } from 'pg';
 import type { AlertEventInput } from '../tesla/telemetry/alerts-record.mapper';
 import { buildAlertUpsert } from '../tesla/telemetry/telemetry-sql';
 import { LOAD_HOME_UNPLUGGED_VEHICLES_SQL, LOAD_PARKED_WINDOWS_SQL } from './alerts-sql';
-import { UNPLUGGED_MAX_SOC_PCT, type HomeParkedSnapshot, type ParkedWindow } from './safety-alerts';
+import { UNPLUGGED_MAX_SOC_PCT, type HomeParkedSnapshot, type ParkedWindow, type SocReading } from './safety-alerts';
 
 const HOME_SNAPSHOT_LOOKBACK_DAYS = 30;
 const DAY_MS = 86_400_000;
@@ -41,12 +41,11 @@ export class PostgresSafetyAlertStore implements SafetyAlertStore {
   async loadParkedWindows(limit: number): Promise<ParkedWindow[]> {
     const result = await this.pool.query(LOAD_PARKED_WINDOWS_SQL, [limit]);
     return result.rows.map((row) => {
-      const latestSoc = toNumber(row.latest_soc);
       return {
         vehicleId: String(row.vehicle_id),
         parkStartedAt: toIso(row.park_started_at),
-        latest: latestSoc == null ? null : { ts: toIso(row.latest_ts), soc: latestSoc },
-        baseSoc: toNumber(row.base_soc),
+        latest: toReading(row.latest_ts, row.latest_soc),
+        base: toReading(row.base_ts, row.base_soc),
         sentryMode: typeof row.sentry_mode === 'boolean' ? row.sentry_mode : null,
       };
     });
@@ -71,6 +70,11 @@ export class PostgresSafetyAlertStore implements SafetyAlertStore {
 
 function toIso(value: unknown): string {
   return value instanceof Date ? value.toISOString() : new Date(String(value)).toISOString();
+}
+
+function toReading(ts: unknown, soc: unknown): SocReading | null {
+  const value = toNumber(soc);
+  return ts == null || value == null ? null : { ts: toIso(ts), soc: value };
 }
 
 function toNumber(value: unknown): number | null {

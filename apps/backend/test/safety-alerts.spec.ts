@@ -19,7 +19,7 @@ function parked(overrides: Partial<ParkedWindow> = {}): ParkedWindow {
     vehicleId: 'vehicle-1',
     parkStartedAt: PARK,
     latest: { ts: hoursAfterPark(4), soc: 78 },
-    baseSoc: 80,
+    base: { ts: hoursAfterPark(-0.5), soc: 80 },
     sentryMode: false,
     ...overrides,
   };
@@ -33,7 +33,7 @@ const latestAt = (hours: number, soc: number) => ({ latest: { ts: hoursAfterPark
 
 describe('Phantom drain', () => {
   it('flags 2% lost over 4 hours with sentry off', () => {
-    expect(evaluatePhantomDrain(parked())).toEqual({ dropPct: 2, ratePctPerHour: 0.5, sentryMode: false });
+    expect(evaluatePhantomDrain(parked())).toEqual({ dropPct: 2, hours: 4, ratePctPerHour: 0.5, sentryMode: false });
   });
 
   it('ignores 1% lost over 4 hours with sentry off', () => {
@@ -44,8 +44,13 @@ describe('Phantom drain', () => {
     expect(evaluatePhantomDrain(parked(latestAt(3.9, 70)))).toBeNull();
   });
 
-  it('judges the trailing window of a long park, not the average since parking', () => {
-    expect(evaluatePhantomDrain(parked({ ...latestAt(48, 75), baseSoc: 80 }))?.dropPct).toBe(5);
+  it('judges the trailing window of a long park when the car kept reporting', () => {
+    const window = parked({ ...latestAt(48, 75), base: { ts: hoursAfterPark(44), soc: 80 } });
+    expect(evaluatePhantomDrain(window)).toMatchObject({ dropPct: 5, ratePctPerHour: 1.25 });
+  });
+
+  it('ignores a normal 2% over a two-day sleep with no readings in between', () => {
+    expect(evaluatePhantomDrain(parked(latestAt(48, 78)))).toBeNull();
   });
 
   it('uses the sentry-on limit: 6% in 4h is normal, 7% is drain', () => {
@@ -61,7 +66,7 @@ describe('Phantom drain', () => {
   });
 
   it('never fires without a base SOC or a latest reading', () => {
-    expect(evaluatePhantomDrain(parked({ baseSoc: null }))).toBeNull();
+    expect(evaluatePhantomDrain(parked({ base: null }))).toBeNull();
     expect(evaluatePhantomDrain(parked({ latest: null }))).toBeNull();
   });
 });
