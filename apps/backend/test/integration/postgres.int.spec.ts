@@ -121,8 +121,8 @@ describe.skipIf(!reachable)('Postgres integration (docker-compose TimescaleDB)',
       vehicleEntry(20, { Gear: 'P', Odometer: 1000.8, BatteryLevel: 79 }),
       // 3 minutes after the first P: the park hold (2 min) is over, so the drive completes.
       vehicleEntry(200, { Gear: 'P', Odometer: 1000.8, BatteryLevel: 79 }),
-      vehicleEntry(210, { ChargeState: 'Charging', ChargeEnergyAdded: 1.5, BatteryLevel: 79 }),
-      vehicleEntry(400, { ChargeState: 'Complete', ChargeEnergyAdded: 10.5, BatteryLevel: 85 }),
+      vehicleEntry(210, { ChargeState: 'Charging', ACChargingEnergyIn: 1.5, BatteryLevel: 79 }),
+      vehicleEntry(400, { ChargeState: 'Complete', ACChargingEnergyIn: 10.5, BatteryLevel: 85 }),
     ]);
     expect(outcomes).toEqual(['stored', 'stored', 'stored', 'stored', 'stored', 'stored']);
 

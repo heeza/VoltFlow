@@ -43,6 +43,26 @@ function at(iso: string, overrides: Partial<ParsedSample> = {}): ParsedSample {
 }
 
 describe('Fleet telemetry ingestion', () => {
+  it('reads session charge energy from ACChargingEnergyIn, or DCChargingEnergyIn while fast charging', () => {
+    const energyOf = (data: Array<{ key: string; value: { floatValue: number } }>) => {
+      const parsed = parseFleetTelemetryPayload(
+        JSON.stringify({ vin: REF, createdAt: '2026-01-01T00:00:00.000Z', data }),
+        { distanceUnit: 'km' },
+      );
+      return parsed.ok ? parsed.sample.chargeEnergyAddedKwh : undefined;
+    };
+
+    expect(energyOf([{ key: 'ACChargingEnergyIn', value: { floatValue: 10.5 } }])).toBe(10.5);
+    expect(
+      energyOf([
+        { key: 'ACChargingEnergyIn', value: { floatValue: 0 } },
+        { key: 'DCChargingEnergyIn', value: { floatValue: 32.25 } },
+      ]),
+    ).toBe(32.25);
+    // Not a Tesla telemetry field: must not be mistaken for session energy.
+    expect(energyOf([{ key: 'ChargeEnergyAdded', value: { floatValue: 10.5 } }])).toBeNull();
+  });
+
   it('maps typed protobuf JSON into kilometer columns and drops the vehicle ref from extras', () => {
     const parsed = parseFleetTelemetryPayload(
       JSON.stringify({
