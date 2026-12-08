@@ -7,7 +7,7 @@ import { signAccessToken } from '../../src/modules/auth/access-token';
 import { AuthModule } from '../../src/modules/auth/auth.module';
 import { TempKeysModule } from '../../src/modules/temp-keys/temp-keys.module';
 import { TempKeyRateLimiter } from '../../src/modules/temp-keys/temp-key-rate-limiter';
-import { probePostgres, probeRedis, requireOrSkip, testId } from './helpers';
+import { grantPro, probePostgres, probeRedis, requireOrSkip, testId } from './helpers';
 
 const databaseUrl = process.env.INTEGRATION_DATABASE_URL;
 const redisUrl = process.env.INTEGRATION_REDIS_URL;
@@ -19,6 +19,7 @@ const secret = 'voltflow-temp-key-integration-secret';
 const issuer = 'temp-keys-integration';
 const ownerId = randomUUID();
 const strangerId = randomUUID();
+const freeId = randomUUID();
 const ownerToken = signAccessToken({ userId: ownerId, issuer }, secret);
 const strangerToken = signAccessToken({ userId: strangerId, issuer }, secret);
 const createBody = { scopes: ['unlock'], expiresInMinutes: 5 };
@@ -47,6 +48,7 @@ describe.skipIf(!postgresReady)('Temporary keys HTTP API and Postgres', () => {
     pool = new Pool({ connectionString: databaseUrl });
     const account = await insertOwner(pool, ownerId);
     await insertOwner(pool, strangerId);
+    await grantPro(pool, ownerId);
     vehicleId = await insertVehicle(pool, account);
     secondVehicleId = await insertVehicle(pool, account);
     app = await NestFactory.create(IntegrationModule, { logger: false });
@@ -58,8 +60,8 @@ describe.skipIf(!postgresReady)('Temporary keys HTTP API and Postgres', () => {
   afterAll(async () => {
     try {
       await app?.close();
-      await pool?.query('DELETE FROM temporary_keys WHERE created_by = $1', [ownerId]);
-      await pool?.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [[ownerId, strangerId]]);
+      await pool?.query('DELETE FROM temporary_keys WHERE created_by = ANY($1::uuid[])', [[ownerId, freeId]]);
+      await pool?.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [[ownerId, strangerId, freeId]]);
     } finally {
       await pool?.end();
       vi.unstubAllEnvs();
@@ -138,6 +140,25 @@ describe.skipIf(!postgresReady)('Temporary keys HTTP API and Postgres', () => {
       expect(await call(`${publicPath(token)}/command`, { method: 'POST', body: { command: 'unlock' } }))
         .toEqual({ status: 404, body: notFound });
     }
+  });
+
+  it('limits a Free account to one key per KST month across its vehicles, even under concurrent creates', async () => {
+    const account = await insertOwner(pool, freeId);
+    const vehicles = [await insertVehicle(pool, account), await insertVehicle(pool, account)];
+    const jwt = signAccessToken({ userId: freeId, issuer }, secret);
+    const create = (vehicle: string) => call(ownerPath(vehicle), { method: 'POST', jwt, body: createBody });
+    const responses = await Promise.all(vehicles.map(create));
+    expect(responses.map(({ status }) => status).sort()).toEqual([201, 402]);
+    expect(responses.find(({ status }) => status === 402)!.body)
+      .toEqual({ error: 'plan_limit', feature: 'temporaryKeysPerMonth', limit: 1 });
+    const { rows } = await pool.query('SELECT id, vehicle_id FROM temporary_keys WHERE created_by = $1', [freeId]);
+    expect(rows).toHaveLength(1);
+    expect((await call(`${ownerPath(rows[0].vehicle_id)}/${rows[0].id}`, { method: 'DELETE', jwt })).status).toBe(204);
+    // Revoking does not refund the monthly allowance.
+    expect((await create(vehicles[0])).status).toBe(402);
+    // A key from a previous KST month no longer counts.
+    await pool.query(`UPDATE temporary_keys SET created_at = created_at - interval '32 days' WHERE created_by = $1`, [freeId]);
+    expect((await create(vehicles[0])).status).toBe(201);
   });
 
   it('caps concurrent issuance at ten and frees slots for expired or revoked keys', async () => {

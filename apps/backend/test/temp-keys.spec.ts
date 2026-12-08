@@ -131,7 +131,7 @@ function commandFixture(reply: (request: HttpRequest, index: number) => HttpResp
   }, {
     findForDispatch: async () => ({ vehicleRef: 'hidden-vehicle-ref', accessToken: 'hidden-credential', expiresAt: key.expires_at }),
   });
-  const controller = new PublicTempKeysController(new TempKeysService(store, tesla, new TempKeyRateLimiter(), 'https://voltflow.kr', entitlementsFor('PRO'));
+  const controller = new PublicTempKeysController(new TempKeysService(store, tesla, new TempKeyRateLimiter(), 'https://voltflow.kr', entitlementsFor('PRO')));
   const command = (candidate = token, ip = '192.0.2.1') =>
     controller.command(candidate, { command: 'frunk' }, { socket: { remoteAddress: ip } });
   return { command, findActive, requests, usage };
