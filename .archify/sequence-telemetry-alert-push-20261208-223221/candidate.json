@@ -1,0 +1,242 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "텔레메트리 → 안전 알림 → 푸시",
+    "subtitle": "차를 깨우지 않고 저장된 텔레메트리만으로 판단",
+    "output": ".archify/sequence-telemetry-alert-push-20261208-223221/telemetry-alert-push.html",
+    "locale": "ko",
+    "animation": "trace",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    {
+      "id": "fts",
+      "type": "cloud",
+      "label": "Fleet Telemetry",
+      "sublabel": "Tesla → 자체 서버"
+    },
+    {
+      "id": "redis",
+      "type": "messagebus",
+      "label": "Redis",
+      "sublabel": "pub/sub · Stream"
+    },
+    {
+      "id": "ingest",
+      "type": "backend",
+      "label": "텔레메트리 워커",
+      "sublabel": "TelemetryWorker"
+    },
+    {
+      "id": "pg",
+      "type": "database",
+      "label": "TimescaleDB",
+      "sublabel": "Postgres"
+    },
+    {
+      "id": "safety",
+      "type": "backend",
+      "label": "안전 알림 워커",
+      "sublabel": "60초 주기"
+    },
+    {
+      "id": "push",
+      "type": "backend",
+      "label": "푸시 워커",
+      "sublabel": "10초 주기"
+    },
+    {
+      "id": "fcm",
+      "type": "external",
+      "label": "FCM · APNs",
+      "sublabel": "푸시 게이트웨이"
+    },
+    {
+      "id": "app",
+      "type": "frontend",
+      "label": "모바일 앱",
+      "sublabel": "잠금화면"
+    }
+  ],
+  "segments": [
+    {
+      "from": 160,
+      "to": 310,
+      "label": "수집"
+    },
+    {
+      "from": 318,
+      "to": 406,
+      "label": "안전 알림"
+    },
+    {
+      "from": 414,
+      "to": 598,
+      "label": "푸시"
+    }
+  ],
+  "messages": [
+    {
+      "id": "m0",
+      "from": "fts",
+      "to": "redis",
+      "y": 170,
+      "label": "PUBLISH 차량 데이터 · 경고",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m1",
+      "from": "redis",
+      "to": "ingest",
+      "y": 202,
+      "label": "구독 → Stream XREADGROUP",
+      "variant": "default"
+    },
+    {
+      "id": "m2",
+      "from": "ingest",
+      "to": "pg",
+      "y": 234,
+      "label": "샘플 INSERT · 주행/충전 세션",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m3",
+      "from": "ingest",
+      "to": "pg",
+      "y": 266,
+      "label": "Tesla 경고 → alert_events",
+      "variant": "default"
+    },
+    {
+      "id": "m4",
+      "from": "ingest",
+      "to": "redis",
+      "y": 298,
+      "label": "상태 캐시 SET (VIN 키)",
+      "variant": "dashed"
+    },
+    {
+      "id": "m5",
+      "from": "safety",
+      "to": "pg",
+      "y": 330,
+      "label": "주차 창 · 미충전 · 서비스 이동",
+      "variant": "default"
+    },
+    {
+      "id": "m6",
+      "from": "pg",
+      "to": "safety",
+      "y": 362,
+      "label": "후보 차량",
+      "variant": "return"
+    },
+    {
+      "id": "m7",
+      "from": "safety",
+      "to": "pg",
+      "y": 394,
+      "label": "alert_events UPSERT (dedupe)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m8",
+      "from": "push",
+      "to": "pg",
+      "y": 426,
+      "label": "claim: pending · 6시간 이내",
+      "variant": "security"
+    },
+    {
+      "id": "m9",
+      "from": "pg",
+      "to": "push",
+      "y": 458,
+      "label": "알림 + 사용자",
+      "variant": "return"
+    },
+    {
+      "id": "m10",
+      "from": "push",
+      "to": "pg",
+      "y": 490,
+      "label": "알림 설정 · 기기 조회",
+      "variant": "default"
+    },
+    {
+      "id": "m11",
+      "from": "push",
+      "to": "fcm",
+      "y": 522,
+      "label": "FCM v1 · APNs HTTP/2",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m12",
+      "from": "fcm",
+      "to": "app",
+      "y": 554,
+      "label": "잠금화면 알림",
+      "variant": "default"
+    },
+    {
+      "id": "m13",
+      "from": "push",
+      "to": "pg",
+      "y": 586,
+      "label": "push_status 기록",
+      "variant": "dashed"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "ingest",
+      "from": 202,
+      "to": 302,
+      "type": "backend"
+    },
+    {
+      "participant": "safety",
+      "from": 330,
+      "to": 398,
+      "type": "backend"
+    },
+    {
+      "participant": "push",
+      "from": 426,
+      "to": 590,
+      "type": "backend"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Sleep Guard",
+      "items": [
+        "워커는 저장된 텔레메트리만 읽는다",
+        "차를 깨우는 호출이 없다",
+        "캐시 실패해도 샘플은 이미 저장됨"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "중복 방지",
+      "items": [
+        "alert_events는 dedupe_key로 한 번만",
+        "claim을 먼저 커밋한 뒤 전송 (재전송 없음)",
+        "6시간 지난 알림은 알림함에만"
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "알림 설정",
+      "items": [
+        "유형별 끄기, 조용한 시간 (CRITICAL 제외)",
+        "만료된 기기 토큰은 자동 삭제",
+        "PUSH_ENABLED · PUSH_WORKER_ENABLED로 켬"
+      ]
+    }
+  ]
+}

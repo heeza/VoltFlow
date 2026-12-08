@@ -101,7 +101,16 @@ API 경로는 모두 `/api/v1` 아래에 있습니다. 예외는 Tesla 공개 �
 
 ## 8. 플랜별 제한 (Free / Pro)
 
-`src/modules/subscriptions/entitlements.ts`에 정의되어 있습니다.
+`src/modules/subscriptions/entitlements.ts`에 정의되어 있고, 각 모듈이 `EntitlementService`로 적용합니다. 구독이 없으면 FREE입니다.
+
+| 적용 위치 | FREE 사용자가 받는 응답 |
+|---|---|
+| 자동화 규칙 생성 | 402 `{error:'plan_limit', feature:'automationRules', limit:1}`. 계정 전체 기준이고, 동시 요청도 계정 잠금으로 막습니다. 판 차의 규칙은 세지 않습니다. |
+| 임시 키 생성 | 402 `{error:'plan_limit', feature:'temporaryKeysPerMonth', limit:1}`. KST 월 기준이며, 회수해도 횟수는 돌아오지 않습니다. |
+| 주행·충전 목록과 요약 | 시작 시각을 최근 7일로 당기고 `historyLimitedToDays: 7`을 붙입니다. |
+| 7일 지난 주행 경로 | 402 `{error:'plan_limit', feature:'driveHistoryDays', limit:7}` |
+| 배터리 SOH | 최신 값만 주고(`series: null`, 백분위 없음) `upgradeRequired: true`를 붙입니다. |
+| 알림함 | 경고 코드 안내(`guide`)를 빼고 보냅니다. |
 
 | 항목 | FREE | PRO / FOUNDERS |
 |---|---|---|

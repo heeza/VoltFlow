@@ -1,0 +1,250 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "클라우드 명령 — Sleep Guard와 명시적 깨우기",
+    "subtitle": "POST /api/v1/vehicles/:vehicleId/commands/:command",
+    "output": ".archify/sequence-cloud-command-20261208-223221/cloud-command.html",
+    "locale": "ko",
+    "animation": "trace",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    {
+      "id": "app",
+      "type": "frontend",
+      "label": "모바일 앱",
+      "sublabel": "BLE 실패 시 폴백"
+    },
+    {
+      "id": "guard",
+      "type": "security",
+      "label": "전역 가드",
+      "sublabel": "JWT · 소유권"
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "Vehicles API",
+      "sublabel": "VehiclesController"
+    },
+    {
+      "id": "cmd",
+      "type": "backend",
+      "label": "명령 서비스",
+      "sublabel": "TeslaCommandService"
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "vehicles · tesla_accounts"
+    },
+    {
+      "id": "proxy",
+      "type": "cloud",
+      "label": "명령 프록시",
+      "sublabel": "vehicle-command"
+    },
+    {
+      "id": "tesla",
+      "type": "external",
+      "label": "Tesla Fleet API",
+      "sublabel": "차량"
+    }
+  ],
+  "segments": [
+    {
+      "from": 160,
+      "to": 274,
+      "label": "인증 · 소유권"
+    },
+    {
+      "from": 290,
+      "to": 466,
+      "label": "명령 전송"
+    },
+    {
+      "from": 482,
+      "to": 626,
+      "label": "깨우기 (앱 요청 시만)"
+    }
+  ],
+  "messages": [
+    {
+      "id": "req",
+      "from": "app",
+      "to": "guard",
+      "y": 170,
+      "label": "POST commands/frunk {wakeIfAsleep:true}",
+      "variant": "emphasis"
+    },
+    {
+      "id": "own",
+      "from": "guard",
+      "to": "db",
+      "y": 202,
+      "label": "JWT 검증 후 소유 확인 SELECT",
+      "variant": "security"
+    },
+    {
+      "id": "owned",
+      "from": "db",
+      "to": "guard",
+      "y": 234,
+      "label": "소유 (아니면 404)",
+      "variant": "return"
+    },
+    {
+      "id": "pass",
+      "from": "guard",
+      "to": "api",
+      "y": 266,
+      "label": "통과",
+      "variant": "default"
+    },
+    {
+      "id": "send",
+      "from": "api",
+      "to": "cmd",
+      "y": 298,
+      "label": "send(frunk) — 카탈로그 밖이면 400",
+      "variant": "default"
+    },
+    {
+      "id": "creds",
+      "from": "cmd",
+      "to": "db",
+      "y": 330,
+      "label": "VIN · 토큰 조회",
+      "variant": "default"
+    },
+    {
+      "id": "creds-r",
+      "from": "db",
+      "to": "cmd",
+      "y": 362,
+      "label": "vin, 복호화된 access token",
+      "variant": "return"
+    },
+    {
+      "id": "post",
+      "from": "cmd",
+      "to": "proxy",
+      "y": 394,
+      "label": "POST /command/actuate_trunk",
+      "variant": "emphasis"
+    },
+    {
+      "id": "fwd",
+      "from": "proxy",
+      "to": "tesla",
+      "y": 426,
+      "label": "서명된 명령",
+      "variant": "default"
+    },
+    {
+      "id": "asleep",
+      "from": "tesla",
+      "to": "cmd",
+      "y": 458,
+      "label": "408 → vehicle_asleep",
+      "variant": "return"
+    },
+    {
+      "id": "rej",
+      "from": "cmd",
+      "to": "api",
+      "y": 490,
+      "label": "REJECTED vehicle_asleep",
+      "variant": "return"
+    },
+    {
+      "id": "wake",
+      "from": "api",
+      "to": "cmd",
+      "y": 522,
+      "label": "wakeUp() — wakeIfAsleep=true일 때만",
+      "variant": "dashed"
+    },
+    {
+      "id": "wake-post",
+      "from": "cmd",
+      "to": "tesla",
+      "y": 554,
+      "label": "POST /wake_up (Fleet API 직접)",
+      "variant": "dashed"
+    },
+    {
+      "id": "wake-ok",
+      "from": "tesla",
+      "to": "cmd",
+      "y": 586,
+      "label": "accepted",
+      "variant": "return"
+    },
+    {
+      "id": "res",
+      "from": "api",
+      "to": "app",
+      "y": 618,
+      "label": "WAKING, retryAfterSec 15",
+      "variant": "return"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "guard",
+      "from": 170,
+      "to": 270,
+      "type": "security"
+    },
+    {
+      "participant": "api",
+      "from": 266,
+      "to": 622,
+      "type": "backend"
+    },
+    {
+      "participant": "cmd",
+      "from": 298,
+      "to": 590,
+      "type": "backend"
+    },
+    {
+      "participant": "proxy",
+      "from": 394,
+      "to": 430,
+      "type": "cloud"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Sleep Guard",
+      "items": [
+        "상태 조회와 명령 전송은 차를 깨우지 않는다",
+        "408이면 REJECTED로 돌려주고 끝낸다",
+        "깨우기는 앱이 wakeIfAsleep=true로 요청할 때만"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "보안 경계",
+      "items": [
+        "AuthGuard가 HS256 JWT를 먼저 검증",
+        "남의 차량 id는 404 vehicle_not_found",
+        "카탈로그 밖 명령은 Tesla 호출 전에 400"
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "결과 상태",
+      "items": [
+        "EXECUTED · REJECTED · NOT_SENT",
+        "TESLA_FLEET_API_ENABLED=false면 NOT_SENT",
+        "WAKING이면 앱이 15초 뒤 재시도"
+      ]
+    }
+  ]
+}

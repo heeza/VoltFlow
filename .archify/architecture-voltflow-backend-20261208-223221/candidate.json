@@ -1,0 +1,371 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "VoltFlow 백엔드 시스템 구성도",
+    "subtitle": "Tesla 차량 관리 앱 서버 — NestJS 단일 프로세스",
+    "output": ".archify/architecture-voltflow-backend-20261208-223221/voltflow-backend.html",
+    "locale": "ko",
+    "quality_profile": "showcase"
+  },
+  "layout": {
+    "mode": "grid",
+    "cols": 4,
+    "gapX": 130,
+    "gapY": 44
+  },
+  "components": [
+    {
+      "id": "app",
+      "type": "frontend",
+      "label": "모바일 앱",
+      "sublabel": "iOS · Android",
+      "row": 1,
+      "col": 0
+    },
+    {
+      "id": "car",
+      "type": "external",
+      "label": "Tesla 차량",
+      "sublabel": "BLE 우선 제어",
+      "row": 5,
+      "col": 0
+    },
+    {
+      "id": "vehicles",
+      "type": "backend",
+      "label": "차량 · Tesla 연결",
+      "sublabel": "상태 · SSE · 명령 · OAuth",
+      "row": 1,
+      "col": 1
+    },
+    {
+      "id": "data",
+      "type": "backend",
+      "label": "충전 · 주행 · SOH",
+      "sublabel": "이력 · 요금 · 장소",
+      "row": 4,
+      "col": 1
+    },
+    {
+      "id": "smart",
+      "type": "backend",
+      "label": "자동화 · 임시 키",
+      "sublabel": "규칙 엔진 · 공유 링크",
+      "row": 2,
+      "col": 1
+    },
+    {
+      "id": "alerts",
+      "type": "backend",
+      "label": "알림함 · 푸시",
+      "sublabel": "안전 알림 · 푸시 워커",
+      "row": 5,
+      "col": 1
+    },
+    {
+      "id": "account",
+      "type": "backend",
+      "label": "계정 · 구독",
+      "sublabel": "소셜 로그인 · 플랜",
+      "row": 0,
+      "col": 1
+    },
+    {
+      "id": "nav",
+      "type": "backend",
+      "label": "내비 · 충전소",
+      "sublabel": "공유 링크 · 공공데이터",
+      "row": 3,
+      "col": 1
+    },
+    {
+      "id": "telemetry",
+      "type": "backend",
+      "label": "텔레메트리 워커",
+      "sublabel": "Redis Stream 소비",
+      "row": 7,
+      "col": 1
+    },
+    {
+      "id": "jobs",
+      "type": "backend",
+      "label": "백그라운드 워커",
+      "sublabel": "정산 · SOH · 공공데이터",
+      "row": 6,
+      "col": 1
+    },
+    {
+      "id": "pg",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "TimescaleDB · PostGIS",
+      "row": 7,
+      "col": 2
+    },
+    {
+      "id": "redis",
+      "type": "database",
+      "label": "Redis",
+      "sublabel": "캐시 · Stream · state",
+      "row": 7,
+      "col": 0
+    },
+    {
+      "id": "fts",
+      "type": "cloud",
+      "label": "Fleet Telemetry",
+      "sublabel": "자체 호스팅 수신 서버",
+      "row": 6,
+      "col": 0
+    },
+    {
+      "id": "proxy",
+      "type": "cloud",
+      "label": "명령 프록시",
+      "sublabel": "vehicle-command 서명",
+      "row": 2,
+      "col": 2
+    },
+    {
+      "id": "fleet",
+      "type": "external",
+      "label": "Tesla 클라우드",
+      "sublabel": "Fleet API · OAuth",
+      "row": 1,
+      "col": 3
+    },
+    {
+      "id": "push",
+      "type": "external",
+      "label": "FCM · APNs",
+      "sublabel": "푸시 게이트웨이",
+      "row": 5,
+      "col": 2
+    },
+    {
+      "id": "social",
+      "type": "external",
+      "label": "소셜 · 스토어",
+      "sublabel": "Apple · Google · Kakao",
+      "row": 0,
+      "col": 2
+    },
+    {
+      "id": "public",
+      "type": "external",
+      "label": "공공데이터 · 카카오",
+      "sublabel": "충전소 · 오피넷 · 카카오",
+      "row": 3,
+      "col": 2
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "VoltFlow 백엔드 (NestJS)",
+      "wraps": [
+        "vehicles",
+        "data",
+        "smart",
+        "alerts",
+        "account",
+        "nav",
+        "telemetry",
+        "jobs"
+      ]
+    },
+    {
+      "kind": "security-group",
+      "label": "JWT + 차량 소유권 가드",
+      "wraps": [
+        "vehicles",
+        "data",
+        "smart",
+        "alerts",
+        "account",
+        "nav"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "e0",
+      "from": "app",
+      "to": "car",
+      "label": "BLE 명령 (기본)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e1",
+      "from": "app",
+      "to": "vehicles",
+      "label": "REST · SSE (JWT)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e2",
+      "from": "app",
+      "to": "account",
+      "label": "로그인 · 구독",
+      "variant": "default"
+    },
+    {
+      "id": "e3",
+      "from": "account",
+      "to": "social",
+      "label": "토큰 · 영수증 검증",
+      "variant": "security"
+    },
+    {
+      "id": "e4",
+      "from": "vehicles",
+      "to": "fleet",
+      "label": "OAuth · 동기화 · wake",
+      "variant": "security"
+    },
+    {
+      "id": "e5",
+      "from": "vehicles",
+      "to": "proxy",
+      "label": "클라우드 명령",
+      "variant": "default"
+    },
+    {
+      "id": "e6",
+      "from": "smart",
+      "to": "proxy",
+      "label": "명령",
+      "variant": "default"
+    },
+    {
+      "id": "e7",
+      "from": "nav",
+      "to": "proxy",
+      "label": "목적지 전송",
+      "variant": "default"
+    },
+    {
+      "id": "e8",
+      "from": "proxy",
+      "to": "fleet",
+      "label": "서명된 명령",
+      "variant": "default"
+    },
+    {
+      "id": "e10",
+      "from": "car",
+      "to": "fts",
+      "label": "텔레메트리 스트림",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e11",
+      "from": "fts",
+      "to": "redis",
+      "label": "PUBLISH",
+      "variant": "default"
+    },
+    {
+      "id": "e12",
+      "from": "redis",
+      "to": "telemetry",
+      "label": "Stream 소비",
+      "variant": "default"
+    },
+    {
+      "id": "e13",
+      "from": "telemetry",
+      "to": "pg",
+      "label": "샘플 · 세션 저장",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e14",
+      "from": "vehicles",
+      "to": "redis",
+      "label": "상태 캐시 읽기",
+      "variant": "dashed"
+    },
+    {
+      "id": "e15",
+      "from": "data",
+      "to": "pg",
+      "label": "이력 · 요금",
+      "variant": "default"
+    },
+    {
+      "id": "e16",
+      "from": "jobs",
+      "to": "pg",
+      "label": "정산 · SOH · 알림",
+      "variant": "default"
+    },
+    {
+      "id": "e17",
+      "from": "jobs",
+      "to": "fleet",
+      "label": "토큰 갱신",
+      "variant": "dashed"
+    },
+    {
+      "id": "e18",
+      "from": "alerts",
+      "to": "push",
+      "label": "FCM v1 · APNs",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e19",
+      "from": "nav",
+      "to": "public",
+      "label": "링크 · 지오코딩",
+      "variant": "dashed"
+    },
+    {
+      "id": "e20",
+      "from": "jobs",
+      "to": "public",
+      "label": "충전소 · 유가 동기화",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Sleep Guard",
+      "items": [
+        "상태 조회는 Redis 캐시 → DB 순으로 읽고 차를 깨우지 않음",
+        "wake_up은 앱이 wakeIfAsleep으로 요청할 때만",
+        "워커는 저장된 텔레메트리만 사용"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "보안 경계",
+      "items": [
+        "모든 API는 AuthGuard(JWT) 후 VehicleOwnerGuard",
+        "공개 경로: OAuth 콜백 · 소셜 로그인 · 임시 키 링크",
+        "Tesla 토큰은 AES-256-GCM으로 암호화 저장"
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "기능 플래그",
+      "items": [
+        "실제 Tesla 호출은 TESLA_FLEET_API_ENABLED",
+        "워커마다 *_WORKER_ENABLED로 개별 활성화",
+        "푸시 · 소셜 로그인 · 결제 · 내비는 기본 꺼짐"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "데이터",
+      "items": [
+        "PostgreSQL 16 + TimescaleDB 텔레메트리 하이퍼테이블",
+        "PostGIS로 집 · 충전소 위치 매칭",
+        "Redis: 상태 캐시, 텔레메트리 Stream, OAuth state, 속도 제한"
+      ]
+    }
+  ]
+}

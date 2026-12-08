@@ -1,0 +1,224 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Tesla 계정 연결과 차량 동기화",
+    "subtitle": "OAuth 2.0 + PKCE → 토큰 암호화 저장 → /api/1/vehicles 동기화",
+    "output": ".archify/sequence-oauth-sync-20261208-223221/oauth-sync.html",
+    "locale": "ko",
+    "animation": "trace",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    {
+      "id": "app",
+      "type": "frontend",
+      "label": "모바일 앱",
+      "sublabel": "브라우저 열기"
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "OAuth API",
+      "sublabel": "TeslaOAuthController"
+    },
+    {
+      "id": "redis",
+      "type": "database",
+      "label": "Redis",
+      "sublabel": "1회용 state"
+    },
+    {
+      "id": "auth",
+      "type": "external",
+      "label": "Tesla 인증",
+      "sublabel": "auth.tesla.com"
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "tesla_accounts"
+    },
+    {
+      "id": "fleet",
+      "type": "external",
+      "label": "Tesla Fleet API",
+      "sublabel": "/api/1/vehicles"
+    }
+  ],
+  "segments": [
+    {
+      "from": 160,
+      "to": 250,
+      "label": "인가 시작"
+    },
+    {
+      "from": 256,
+      "to": 442,
+      "label": "콜백 (@Public)"
+    },
+    {
+      "from": 448,
+      "to": 596,
+      "label": "차량 동기화"
+    }
+  ],
+  "messages": [
+    {
+      "id": "authz",
+      "from": "app",
+      "to": "api",
+      "y": 170,
+      "label": "GET /tesla/oauth/authorize",
+      "variant": "emphasis"
+    },
+    {
+      "id": "save",
+      "from": "api",
+      "to": "redis",
+      "y": 202,
+      "label": "state + PKCE verifier + userId 저장",
+      "variant": "security"
+    },
+    {
+      "id": "url",
+      "from": "api",
+      "to": "app",
+      "y": 234,
+      "label": "authorizationUrl (10분 유효)",
+      "variant": "return"
+    },
+    {
+      "id": "login",
+      "from": "app",
+      "to": "auth",
+      "y": 266,
+      "label": "로그인 · 권한 동의",
+      "variant": "default"
+    },
+    {
+      "id": "cb",
+      "from": "auth",
+      "to": "api",
+      "y": 298,
+      "label": "redirect callback?code&state",
+      "variant": "default"
+    },
+    {
+      "id": "consume",
+      "from": "api",
+      "to": "redis",
+      "y": 330,
+      "label": "state 소비 (1회용)",
+      "variant": "security"
+    },
+    {
+      "id": "login-r",
+      "from": "redis",
+      "to": "api",
+      "y": 362,
+      "label": "userId, verifier",
+      "variant": "return"
+    },
+    {
+      "id": "exchange",
+      "from": "api",
+      "to": "auth",
+      "y": 394,
+      "label": "code + verifier → 토큰 교환",
+      "variant": "emphasis"
+    },
+    {
+      "id": "tokens",
+      "from": "auth",
+      "to": "api",
+      "y": 426,
+      "label": "access · refresh token",
+      "variant": "return"
+    },
+    {
+      "id": "store",
+      "from": "api",
+      "to": "db",
+      "y": 458,
+      "label": "AES 암호화 후 계정 UPSERT",
+      "variant": "security"
+    },
+    {
+      "id": "list",
+      "from": "api",
+      "to": "fleet",
+      "y": 490,
+      "label": "GET /api/1/vehicles",
+      "variant": "dashed"
+    },
+    {
+      "id": "list-r",
+      "from": "fleet",
+      "to": "api",
+      "y": 522,
+      "label": "VIN · id 목록",
+      "variant": "return"
+    },
+    {
+      "id": "upsert",
+      "from": "api",
+      "to": "db",
+      "y": 554,
+      "label": "vehicles UPSERT (VIN 기준)",
+      "variant": "dashed"
+    },
+    {
+      "id": "done",
+      "from": "api",
+      "to": "app",
+      "y": 586,
+      "label": "연결 완료 HTML / JSON",
+      "variant": "return"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "api",
+      "from": 170,
+      "to": 590,
+      "type": "backend"
+    },
+    {
+      "participant": "auth",
+      "from": 266,
+      "to": 430,
+      "type": "external"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "보안",
+      "items": [
+        "사용자 id는 JWT에서만 — 쿼리 userId 무시",
+        "state는 1회용, PKCE S256",
+        "토큰은 TOKEN_ENCRYPTION_KEY로 암호화 저장"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "동기화",
+      "items": [
+        "토큰 저장 후 차량 목록을 즉시 동기화",
+        "실패해도 연결은 유지 (vehiclesSync.reason)",
+        "POST /vehicles/sync로 다시 실행 가능"
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "토큰 갱신",
+      "items": [
+        "TeslaTokenRefreshWorker가 만료 60분 전 계정을 갱신",
+        "TESLA_TOKEN_REFRESH_WORKER_ENABLED로 켬",
+        "실제 호출은 TESLA_FLEET_API_ENABLED일 때만"
+      ]
+    }
+  ]
+}

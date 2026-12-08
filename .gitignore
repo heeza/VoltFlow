@@ -30,3 +30,9 @@ infra/vehicle-command-proxy/certs/
 .vscode/
 .idea/
 *.log
+
+# archify: keep the finished HTML and its candidate; review evidence and screenshots stay local
+.archify/**/review-*/
+.archify/**/visual-check/
+.archify/**/*.json
+!.archify/**/candidate.json
