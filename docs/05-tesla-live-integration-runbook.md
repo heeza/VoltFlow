@@ -120,6 +120,8 @@ TELEMETRY_WORKER_ENABLED=true TESLA_PERSISTENCE=postgres npm run start:telemetry
 
 주행은 기어 D/R에서 시작하고, P가 2분 유지되면 `drives`를 마감한다. 충전은 `Charging`/`Starting`에서 시작하고 `Complete`/`Disconnected`/`Stopped`/`NoPower`에서 마감한다. 충전 전력량은 샘플을 합산하지 않고 차량이 보고한 세션 누적값의 마지막 값을 쓴다.
 
+워커는 폴 1회(최대 200건)를 **트랜잭션 1개**로 쓴다. 차량별 세션 축약은 메모리에서 순서대로 끝내고, 샘플은 다중 행 INSERT 한 번, 차량 상태 갱신은 차량당 마지막 1회만 보낸다. 배치가 실패하면 아무것도 커밋되지 않으므로 ack하지 않고, 같은 폴을 **건별 트랜잭션으로 다시** 써서 나쁜 레코드 하나가 폴 전체를 막지 않게 한다. 실패한 레코드 이후 엔트리는 pending으로 남아 다음 폴에서 다시 읽힌다.
+
 기존 DB 볼륨은 `infra/db/init/02-tesla-live.sql`의 unique index를 한 번 적용해야 `tesla_accounts` upsert와 `alert_events` upsert(`uq_alert_events_dedupe`)가 동작한다. 인덱스가 없으면 alerts 적재가 실패해 워커가 그 배치를 계속 재시도한다.
 
 ## 8. 출시 체크리스트

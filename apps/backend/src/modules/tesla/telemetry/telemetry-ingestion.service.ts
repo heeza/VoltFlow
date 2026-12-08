@@ -1,14 +1,15 @@
 import { randomUUID } from 'crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { parseFleetAlertsPayload, toAlertEvent } from './alerts-record.mapper';
+import { parseFleetAlertsPayload, toAlertEvent, type AlertEventInput } from './alerts-record.mapper';
 import { decodeTelemetryRecord, parseFleetTelemetryPayload } from './telemetry-record.mapper';
 import { expireParkHold, reduceSession } from './session-state-machine';
-import type { TelemetryRecordType } from './telemetry-stream';
-import type { TelemetryRepository } from './telemetry.repository';
+import type { BatchOutcome, StreamEntry, TelemetryRecordType } from './telemetry-stream';
+import type { AlertWrite, TelemetryRepository, TelemetryWrite } from './telemetry.repository';
 import {
   mergeVehicleCache,
   toTelemetryRow,
   vehicleStateCacheKey,
+  type ParsedSample,
   type VehicleCacheSnapshot,
 } from './telemetry.types';
 import { TELEMETRY_REPOSITORY, TESLA_CONFIG, VEHICLE_STATE_CACHE, type TeslaConfig } from '../tesla.tokens';
@@ -62,6 +63,37 @@ function resolveRecordType(payload: string, declared?: TelemetryRecordType): Tel
   return declared ?? detected;
 }
 
+function toOutcome(status: IngestStatus['status']): BatchOutcome {
+  if (status === 'stored') return 'stored';
+  if (status === 'alerts') return 'alerts';
+  if (status === 'unmapped') return 'unmapped';
+  return 'invalid';
+}
+
+function append<T>(target: Map<string, T[]>, key: string, value: T): void {
+  const list = target.get(key);
+  if (list) list.push(value);
+  else target.set(key, [value]);
+}
+
+/**
+ * `update_vehicle_state` only rewrites the vehicle row, so inside one
+ * transaction only the last state per vehicle is observable. Every other effect
+ * keeps its position.
+ */
+function collapseVehicleStateEffects(writes: TelemetryWrite[]): TelemetryWrite[] {
+  const lastStateWrite = new Map<string, number>();
+  writes.forEach((write, index) => {
+    if (write.effects.some((effect) => effect.type === 'update_vehicle_state')) {
+      lastStateWrite.set(write.vehicleId, index);
+    }
+  });
+  return writes.map((write, index) => {
+    if (lastStateWrite.get(write.vehicleId) === index) return write;
+    return { ...write, effects: write.effects.filter((effect) => effect.type !== 'update_vehicle_state') };
+  });
+}
+
 @Injectable()
 export class TelemetryIngestionService {
   constructor(
@@ -75,6 +107,131 @@ export class TelemetryIngestionService {
     if (resolved === 'alerts') return this.ingestAlerts(payload);
     if (resolved === 'V') return this.ingestVehicleData(payload);
     return { status: 'invalid', reason: 'invalid_payload' };
+  }
+
+  /**
+   * One poll, one transaction. The batch is all-or-nothing, so any failure
+   * falls back to the per-record path: a single bad record then costs only
+   * itself instead of the whole poll, and the entries before it stay committed.
+   */
+  async ingestBatch(entries: StreamEntry[]): Promise<BatchOutcome[]> {
+    if (entries.length === 0) return [];
+    try {
+      return await this.writeBatch(entries);
+    } catch {
+      return this.writeEach(entries);
+    }
+  }
+
+  private async writeEach(entries: StreamEntry[]): Promise<BatchOutcome[]> {
+    const outcomes: BatchOutcome[] = [];
+    for (const entry of entries) {
+      try {
+        const result = await this.ingestPayload(entry.payload, entry.recordType);
+        outcomes.push(toOutcome(result.status));
+      } catch {
+        outcomes.push('failed');
+        // Later entries were never written; the worker stops at the first failure.
+        break;
+      }
+    }
+    return outcomes;
+  }
+
+  private async writeBatch(entries: StreamEntry[]): Promise<BatchOutcome[]> {
+    const outcomes: BatchOutcome[] = new Array<BatchOutcome>(entries.length).fill('failed');
+    const samplesByRef = new Map<string, Array<{ index: number; sample: ParsedSample }>>();
+    const alertsByRef = new Map<string, Array<{ index: number; events: AlertEventInput[] }>>();
+
+    entries.forEach((entry, index) => {
+      const recordType = resolveRecordType(entry.payload, entry.recordType);
+      if (recordType === 'alerts') {
+        const parsed = parseFleetAlertsPayload(entry.payload);
+        if (!parsed.ok) {
+          outcomes[index] = 'invalid';
+          return;
+        }
+        append(alertsByRef, parsed.vehicleRef, { index, events: parsed.alerts.map(toAlertEvent) });
+        return;
+      }
+      if (recordType !== 'V') {
+        outcomes[index] = 'invalid';
+        return;
+      }
+      const parsed = parseFleetTelemetryPayload(entry.payload, { distanceUnit: this.config.telemetryDistanceUnit });
+      if (!parsed.ok) {
+        outcomes[index] = 'invalid';
+        return;
+      }
+      append(samplesByRef, parsed.vehicleRef, { index, sample: parsed.sample });
+    });
+
+    const refs = [...new Set([...samplesByRef.keys(), ...alertsByRef.keys()])];
+    const vehicleIds = await this.repository.findVehiclesByRefs(refs);
+    const writes: TelemetryWrite[] = [];
+    const alerts: AlertWrite[] = [];
+    const cacheUpdates: Array<{ vehicleRef: string; snapshot: VehicleCacheSnapshot }> = [];
+
+    for (const ref of refs) {
+      const vehicleId = vehicleIds.get(ref);
+      const samples = samplesByRef.get(ref) ?? [];
+      const alertRecords = alertsByRef.get(ref) ?? [];
+      if (!vehicleId) {
+        for (const item of samples) outcomes[item.index] = 'unmapped';
+        for (const item of alertRecords) outcomes[item.index] = 'unmapped';
+        continue;
+      }
+      if (samples.length > 0) {
+        let snapshot = (await this.repository.loadSession(vehicleId)) ?? { currentState: 'ASLEEP' as const };
+        let cached = await this.readCache(ref);
+        for (const item of samples) {
+          const reduced = reduceSession(
+            snapshot,
+            item.sample,
+            { driveId: randomUUID(), chargeId: randomUUID() },
+            cached,
+          );
+          snapshot = reduced.next;
+          writes.push({
+            vehicleId,
+            row: toTelemetryRow(vehicleId, item.sample),
+            next: reduced.next,
+            effects: reduced.effects,
+          });
+          cached = mergeVehicleCache(cached, {
+            vehicleId,
+            state: reduced.next.currentState,
+            batteryLevel: item.sample.batteryLevel,
+            odometerKm: item.sample.odometerKm,
+            chargeState: item.sample.chargeState,
+            gear: item.sample.gear,
+            locked: item.sample.locked,
+            sentryMode: item.sample.sentryMode,
+            serviceMode: item.sample.serviceMode,
+            lat: item.sample.lat,
+            lng: item.sample.lng,
+            seenAt: item.sample.ts,
+          });
+          outcomes[item.index] = 'stored';
+        }
+        if (cached) cacheUpdates.push({ vehicleRef: ref, snapshot: cached });
+      }
+      for (const item of alertRecords) {
+        if (item.events.length > 0) alerts.push({ vehicleId, events: item.events });
+        outcomes[item.index] = 'alerts';
+      }
+    }
+
+    await this.repository.persistBatch({ writes: collapseVehicleStateEffects(writes), alerts });
+
+    for (const update of cacheUpdates) {
+      try {
+        await this.cache.set(update.vehicleRef, update.snapshot);
+      } catch {
+        // The Timescale write already succeeded. Cache loss must not drop the samples.
+      }
+    }
+    return outcomes;
   }
 
   private async ingestAlerts(payload: string): Promise<IngestStatus> {

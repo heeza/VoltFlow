@@ -103,12 +103,16 @@ export async function runRedisTelemetryLoop(options: {
     config.telemetryConsumerName,
     config.telemetryRedisBlockMs,
   );
-  const worker = new TelemetryStreamWorker(stream, async (payload, recordType) => {
-    const result = await options.ingestion.ingestPayload(payload, recordType);
-    if (result.status === 'stored') return 'stored';
-    if (result.status === 'alerts') return 'alerts';
-    return result.status === 'unmapped' ? 'unmapped' : 'invalid';
-  });
+  const worker = new TelemetryStreamWorker(
+    stream,
+    async (payload, recordType) => {
+      const result = await options.ingestion.ingestPayload(payload, recordType);
+      if (result.status === 'stored') return 'stored';
+      if (result.status === 'alerts') return 'alerts';
+      return result.status === 'unmapped' ? 'unmapped' : 'invalid';
+    },
+    options.ingestion,
+  );
   try {
     await stream.ensureGroup();
     await subscriber.pSubscribe(config.telemetryPubSubPattern, (message, channel) => {

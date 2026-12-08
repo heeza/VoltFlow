@@ -143,6 +143,7 @@ WHERE id = $1`,
 }
 
 export const FIND_VEHICLE_BY_REF_SQL = 'SELECT id FROM vehicles WHERE vin = $1';
+export const FIND_VEHICLES_BY_REFS_SQL = 'SELECT id, vin FROM vehicles WHERE vin = ANY($1)';
 
 /**
  * One row per alert occurrence. `uq_alert_events_dedupe` (infra/db/init/02-tesla-live.sql)

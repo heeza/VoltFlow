@@ -5,6 +5,7 @@ import {
   buildSessionStatement,
   buildTelemetryInsert,
   FIND_VEHICLE_BY_REF_SQL,
+  FIND_VEHICLES_BY_REFS_SQL,
   LOAD_OPEN_CHARGE_SQL,
   LOAD_OPEN_DRIVE_SQL,
   LOAD_VEHICLE_STATE_SQL,
@@ -20,6 +21,18 @@ export interface OpenSession {
   snapshot: SessionSnapshot;
 }
 
+export interface TelemetryWrite {
+  vehicleId: string;
+  row: TelemetryRow;
+  next: SessionSnapshot;
+  effects: SessionEffect[];
+}
+
+export interface AlertWrite {
+  vehicleId: string;
+  events: AlertEventInput[];
+}
+
 export interface StoredAlert extends AlertEventInput {
   id: string;
   vehicleId: string;
@@ -27,6 +40,7 @@ export interface StoredAlert extends AlertEventInput {
 
 export interface TelemetryRepository {
   findVehicleByRef(vehicleRef: string): Promise<VehicleRecord | null>;
+  findVehiclesByRefs(vehicleRefs: string[]): Promise<Map<string, string>>;
   loadSession(vehicleId: string): Promise<SessionSnapshot | null>;
   openSessions(): Promise<OpenSession[]>;
   persist(input: {
@@ -35,6 +49,8 @@ export interface TelemetryRepository {
     next: SessionSnapshot;
     effects: SessionEffect[];
   }): Promise<void>;
+  /** One transaction for a whole poll: every sample row, effect and alert, or nothing. */
+  persistBatch(input: { writes: TelemetryWrite[]; alerts: AlertWrite[] }): Promise<void>;
   persistAlerts(input: { vehicleId: string; events: AlertEventInput[] }): Promise<void>;
   applySession(vehicleId: string, next: SessionSnapshot, effects: SessionEffect[]): Promise<void>;
 }
@@ -91,6 +107,15 @@ export class InMemoryTelemetryRepository implements TelemetryRepository {
     return id ? { id } : null;
   }
 
+  async findVehiclesByRefs(vehicleRefs: string[]): Promise<Map<string, string>> {
+    const found = new Map<string, string>();
+    for (const ref of vehicleRefs) {
+      const id = this.refs.get(ref);
+      if (id) found.set(ref, id);
+    }
+    return found;
+  }
+
   async loadSession(vehicleId: string): Promise<SessionSnapshot | null> {
     return this.sessions.get(vehicleId) ?? null;
   }
@@ -122,6 +147,21 @@ export class InMemoryTelemetryRepository implements TelemetryRepository {
         continue;
       }
       this.alerts.push({ id: `alert-${this.alerts.length + 1}`, vehicleId: input.vehicleId, ...event });
+    }
+  }
+
+  async persistBatch(input: { writes: TelemetryWrite[]; alerts: AlertWrite[] }): Promise<void> {
+    for (const write of input.writes) {
+      this.samples.push(write.row);
+    }
+    for (const write of input.writes) {
+      this.sessions.set(write.vehicleId, write.next);
+      for (const effect of write.effects) {
+        this.applyEffect(write.vehicleId, effect);
+      }
+    }
+    for (const alertWrite of input.alerts) {
+      await this.persistAlerts(alertWrite);
     }
   }
 
@@ -204,6 +244,16 @@ export class PostgresTelemetryRepository implements TelemetryRepository {
     return typeof id === 'string' ? { id } : null;
   }
 
+  async findVehiclesByRefs(vehicleRefs: string[]): Promise<Map<string, string>> {
+    const found = new Map<string, string>();
+    if (vehicleRefs.length === 0) return found;
+    const result = await this.pool.query(FIND_VEHICLES_BY_REFS_SQL, [vehicleRefs]);
+    for (const row of result.rows) {
+      if (typeof row.vin === 'string' && typeof row.id === 'string') found.set(row.vin, row.id);
+    }
+    return found;
+  }
+
   async loadSession(vehicleId: string): Promise<SessionSnapshot | null> {
     const cached = this.sessions.get(vehicleId);
     if (cached) return cached;
@@ -263,19 +313,37 @@ export class PostgresTelemetryRepository implements TelemetryRepository {
 
   async persistAlerts(input: { vehicleId: string; events: AlertEventInput[] }): Promise<void> {
     if (input.events.length === 0) return;
+    await this.persistBatch({ writes: [], alerts: [{ vehicleId: input.vehicleId, events: input.events }] });
+  }
+
+  async persistBatch(input: { writes: TelemetryWrite[]; alerts: AlertWrite[] }): Promise<void> {
+    if (input.writes.length === 0 && input.alerts.length === 0) return;
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      for (const event of input.events) {
-        const statement = buildAlertUpsert(input.vehicleId, event);
-        await client.query(statement.text, statement.values);
+      if (input.writes.length > 0) {
+        const insert = buildTelemetryInsert(input.writes.map((write) => write.row));
+        await client.query(insert.text, insert.values);
+        for (const write of input.writes) {
+          await this.writeEffects(client, write.vehicleId, write.effects);
+        }
+      }
+      for (const alertWrite of input.alerts) {
+        for (const event of alertWrite.events) {
+          const statement = buildAlertUpsert(alertWrite.vehicleId, event);
+          await client.query(statement.text, statement.values);
+        }
       }
       await client.query('COMMIT');
+      // The session cache may only move after the transaction is durable.
+      for (const write of input.writes) {
+        this.sessions.set(write.vehicleId, write.next);
+      }
     } catch (error) {
       try {
         await client.query('ROLLBACK');
       } catch {
-        // The original alert write is the one callers retry.
+        // The original batch write is the one callers retry.
       }
       throw error;
     } finally {

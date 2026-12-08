@@ -15,6 +15,13 @@ export interface TelemetryStream {
 
 export type IngestOutcome = 'stored' | 'alerts' | 'unmapped' | 'invalid';
 
+/** `failed` means the entry was not written and must stay pending. */
+export type BatchOutcome = IngestOutcome | 'failed';
+
+export interface BatchIngestor {
+  ingestBatch(entries: StreamEntry[]): Promise<BatchOutcome[]>;
+}
+
 export interface PollStats {
   read: number;
   stored: number;
@@ -60,24 +67,53 @@ export class TelemetryStreamWorker {
   constructor(
     private readonly stream: TelemetryStream,
     private readonly ingest: (payload: string, recordType?: TelemetryRecordType) => Promise<IngestOutcome>,
+    private readonly batchIngest?: BatchIngestor,
   ) {}
 
   async pollOnce(count = 200): Promise<PollStats> {
     const entries = await this.stream.read(count);
     const ack: string[] = [];
     const stats: PollStats = { read: entries.length, stored: 0, alerts: 0, unmapped: 0, invalid: 0, failed: 0 };
-    for (const entry of entries) {
-      try {
-        const status = await this.ingest(entry.payload, entry.recordType);
-        stats[status] += 1;
-        ack.push(entry.id);
-      } catch {
-        stats.failed += 1;
-        break;
+    if (this.batchIngest && entries.length > 0) {
+      const outcomes = await this.pollBatch(entries);
+      if (outcomes === null) {
+        // Nothing in this poll was written, so nothing may be acked.
+        stats.failed = entries.length;
+        return stats;
+      }
+      for (let index = 0; index < entries.length; index += 1) {
+        const outcome = outcomes[index] ?? 'failed';
+        // Everything after a failure was never written, so it stays pending and
+        // is read again by the next poll.
+        if (outcome === 'failed') {
+          stats.failed += 1;
+          break;
+        }
+        stats[outcome] += 1;
+        ack.push(entries[index].id);
+      }
+    } else {
+      for (const entry of entries) {
+        try {
+          const status = await this.ingest(entry.payload, entry.recordType);
+          stats[status] += 1;
+          ack.push(entry.id);
+        } catch {
+          stats.failed += 1;
+          break;
+        }
       }
     }
     if (ack.length > 0) await this.stream.ack(ack);
     return stats;
+  }
+
+  private async pollBatch(entries: StreamEntry[]): Promise<BatchOutcome[] | null> {
+    try {
+      return await this.batchIngest!.ingestBatch(entries);
+    } catch {
+      return null;
+    }
   }
 }
 
