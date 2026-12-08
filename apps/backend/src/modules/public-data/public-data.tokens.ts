@@ -1,0 +1,2 @@
+export const PUBLIC_DATA_CONFIG = Symbol('PUBLIC_DATA_CONFIG');
+export const PUBLIC_DATA_STORE = Symbol('PUBLIC_DATA_STORE');
