@@ -1,6 +1,17 @@
-/** Vehicles idle with no drive or charge in progress; the park starts at the last finished one. */
-export const LOAD_PARKED_VEHICLES_SQL = `
-SELECT v.id AS vehicle_id, p.park_started_at
+/**
+ * Idle vehicles with no drive or charge in progress, parked at least 4 hours (the park
+ * starts at the last finished drive or charge). Per vehicle: the latest SOC since the
+ * park start, the SOC held 4 hours before it, and the latest sentry state. Every
+ * lookup is LIMIT 1 on (vehicle_id, ts DESC) with a bounded lookback.
+ * $1 = limit.
+ */
+export const LOAD_PARKED_WINDOWS_SQL = `
+SELECT v.id AS vehicle_id,
+       p.park_started_at,
+       latest.ts AS latest_ts,
+       latest.battery_level AS latest_soc,
+       base.battery_level AS base_soc,
+       sentry.sentry_mode
 FROM vehicles v
 CROSS JOIN LATERAL (
   SELECT GREATEST(
@@ -8,67 +19,58 @@ CROSS JOIN LATERAL (
     (SELECT max(c.ended_at) FROM charges c WHERE c.vehicle_id = v.id AND c.status = 'COMPLETED')
   ) AS park_started_at
 ) p
+JOIN LATERAL (
+  SELECT t.ts, t.battery_level FROM telemetry_samples t
+  WHERE t.vehicle_id = v.id AND t.ts > p.park_started_at AND t.battery_level IS NOT NULL
+  ORDER BY t.ts DESC LIMIT 1
+) latest ON TRUE
+LEFT JOIN LATERAL (
+  SELECT t.battery_level FROM telemetry_samples t
+  WHERE t.vehicle_id = v.id
+    AND t.ts <= latest.ts - INTERVAL '4 hours'
+    AND t.ts > p.park_started_at - INTERVAL '7 days'
+    AND t.battery_level IS NOT NULL
+  ORDER BY t.ts DESC LIMIT 1
+) base ON TRUE
+LEFT JOIN LATERAL (
+  SELECT t.sentry_mode FROM telemetry_samples t
+  WHERE t.vehicle_id = v.id AND t.ts > p.park_started_at - INTERVAL '7 days' AND t.sentry_mode IS NOT NULL
+  ORDER BY t.ts DESC LIMIT 1
+) sentry ON TRUE
 WHERE v.current_state IN ('ASLEEP', 'ONLINE_IDLE')
-  AND p.park_started_at IS NOT NULL
+  AND latest.ts >= p.park_started_at + INTERVAL '4 hours'
   AND NOT EXISTS (SELECT 1 FROM drives d WHERE d.vehicle_id = v.id AND d.status = 'IN_PROGRESS')
   AND NOT EXISTS (SELECT 1 FROM charges c WHERE c.vehicle_id = v.id AND c.status = 'IN_PROGRESS')
 ORDER BY v.id
 LIMIT $1
 `.trim();
 
-/** Last SOC at or before the park start. Bounded lookback keeps the hypertable scan to recent chunks. */
-export const LOAD_PARK_START_SOC_SQL = `
-SELECT battery_level
-FROM telemetry_samples
-WHERE vehicle_id = $1 AND ts <= $2 AND ts > $2::timestamptz - INTERVAL '7 days' AND battery_level IS NOT NULL
-ORDER BY ts DESC
-LIMIT 1
-`.trim();
-
-export const LOAD_PARKED_SOC_READINGS_SQL = `
-SELECT ts, battery_level
-FROM telemetry_samples
-WHERE vehicle_id = $1 AND ts > $2 AND battery_level IS NOT NULL
-ORDER BY ts ASC
-`.trim();
-
-/** Sentry on at the park start or at any point since; null when never reported. */
-export const LOAD_PARKED_SENTRY_SQL = `
-SELECT CASE
-  WHEN EXISTS (SELECT 1 FROM telemetry_samples WHERE vehicle_id = $1 AND ts > $2 AND sentry_mode) THEN TRUE
-  ELSE (
-    SELECT sentry_mode FROM telemetry_samples
-    WHERE vehicle_id = $1 AND ts <= $2 AND ts > $2::timestamptz - INTERVAL '7 days' AND sentry_mode IS NOT NULL
-    ORDER BY ts DESC LIMIT 1
-  )
-END AS sentry_mode
-`.trim();
-
 /**
- * Idle vehicles whose last known location is inside the owner's HOME radius, with the
- * last known SOC and charge state. Samples are partial, so each field is its own
- * last non-null value; an inner join drops vehicles with any of them unknown.
- * $1 = lookback start, $2 = limit.
+ * Idle vehicles whose last known location is inside the owner's HOME radius, SOC at or
+ * below the limit and the cable disconnected. Samples are partial, so each field is its
+ * own last non-null value; an inner join drops vehicles with any of them unknown.
+ * Filtering here keeps the LIMIT for vehicles that actually need a reminder.
+ * $1 = lookback start, $2 = max SOC, $3 = limit.
  */
-export const LOAD_HOME_PARKED_VEHICLES_SQL = `
+export const LOAD_HOME_UNPLUGGED_VEHICLES_SQL = `
 SELECT v.id AS vehicle_id, home.name AS home_name, soc.battery_level, cs.charge_state
 FROM vehicles v
 JOIN tesla_accounts a ON a.id = v.tesla_account_id
+JOIN LATERAL (
+  SELECT t.battery_level FROM telemetry_samples t
+  WHERE t.vehicle_id = v.id AND t.ts > $1 AND t.battery_level IS NOT NULL
+  ORDER BY t.ts DESC LIMIT 1
+) soc ON soc.battery_level <= $2
+JOIN LATERAL (
+  SELECT t.charge_state FROM telemetry_samples t
+  WHERE t.vehicle_id = v.id AND t.ts > $1 AND t.charge_state IS NOT NULL
+  ORDER BY t.ts DESC LIMIT 1
+) cs ON cs.charge_state = 'Disconnected'
 JOIN LATERAL (
   SELECT t.location FROM telemetry_samples t
   WHERE t.vehicle_id = v.id AND t.ts > $1 AND t.location IS NOT NULL
   ORDER BY t.ts DESC LIMIT 1
 ) loc ON TRUE
-JOIN LATERAL (
-  SELECT t.battery_level FROM telemetry_samples t
-  WHERE t.vehicle_id = v.id AND t.ts > $1 AND t.battery_level IS NOT NULL
-  ORDER BY t.ts DESC LIMIT 1
-) soc ON TRUE
-JOIN LATERAL (
-  SELECT t.charge_state FROM telemetry_samples t
-  WHERE t.vehicle_id = v.id AND t.ts > $1 AND t.charge_state IS NOT NULL
-  ORDER BY t.ts DESC LIMIT 1
-) cs ON TRUE
 JOIN LATERAL (
   SELECT l.name FROM user_saved_locations l
   WHERE l.user_id = a.user_id
@@ -79,5 +81,5 @@ JOIN LATERAL (
 ) home ON TRUE
 WHERE v.current_state IN ('ASLEEP', 'ONLINE_IDLE')
 ORDER BY v.id
-LIMIT $2
+LIMIT $3
 `.trim();

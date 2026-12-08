@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { AlertEventInput } from '../tesla/telemetry/alerts-record.mapper';
 import { SAFETY_ALERT_STORE } from './alerts.tokens';
 import type { SafetyAlertStore } from './safety-alert.repository';
 import {
@@ -43,20 +44,32 @@ export class SafetyAlertService {
     let saved = 0;
     for (const window of await this.store.loadParkedWindows(SWEEP_BATCH_SIZE)) {
       const finding = evaluatePhantomDrain(window);
-      if (!finding) continue;
-      await this.store.saveAlert(window.vehicleId, toPhantomDrainAlert(window, finding, nowIso));
-      saved += 1;
+      if (finding && (await this.save(window.vehicleId, toPhantomDrainAlert(window, finding, nowIso)))) saved += 1;
     }
     return saved;
   }
 
   private async sweepUnplugged(nowIso: string): Promise<number> {
     let saved = 0;
-    for (const snapshot of await this.store.loadHomeParkedSnapshots(nowIso, SWEEP_BATCH_SIZE)) {
+    for (const snapshot of await this.store.loadHomeUnpluggedSnapshots(nowIso, SWEEP_BATCH_SIZE)) {
       if (!shouldRemindUnplugged(snapshot)) continue;
-      await this.store.saveAlert(snapshot.vehicleId, toUnpluggedReminderAlert(snapshot, nowIso));
-      saved += 1;
+      if (await this.save(snapshot.vehicleId, toUnpluggedReminderAlert(snapshot, nowIso))) saved += 1;
     }
     return saved;
   }
+
+  /** One vehicle's failed write must not stop the rest of the sweep. */
+  private async save(vehicleId: string, alert: AlertEventInput): Promise<boolean> {
+    try {
+      await this.store.saveAlert(vehicleId, alert);
+      return true;
+    } catch (error) {
+      console.error('safety_alert_save_failed', { vehicleId, alertType: alert.alertType, error: errorMessage(error) });
+      return false;
+    }
+  }
+}
+
+export function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

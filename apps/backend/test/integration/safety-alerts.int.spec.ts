@@ -8,6 +8,7 @@ import {
   toPhantomDrainAlert,
   toUnpluggedReminderAlert,
 } from '../../src/modules/alerts/safety-alerts';
+import { buildAlertUpsert } from '../../src/modules/tesla/telemetry/telemetry-sql';
 import { probePostgres, requireOrSkip, testId } from './helpers';
 
 const DATABASE_URL = process.env.INTEGRATION_DATABASE_URL;
@@ -24,6 +25,8 @@ describe.skipIf(!reachable)('Safety alerts against Postgres/PostGIS', () => {
   const userId = randomUUID();
   let drainVehicleId: string;
   let homeVehicleId: string;
+  let freshVehicleId: string;
+  let fullVehicleId: string;
 
   async function insertVehicle(accountId: string, state: string): Promise<string> {
     const result = await pool.query(
@@ -57,15 +60,26 @@ describe.skipIf(!reachable)('Safety alerts against Postgres/PostGIS', () => {
     );
     const accountId = account.rows[0].id as string;
 
-    // Parked 4h ago after a finished drive; 80% before parking, 77% now, sentry off.
+    // Parked 6h ago after a finished drive. 80% before parking, 77% now. Sentry was on
+    // while parking but is off now, so the strict sentry-off limit applies.
     drainVehicleId = await insertVehicle(accountId, 'ASLEEP');
     await pool.query(
       `INSERT INTO drives (vehicle_id, started_at, ended_at, status) VALUES ($1, $2, $3, 'COMPLETED')`,
-      [drainVehicleId, hoursAgo(5), hoursAgo(4)],
+      [drainVehicleId, hoursAgo(7), hoursAgo(6)],
     );
-    await insertSample(drainVehicleId, hoursAgo(4.5), { soc: 80, sentry: false });
+    await insertSample(drainVehicleId, hoursAgo(6.5), { soc: 80, sentry: true });
+    await insertSample(drainVehicleId, hoursAgo(5), { sentry: false });
     await insertSample(drainVehicleId, hoursAgo(2), { soc: 79 });
     await insertSample(drainVehicleId, hoursAgo(0.1), { soc: 77 });
+
+    // Parked only 2h: too early to judge.
+    freshVehicleId = await insertVehicle(accountId, 'ASLEEP');
+    await pool.query(
+      `INSERT INTO drives (vehicle_id, started_at, ended_at, status) VALUES ($1, $2, $3, 'COMPLETED')`,
+      [freshVehicleId, hoursAgo(3), hoursAgo(2)],
+    );
+    await insertSample(freshVehicleId, hoursAgo(2.5), { soc: 80 });
+    await insertSample(freshVehicleId, hoursAgo(0.1), { soc: 70 });
 
     // Parked at HOME; each signal arrived on a different partial record.
     homeVehicleId = await insertVehicle(accountId, 'ONLINE_IDLE');
@@ -77,6 +91,15 @@ describe.skipIf(!reachable)('Safety alerts against Postgres/PostGIS', () => {
     await insertSample(homeVehicleId, hoursAgo(3), { lat: HOME.lat + 0.0005, lng: HOME.lng });
     await insertSample(homeVehicleId, hoursAgo(2), { soc: 42 });
     await insertSample(homeVehicleId, hoursAgo(1), { chargeState: 'Disconnected' });
+
+    // Also at HOME and unplugged, but 80% charged: no reminder.
+    fullVehicleId = await insertVehicle(accountId, 'ASLEEP');
+    await insertSample(fullVehicleId, hoursAgo(1), {
+      lat: HOME.lat,
+      lng: HOME.lng,
+      soc: 80,
+      chargeState: 'Disconnected',
+    });
   });
 
   afterAll(async () => {
@@ -87,23 +110,26 @@ describe.skipIf(!reachable)('Safety alerts against Postgres/PostGIS', () => {
     }
   });
 
-  it('builds the park window from the last finished drive and flags the drain', async () => {
+  it('builds the trailing 4h window with the latest sentry state and flags the drain', async () => {
     const windows = await store.loadParkedWindows(10_000);
     const window = windows.find((candidate) => candidate.vehicleId === drainVehicleId);
 
-    expect(window).toMatchObject({ startSoc: 80, sentryMode: false });
-    expect(window?.readings.map((reading) => reading.soc)).toEqual([79, 77]);
+    expect(window).toMatchObject({ baseSoc: 80, latest: { soc: 77 }, sentryMode: false });
     expect(evaluatePhantomDrain(window!)).toMatchObject({ dropPct: 3 });
-    expect(windows.some((candidate) => candidate.vehicleId === homeVehicleId)).toBe(false);
+    const ids = windows.map((candidate) => candidate.vehicleId);
+    expect(ids).not.toContain(freshVehicleId);
+    expect(ids).not.toContain(homeVehicleId);
   });
 
   it('matches the HOME radius with last non-null values from partial samples', async () => {
-    const snapshots = await store.loadHomeParkedSnapshots(new Date(NOW_MS).toISOString(), 10_000);
+    const snapshots = await store.loadHomeUnpluggedSnapshots(new Date(NOW_MS).toISOString(), 10_000);
     const snapshot = snapshots.find((candidate) => candidate.vehicleId === homeVehicleId);
 
     expect(snapshot).toEqual({ vehicleId: homeVehicleId, homeName: '우리집', soc: 42, chargeState: 'Disconnected' });
     expect(shouldRemindUnplugged(snapshot!)).toBe(true);
-    expect(snapshots.some((candidate) => candidate.vehicleId === drainVehicleId)).toBe(false);
+    const ids = snapshots.map((candidate) => candidate.vehicleId);
+    expect(ids).not.toContain(fullVehicleId);
+    expect(ids).not.toContain(drainVehicleId);
   });
 
   it('keeps one alert row per dedupe key across repeated sweeps', async () => {
@@ -116,6 +142,9 @@ describe.skipIf(!reachable)('Safety alerts against Postgres/PostGIS', () => {
       await store.saveAlert(drainVehicleId, toPhantomDrainAlert(window, finding, nowIso));
       await store.saveAlert(homeVehicleId, toUnpluggedReminderAlert(snapshot, nowIso));
     }
+    // An identical repeat is a no-op write.
+    const repeat = buildAlertUpsert(homeVehicleId, toUnpluggedReminderAlert(snapshot, nowIso));
+    expect((await pool.query(repeat.text, repeat.values)).rowCount).toBe(0);
 
     const rows = await pool.query(
       `SELECT vehicle_id, alert_type FROM alert_events WHERE vehicle_id = ANY($1) ORDER BY alert_type`,

@@ -1,5 +1,5 @@
 import { Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import { SafetyAlertService } from './safety-alert.service';
+import { errorMessage, SafetyAlertService } from './safety-alert.service';
 
 const DEFAULT_INTERVAL_MS = 60_000;
 
@@ -40,8 +40,8 @@ export class SafetyAlertWorker implements OnModuleInit, OnModuleDestroy {
     this.running = true;
     try {
       await this.alerts.sweep(new Date().toISOString());
-    } catch {
-      console.error('safety_alert_sweep_failed');
+    } catch (error) {
+      console.error('safety_alert_sweep_failed', { error: errorMessage(error) });
     } finally {
       this.running = false;
     }

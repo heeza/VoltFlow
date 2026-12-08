@@ -148,7 +148,8 @@ export const FIND_VEHICLES_BY_REFS_SQL = 'SELECT id, vin FROM vehicles WHERE vin
 /**
  * One row per alert occurrence. `uq_alert_events_dedupe` (infra/db/init/02-tesla-live.sql)
  * makes the re-sent "recent alerts" collection idempotent and lets an alert that
- * later reports `ended_at` update the row it already created.
+ * later reports `ended_at` update the row it already created. An identical re-send
+ * (or a repeated worker tick) writes nothing.
  */
 export function buildAlertUpsert(vehicleId: string, event: AlertEventInput): SqlStatement {
   return {
@@ -159,7 +160,9 @@ ON CONFLICT (vehicle_id, (metadata->>'dedupe_key')) DO UPDATE SET
   severity = EXCLUDED.severity,
   title = EXCLUDED.title,
   body = EXCLUDED.body,
-  metadata = EXCLUDED.metadata`,
+  metadata = EXCLUDED.metadata
+WHERE (alert_events.severity, alert_events.title, alert_events.body, alert_events.metadata)
+  IS DISTINCT FROM (EXCLUDED.severity, EXCLUDED.title, EXCLUDED.body, EXCLUDED.metadata)`,
     values: [
       vehicleId,
       event.alertType,
