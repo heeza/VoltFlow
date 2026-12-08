@@ -102,10 +102,11 @@ async function scopedView(client: PoolClient, car: string, relation: 'vehicles' 
   }
 }
 
-integration('skips a locked claim and never reclaims a delivered or abandoned event', async () => {
-  const ts = '2026-02-01T00:00:00Z';
-  const first = await insertAlert(queueVehicle, 'BMS_a035', ts);
-  const secondId = await insertAlert(queueVehicle, 'unknown', '2026-02-02T00:00:00Z');
+integration('skips a locked claim, never reclaims a delivered or abandoned event and never pushes stale history', async () => {
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  await insertAlert(queueVehicle, 'BMS_a035', ago(7 * 60)); // older than the push window: inbox only
+  const first = await insertAlert(queueVehicle, 'BMS_a035', ago(2));
+  const secondId = await insertAlert(queueVehicle, 'unknown', ago(1));
   const a = await pool.connect(), b = await pool.connect();
   try {
     await scopedView(a, queueVehicle, 'alert_events');
@@ -118,7 +119,11 @@ integration('skips a locked claim and never reclaims a delivered or abandoned ev
     await storeA.finish(first, 'sent');
     expect(await storeB.claim()).toBeUndefined();
     const rows = await a.query('SELECT push_status,pushed_at FROM alert_events ORDER BY created_at');
-    expect(rows.rows).toEqual([{ push_status: 'sent', pushed_at: expect.any(Date) }, { push_status: 'claimed', pushed_at: null }]);
+    expect(rows.rows).toEqual([
+      { push_status: 'pending', pushed_at: null },
+      { push_status: 'sent', pushed_at: expect.any(Date) },
+      { push_status: 'claimed', pushed_at: null },
+    ]);
   } finally { a.release(true); b.release(true); }
 });
 
