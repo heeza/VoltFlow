@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, Patch, Query } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, Patch, Query } from '@nestjs/common';
+import { parseExportRange } from '../common/csv';
 import { CurrentUserId } from '../auth/current-user.decorator';
 import { ChargeHistoryService } from './charge-history.service';
 import { ChargeTariffService } from './charge-tariff.service';
@@ -27,6 +28,19 @@ export class ChargeHistoryController {
     @Query('month') month: unknown,
   ) {
     return this.history.monthlySummary(userId, vehicleId, month);
+  }
+
+  @Get(':vehicleId/charges/export.csv')
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Content-Disposition', 'attachment; filename="voltflow-charges.csv"')
+  @Header('Cache-Control', 'no-store')
+  exportCsv(
+    @CurrentUserId() userId: string,
+    @Param('vehicleId') vehicleId: string,
+    @Query('from') from: unknown,
+    @Query('to') to: unknown,
+  ) {
+    return this.history.exportCsv(userId, vehicleId, parseExportRange(from, to));
   }
 }
 

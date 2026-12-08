@@ -1,5 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
 import { EntitlementService } from '../subscriptions/entitlement.service';
+import { planLimitError } from '../subscriptions/plan-limit.error';
+import { analyzeAlerts, parseAnalysisDays, type AlertAnalysis } from './alert-analysis';
 import { CurrentUserId } from '../auth/current-user.decorator';
 import { ALERT_INBOX, type AlertInbox, type InboxQuery } from './alert-inbox.store';
 import { alertType, invalid, record, uuid } from './alert-input';
@@ -43,6 +45,21 @@ export class AlertInboxController {
       items: includeGuide ? rows : rows.map(({ guide, ...item }) => item),
       nextCursor: more && last ? Buffer.from(last.createdAt + '|' + last.id).toString('base64url') : null,
     };
+  }
+
+  /** Pro only (안전 알림 분석). The owner guard has checked the vehicle. */
+  @Get('vehicles/:vehicleId/alerts/analysis')
+  async analysis(
+    @CurrentUserId() userId: string,
+    @Param('vehicleId') vehicle: string,
+    @Query('days') rawDays: unknown,
+  ): Promise<AlertAnalysis> {
+    const id = uuid(vehicle, 'vehicle_id');
+    const days = parseAnalysisDays(rawDays);
+    if (!await this.entitlements.can(userId, 'safetyAlertAnalysis')) throw planLimitError('safetyAlertAnalysis', 0);
+    const to = new Date();
+    const from = new Date(to.getTime() - days * 86_400_000).toISOString();
+    return analyzeAlerts(await this.inbox.analysisRows(id, from), days, from, to.toISOString());
   }
 
   @Post('vehicles/:vehicleId/alerts/read')

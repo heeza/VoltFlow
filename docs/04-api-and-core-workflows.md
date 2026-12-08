@@ -26,7 +26,7 @@
 | **주행 & SOH** | `GET /api/v1/vehicles/:id/drives` | 주행 로그 목록 (기간 필터, 현실 전비, 경로 Polyline) |
 | | `GET /api/v1/vehicles/:id/battery-health` | SOH 열화 추이 그래프 및 동일 차종군 내 백분위 조회 |
 | **한국형 충전 정산** | `GET /api/v1/vehicles/:id/charges` | 충전 세션 및 자동 정산 내역 목록 |
-| | `GET /api/v1/vehicles/:id/charges/monthly-summary` | 월간 충전비, kWh, 내연기관 대비 유류비 절감액 & 공유 카드 데이터 |
+| | `GET /api/v1/vehicles/:id/charges/monthly-summary` | 월간 충전비, kWh, 시간대별 요금 구간, 내연기관 대비 유류비 절감액 & 공유 카드 데이터 (Pro) |
 | | `PATCH /api/v1/charges/:chargeId/tariff` | 충전 단가 수동 보정 및 해당 위치 프리셋 저장 |
 | | `GET /api/v1/kr-charging/providers` | 국내 충전 사업자 목록 및 최신 요금표 조회 |
 | **국내 내비 브릿지** | `POST /api/v1/vehicles/:id/nav/share` | TMAP / 카카오내비 / 카카오톡 공유 URL/텍스트 파싱 후 테슬라 내비 전송 |

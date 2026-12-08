@@ -1,4 +1,5 @@
-import { Controller, Get, Param, Query } from '@nestjs/common';
+import { Controller, Get, Header, Param, Query } from '@nestjs/common';
+import { parseExportRange } from '../common/csv';
 import { CurrentUserId } from '../auth/current-user.decorator';
 import { decodeCursor, parseDateRange, parseDriveId, parseLimit, parseVehicleId } from './drives-query';
 import { DrivesService } from './drives.service';
@@ -33,6 +34,19 @@ export class DrivesController {
     @Query('to') to?: string,
   ) {
     return this.drives.summarize(userId, parseVehicleId(vehicleId), parseDateRange(from, to));
+  }
+
+  @Get(':vehicleId/drives/export.csv')
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Content-Disposition', 'attachment; filename="voltflow-drives.csv"')
+  @Header('Cache-Control', 'no-store')
+  async exportCsv(
+    @CurrentUserId() userId: string,
+    @Param('vehicleId') vehicleId: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    return this.drives.exportCsv(userId, parseVehicleId(vehicleId), parseExportRange(from, to));
   }
 
   @Get(':vehicleId/drives/:driveId/path')

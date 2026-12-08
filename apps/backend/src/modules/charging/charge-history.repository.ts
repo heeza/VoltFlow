@@ -15,6 +15,7 @@ import type {
   ManualTariffSettlement,
   OwnedCharge,
   ProviderTariff,
+  TouBandSplit,
 } from './charge-history.types';
 
 export interface ChargeHistoryStore {
@@ -67,7 +68,31 @@ function toChargeItem(row: Record<string, unknown>): ChargeHistoryItem | null {
     locationType: toText(row.location_type),
     needsReview: toBoolean(row.needs_review) ?? false,
     isManualOverride: toBoolean(row.is_cost_manual_override) ?? false,
+    ...(row.tou_bands !== undefined && { touBands: toTouBands(row.tou_bands) }),
   };
+}
+
+const BAND_KEYS: Record<string, keyof TouBandSplit> = { OFF_PEAK: 'light', MID_PEAK: 'mid', ON_PEAK: 'peak' };
+
+export function emptyTouBands(): TouBandSplit {
+  return { light: { billedKwh: 0, costKrw: 0 }, mid: { billedKwh: 0, costKrw: 0 },
+    peak: { billedKwh: 0, costKrw: 0 }, flat: { billedKwh: 0, costKrw: 0 } };
+}
+
+/** `cost_breakdown.bands` is one entry per KST hour: `{touBand, billedKwh, costKrw}`. */
+export function toTouBands(raw: unknown): TouBandSplit {
+  const split = emptyTouBands();
+  if (!Array.isArray(raw)) return split;
+  for (const band of raw) {
+    if (band === null || typeof band !== 'object') continue;
+    const { touBand, billedKwh, costKrw } = band as Record<string, unknown>;
+    const key = BAND_KEYS[String(touBand)] ?? 'flat';
+    split[key] = {
+      billedKwh: split[key].billedKwh + (toNumber(billedKwh) ?? 0),
+      costKrw: split[key].costKrw + (toNumber(costKrw) ?? 0),
+    };
+  }
+  return split;
 }
 
 function toOwnedCharge(row: Record<string, unknown>): OwnedCharge | null {

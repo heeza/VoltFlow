@@ -24,6 +24,21 @@ export interface ChargeHistoryItem {
   /** `cost_breakdown.needsReview`: the price was a fallback and should be checked. */
   needsReview: boolean;
   isManualOverride: boolean;
+  /** Billed kWh and cost per TOU band from `cost_breakdown.bands`; only the monthly range query loads it. */
+  touBands?: TouBandSplit;
+}
+
+export interface TouBandTotal {
+  billedKwh: number;
+  costKrw: number;
+}
+
+/** 경부하(light), 중간부하(mid), 최대부하(peak); flat = single-price tariffs (typed prices, no TOU table). */
+export interface TouBandSplit {
+  light: TouBandTotal;
+  mid: TouBandTotal;
+  peak: TouBandTotal;
+  flat: TouBandTotal;
 }
 
 /** Keyset page request: newest first, `(ended_at, id) < cursor`. */
@@ -86,8 +101,7 @@ export interface ChargeShareCard {
 
 export interface MonthlyChargeSummary {
   month: string;
-  historyLimitedToDays?: number;
-  /** Requested KST month bounds in UTC, with the lower bound clamped for limited plans. */
+  /** Requested KST month bounds in UTC. */
   from: string;
   to: string;
   sessions: number;
@@ -99,6 +113,8 @@ export interface MonthlyChargeSummary {
   gasSavingsKrw: number;
   averageUnitPriceKrw: number | null;
   acDc: { ac: ChargeSplit; dc: ChargeSplit };
+  /** Settled sessions only; billed kWh per band. Band costs are rounded per hour, so their sum may differ from totalCostKrw by a few won. */
+  touBands: TouBandSplit;
   providers: ProviderChargeSplit[];
   shareCard: ChargeShareCard;
 }
