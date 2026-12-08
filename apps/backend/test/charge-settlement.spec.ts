@@ -34,7 +34,7 @@ const OVERNIGHT_SAMPLES = [
 ];
 
 function service(store: InMemoryChargeSettlementStore) {
-  return new ChargeSettlementService(new ChargeCostService(), store);
+  return new ChargeSettlementService(new ChargeCostService(), store, { currentGasolinePriceKrw: async () => 1680 });
 }
 
 describe('Hourly slice rebuild', () => {

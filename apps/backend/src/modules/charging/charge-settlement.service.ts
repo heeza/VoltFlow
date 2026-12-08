@@ -1,3 +1,4 @@
+import { FuelPriceService } from '../public-data/fuel-price.service';
 import { errorCode } from '../common/log-error';
 import { Inject, Injectable } from '@nestjs/common';
 import { ChargeCostService } from './charge-cost.service';
@@ -39,6 +40,7 @@ export class ChargeSettlementService {
   constructor(
     private readonly chargeCost: ChargeCostService,
     @Inject(CHARGE_SETTLEMENT_STORE) private readonly store: ChargeSettlementStore,
+    @Inject(FuelPriceService) private readonly fuelPrice: Pick<FuelPriceService, 'currentGasolinePriceKrw'>,
   ) {}
 
   async settlePending(limit = 20): Promise<SettlementSummary> {
@@ -82,6 +84,8 @@ export class ChargeSettlementService {
       chargeType: candidate.chargeType,
       slices: hourly,
       tariffs: tariff.bands,
+      // Opinet's latest national average; the fuel-savings figure tracks the real pump price.
+      gasolinePriceKrwPerL: await this.fuelPrice.currentGasolinePriceKrw(),
     });
 
     const saved = await this.store.saveSettlement(candidate.chargeId, {

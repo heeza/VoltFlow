@@ -142,7 +142,7 @@ describe.skipIf(!reachable)('Postgres integration (docker-compose TimescaleDB)',
 
     // Settle only this vehicle's charge: settlePending() would also touch other rows in a shared dev DB.
     const store = new PostgresChargeSettlementStore(pool);
-    const service = new ChargeSettlementService(new ChargeCostService(), store);
+    const service = new ChargeSettlementService(new ChargeCostService(), store, { currentGasolinePriceKrw: async () => 1680 });
     const mine = (await store.findUnsettledCharges(10_000)).filter((candidate) => candidate.vehicleId === vehicleId);
     expect(mine).toHaveLength(1);
     const outcome = await service.settleCharge(mine[0]);

@@ -10,12 +10,13 @@ import { HealthController } from './modules/health/health.controller';
 import { NavBridgeModule } from './modules/nav-bridge/nav-bridge.module';
 import { TempKeysModule } from './modules/temp-keys/temp-keys.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { PublicDataModule } from './modules/public-data/public-data.module';
 import { TeslaModule } from './modules/tesla/tesla.module';
 import { UsersModule } from './modules/users/users.module';
 import { VehiclesModule } from './modules/vehicles/vehicles.module';
 
 @Module({
-  imports: [AuthModule, DatabaseModule, ChargingModule, TeslaModule, AlertsModule, VehiclesModule, DrivesModule, BatteryHealthModule, TempKeysModule, AutomationModule, NotificationsModule, UsersModule, NavBridgeModule],
+  imports: [AuthModule, DatabaseModule, ChargingModule, TeslaModule, AlertsModule, VehiclesModule, DrivesModule, BatteryHealthModule, TempKeysModule, AutomationModule, NotificationsModule, UsersModule, NavBridgeModule, PublicDataModule],
   controllers: [HealthController],
 })
 export class AppModule {}
