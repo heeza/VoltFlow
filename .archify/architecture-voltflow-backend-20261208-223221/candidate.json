@@ -43,7 +43,7 @@
       "id": "data",
       "type": "backend",
       "label": "충전 · 주행 · SOH",
-      "sublabel": "이력 · 요금 · 장소",
+      "sublabel": "이력 · 리포트 · CSV",
       "row": 4,
       "col": 1
     },
@@ -59,7 +59,7 @@
       "id": "alerts",
       "type": "backend",
       "label": "알림함 · 푸시",
-      "sublabel": "안전 알림 · 푸시 워커",
+      "sublabel": "안전 알림 · 분석 · 푸시",
       "row": 5,
       "col": 1
     },
@@ -67,7 +67,7 @@
       "id": "account",
       "type": "backend",
       "label": "계정 · 구독",
-      "sublabel": "소셜 로그인 · 플랜",
+      "sublabel": "로그인 · 플랜 · 백업",
       "row": 0,
       "col": 1
     },
@@ -346,7 +346,8 @@
       "items": [
         "모든 API는 AuthGuard(JWT) 후 VehicleOwnerGuard",
         "공개 경로: OAuth 콜백 · 소셜 로그인 · 임시 키 링크",
-        "Tesla 토큰은 AES-256-GCM으로 암호화 저장"
+        "Tesla 토큰은 AES-256-GCM으로 암호화 저장",
+        "Pro 기능은 플랜 확인 후 402 plan_limit"
       ]
     },
     {
