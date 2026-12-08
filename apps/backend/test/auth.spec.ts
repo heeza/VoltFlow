@@ -171,7 +171,7 @@ describe('route metadata', () => {
         calls.push(input);
         return { ok: true };
       },
-    } as never);
+    } as never, {} as never);
     // The controller method takes only the authenticated id; there is no query parameter to spoof.
     expect(TeslaOAuthController.prototype.authorize.length).toBe(1);
     await controller.authorize('user-from-token');

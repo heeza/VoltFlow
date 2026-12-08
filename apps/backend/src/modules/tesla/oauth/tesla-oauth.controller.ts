@@ -2,7 +2,8 @@ import { Body, Controller, Get, Header, HttpCode, HttpException, Post, Query, Re
 import { CurrentUserId } from '../../auth/current-user.decorator';
 import { Public } from '../../auth/public.decorator';
 import { renderOauthCallbackHtml } from './oauth-callback-page';
-import { TeslaOAuthError, TeslaOAuthService } from './tesla-oauth.service';
+import { TeslaVehicleSyncService } from '../vehicles/tesla-vehicle-sync.service';
+import { TeslaOAuthError, TeslaOAuthService, type TeslaConnection } from './tesla-oauth.service';
 
 interface CallbackResponse {
   status(code: number): CallbackResponse;
@@ -13,7 +14,10 @@ interface CallbackResponse {
 
 @Controller('auth/tesla')
 export class TeslaOAuthController {
-  constructor(private readonly oauth: TeslaOAuthService) {}
+  constructor(
+    private readonly oauth: TeslaOAuthService,
+    private readonly vehicleSync: TeslaVehicleSyncService,
+  ) {}
 
   @Get('authorize')
   @Header('Cache-Control', 'no-store')
@@ -43,7 +47,7 @@ export class TeslaOAuthController {
       return;
     }
     try {
-      const result = await this.oauth.completeAuthorization({ code: code ?? '', state: state ?? '' });
+      const result = await this.connectAndSync({ code: code ?? '', state: state ?? '' });
       if (format === 'json') {
         res.status(200).type('application/json; charset=utf-8').send(JSON.stringify(result));
         return;
@@ -61,9 +65,19 @@ export class TeslaOAuthController {
   @Header('Cache-Control', 'no-store')
   async callbackPost(@Body() body: { code?: string; state?: string }) {
     try {
-      return await this.oauth.completeAuthorization({ code: body?.code ?? '', state: body?.state ?? '' });
+      return await this.connectAndSync({ code: body?.code ?? '', state: body?.state ?? '' });
     } catch (error) {
       throw toHttpException(error);
+    }
+  }
+
+  /** Vehicle sync is best effort: a Tesla hiccup must not undo a stored connection. */
+  private async connectAndSync(input: { code: string; state: string }): Promise<TeslaConnection> {
+    const connection = await this.oauth.completeAuthorization(input);
+    try {
+      return { ...connection, vehiclesSync: await this.vehicleSync.syncAccount(connection.accountId) };
+    } catch {
+      return { ...connection, vehiclesSync: { attempted: true, synced: 0, vehicleIds: [], reason: 'tesla_request_failed' } };
     }
   }
 }

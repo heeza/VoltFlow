@@ -1,3 +1,4 @@
+import type { VehicleSyncResult } from '../vehicles/tesla-vehicle-sync.service';
 import { Inject, Injectable } from '@nestjs/common';
 import { TESLA_USER_SCOPE_STRING, TESLA_USER_SCOPES } from '../tesla.constants';
 import { readJwtSub } from '../crypto/jwt-sub';
@@ -33,7 +34,7 @@ export interface TeslaConnection {
   teslaUserSub: string;
   region: string;
   tokenExpiresAt: string;
-  vehiclesSync: { attempted: false; reason: 'live_tesla_api_disabled' | 'not_requested' };
+  vehiclesSync: { attempted: false; reason: 'live_tesla_api_disabled' | 'not_requested' } | VehicleSyncResult;
   virtualKey: {
     deepLink: string;
     commandsIssued: false;

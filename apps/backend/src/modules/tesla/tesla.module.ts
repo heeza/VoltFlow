@@ -12,7 +12,10 @@ import {
 import { TeslaOAuthService } from './oauth/tesla-oauth.service';
 import { TeslaPublicKeyService } from './public-key/tesla-public-key.service';
 import { loadTeslaConfig, type TeslaConfig } from './tesla.config';
+import { TeslaCommandService } from './commands/tesla-command.service';
 import { FleetTelemetryClient } from './fleet/fleet-api.client';
+import { TeslaTokenRefreshWorker } from './oauth/tesla-token-refresh.worker';
+import { TeslaVehicleSyncService } from './vehicles/tesla-vehicle-sync.service';
 import {
   HTTP_TRANSPORT,
   OAUTH_KV,
@@ -83,7 +86,10 @@ import { VirtualKeyService } from './virtual-key/virtual-key.service';
     },
     TelemetryIngestionService,
     TelemetryWorkerService,
+    TeslaCommandService,
+    TeslaVehicleSyncService,
+    TeslaTokenRefreshWorker,
   ],
-  exports: [TeslaPublicKeyService, TESLA_CONFIG],
+  exports: [TeslaPublicKeyService, TESLA_CONFIG, HTTP_TRANSPORT, TeslaCommandService, TeslaVehicleSyncService],
 })
 export class TeslaModule {}
