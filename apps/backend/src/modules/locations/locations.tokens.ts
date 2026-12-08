@@ -1,0 +1,1 @@
+export const SAVED_LOCATION_STORE = Symbol('SAVED_LOCATION_STORE');

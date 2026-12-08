@@ -5,21 +5,19 @@ import {
   HourlyChargeSlice,
   TariffBand,
 } from './charge-cost.service';
+import { KrChargingProviderService } from './kr-charging-provider.service';
 
 @Controller('charging')
 export class ChargingController {
-  constructor(private readonly chargeCostService: ChargeCostService) {}
+  constructor(
+    private readonly chargeCostService: ChargeCostService,
+    private readonly providers: KrChargingProviderService,
+  ) {}
 
+  /** Alias kept for the clients that already call it; see GET /kr-charging/providers. */
   @Get('kr-providers')
   getKoreanProviders() {
-    return [
-      { code: 'POWERCUBE', nameKo: '파워큐브', defaultAcOffPeakKrw: 189 },
-      { code: 'KEPCO', nameKo: '한국전력(KEPCO)', defaultAcOffPeakKrw: 215 },
-      { code: 'MOE', nameKo: '환경부', defaultDcFastKrw: 347.2 },
-      { code: 'CHARGEEV', nameKo: '차지비', defaultAcOffPeakKrw: 229 },
-      { code: 'EVERON', nameKo: '에버온', defaultAcOffPeakKrw: 219 },
-      { code: 'SUPERCHARGER', nameKo: '테슬라 슈퍼차저', defaultDcFastKrw: 375 },
-    ];
+    return this.providers.list();
   }
 
   @Post('simulate-cost')
