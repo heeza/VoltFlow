@@ -5,37 +5,45 @@ import type { ChargerType, ProviderRow, StationDraft } from './public-data.types
 export const KOREA_BOUNDS = { minLat: 33, maxLat: 39, minLng: 124, maxLng: 132 };
 
 /**
- * 환경부 `chgerType` codes → 충전기 타입 (공공데이터포털 "전기자동차 충전소 정보" 전문).
- * A station is `DC_FAST` when any of its chargers has a code whose type starts with DC.
- * Everything else is `AC_SLOW`, including 수소(09) and codes the portal adds after this table.
+ * 환경부 `chgerType` codes → 충전기 타입, from 공공데이터포털 "한국환경공단_전기자동차 충전소 정보"
+ * OpenAPI활용가이드 v1.25 (2026-07-01) §3.3, https://www.data.go.kr/data/15076352/openapi.do,
+ * checked 2026-12-08.
  */
 export const CHARGER_TYPE_NAMES: Record<string, string> = {
-  '01': 'DC 차데모',
-  '02': 'AC 완속',
-  '03': 'DC 차데모+AC 3상',
-  '04': 'DC 콤보',
-  '05': 'DC 차데모+콤보',
-  '06': 'DC 차데모+AC 3상+2단콤보',
-  '07': 'AC 3상',
-  '08': 'DC 3상',
-  '09': '수소(H2)',
-  '10': 'AC 완속+AC 3상',
+  '01': 'DC차데모',
+  '02': 'AC완속',
+  '03': 'DC차데모+AC3상',
+  '04': 'DC콤보',
+  '05': 'DC차데모+DC콤보',
+  '06': 'DC차데모+AC3상+DC콤보',
+  '07': 'AC3상',
+  '08': 'DC콤보(완속)',
+  '09': 'NACS',
+  '10': 'DC콤보+NACS',
+  '11': 'DC콤보2(버스전용)',
 };
-const DC_CHARGER_TYPE_CODES = new Set(
-  Object.keys(CHARGER_TYPE_NAMES).filter((code) => CHARGER_TYPE_NAMES[code].startsWith('DC')),
-);
 
 /**
- * `busiId` (운영기관 코드) → provider code seeded by 01-schema.sql. A wrong entry here would
- * settle another operator's tariff without flagging it, so a row applies only when the
- * operator's own name in the feed contains one of its `hints`. Otherwise the operator stays
- * `OP_<busiId>`, which has no tariff and settles with the flagged fallback price.
+ * Codes that make a station `DC_FAST`: every code with a fast DC connector. 08 is DC but 완속.
+ * The guide gives no speed class for 09 NACS; in Korea those are Tesla Superchargers, so DC.
+ * Everything else, including 07 AC3상 and codes added after v1.25, is `AC_SLOW`.
+ */
+const DC_FAST_CHARGER_TYPE_CODES = new Set(['01', '03', '04', '05', '06', '09', '10', '11']);
+
+/**
+ * `busiId` (기관 아이디) → provider code seeded by 06-charging-api.sql, from the same guide
+ * §3.1. A wrong entry here would settle another operator's tariff without flagging it, so a
+ * row applies only when the operator's own name in the feed contains one of its `hints`.
+ * Otherwise the operator stays `OP_<busiId>`, which has no tariff and settles with the flagged
+ * fallback price.
  */
 export const OPERATOR_PROVIDER_MAP: Record<string, { providerCode: string; hints: string[] }> = {
-  KE: { providerCode: 'KEPCO', hints: ['한국전력', '한전', 'KEPCO'] },
+  ME: { providerCode: 'MOE', hints: ['환경부'] },
+  KP: { providerCode: 'KEPCO', hints: ['한국전력', '한전', 'KEPCO'] },
   PW: { providerCode: 'POWERCUBE', hints: ['파워큐브', 'POWERCUBE'] },
   EV: { providerCode: 'EVERON', hints: ['에버온', 'EVERON'] },
-  CE: { providerCode: 'CHARGEEV', hints: ['차지비', 'CHARGEEV'] },
+  PI: { providerCode: 'CHARGEEV', hints: ['차지비', 'CHARGEEV'] },
+  TE: { providerCode: 'SUPERCHARGER', hints: ['테슬라', 'Tesla', 'TESLA'] },
 };
 
 const PROVIDER_NAME_MAX_LENGTH = 100;
@@ -105,7 +113,7 @@ export function providerRows(stations: StationDraft[]): ProviderRow[] {
 }
 
 function chargerTypeOf(chgerType: unknown): ChargerType {
-  return DC_CHARGER_TYPE_CODES.has(String(chgerType ?? '').trim().padStart(2, '0')) ? 'DC_FAST' : 'AC_SLOW';
+  return DC_FAST_CHARGER_TYPE_CODES.has(String(chgerType ?? '').trim().padStart(2, '0')) ? 'DC_FAST' : 'AC_SLOW';
 }
 
 function inBounds(value: unknown, min: number, max: number): number | null {

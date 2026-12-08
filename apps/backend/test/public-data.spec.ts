@@ -15,13 +15,13 @@ const KEY_RAW = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789ab+cd==';
 const BASE_URL = 'https://example.test/ev';
 
 const charger = (overrides: Record<string, unknown> = {}) => ({
-  statId: 'KE000001',
+  statId: 'KP000001',
   statNm: '한국전력 강남충전소',
   chgerType: '02',
   addr: '서울특별시 강남구 테헤란로 1',
   lat: '37.5001',
   lng: '127.0011',
-  busiId: 'KE',
+  busiId: 'KP',
   busiNm: '한국전력',
   bnm: 'KEPCO',
   ...overrides,
@@ -116,7 +116,7 @@ describe('key handling', () => {
 
 describe('공공데이터포털 station page', () => {
   it('reads the chargers of a page', () => {
-    const items = [charger(), charger({ statId: 'KE000002' })];
+    const items = [charger(), charger({ statId: 'KP000002' })];
     expect(parseStationPage(page(items, 41))).toEqual({ items, totalCount: 41 });
   });
 
@@ -204,10 +204,10 @@ describe('charger rows → stations', () => {
     mergeChargerItems(stations, [charger({ chgerType: '07', busiNm: 'KEPCO' })]);
     expect([...stations.values()]).toEqual([
       {
-        externalStatId: 'KE000001',
+        externalStatId: 'KP000001',
         name: '한국전력 강남충전소',
         address: '서울특별시 강남구 테헤란로 1',
-        busiId: 'KE',
+        busiId: 'KP',
         operatorNames: ['한국전력', 'KEPCO'],
         chargerType: 'DC_FAST',
         lat: 37.5001,
@@ -222,12 +222,13 @@ describe('charger rows → stations', () => {
     ['04', 'DC_FAST'],
     ['05', 'DC_FAST'],
     ['06', 'DC_FAST'],
-    ['08', 'DC_FAST'],
+    ['09', 'DC_FAST'],
+    ['10', 'DC_FAST'],
+    ['11', 'DC_FAST'],
     [1, 'DC_FAST'],
     ['02', 'AC_SLOW'],
     ['07', 'AC_SLOW'],
-    ['09', 'AC_SLOW'],
-    ['10', 'AC_SLOW'],
+    ['08', 'AC_SLOW'],
     ['99', 'AC_SLOW'],
     [undefined, 'AC_SLOW'],
   ])('maps chgerType %s to %s', (chgerType, expected) => {
@@ -237,10 +238,16 @@ describe('charger rows → stations', () => {
 
 describe('operator → provider', () => {
   it('maps a known busiId to the seeded provider code only when the operator name agrees', () => {
-    expect(providerCodeFor(draft({ busiId: 'KE', busiNm: '한국전력', bnm: '강남지점' }))).toBe('KEPCO');
+    expect(providerCodeFor(draft({ busiId: 'KP', busiNm: '한국전력', bnm: '강남지점' }))).toBe('KEPCO');
     expect(providerCodeFor(draft({ busiId: 'PW', busiNm: '(주)파워큐브', bnm: '' }))).toBe('POWERCUBE');
+    expect(providerCodeFor(draft({ busiId: 'ME', busiNm: '기후에너지환경부', bnm: '' }))).toBe('MOE');
+    expect(providerCodeFor(draft({ busiId: 'PI', busiNm: 'GS차지비', bnm: '' }))).toBe('CHARGEEV');
+    expect(providerCodeFor(draft({ busiId: 'EV', busiNm: '에버온', bnm: '' }))).toBe('EVERON');
+    expect(providerCodeFor(draft({ busiId: 'TE', busiNm: '테슬라', bnm: '' }))).toBe('SUPERCHARGER');
+    // KE is 한국전기차인프라기술 in the official 코드표, not 한국전력.
+    expect(providerCodeFor(draft({ busiId: 'KE', busiNm: '한국전기차인프라기술', bnm: '' }))).toBe('OP_KE');
     // A wrong guess in the table must not bill another operator's tariff: it stays an unknown operator.
-    expect(providerCodeFor(draft({ busiId: 'KE', busiNm: '환경부', bnm: '' }))).toBe('OP_KE');
+    expect(providerCodeFor(draft({ busiId: 'KP', busiNm: '환경부', bnm: '' }))).toBe('OP_KP');
     expect(providerCodeFor(draft({ busiId: 'XX', busiNm: '한국전력', bnm: '' }))).toBe('OP_XX');
   });
 
@@ -249,7 +256,7 @@ describe('operator → provider', () => {
       draft({ statId: 'XX000001', busiId: 'XX', busiNm: '제주도', bnm: '제주테크노파크' }),
       draft({ statId: 'XX000002', busiId: 'XX', busiNm: '제주도', bnm: '다른 지점' }),
       draft({ statId: 'YY000001', busiId: 'YY', busiNm: '', bnm: null }),
-      draft({ busiId: 'KE', busiNm: '한국전력', bnm: 'KEPCO' }),
+      draft({ busiId: 'KP', busiNm: '한국전력', bnm: 'KEPCO' }),
     ];
     expect(providerRows(rows)).toEqual([
       { code: 'OP_XX', nameKo: '제주도' },
@@ -263,8 +270,8 @@ describe('StationSyncService', () => {
   it('upserts one row per station with its provider', async () => {
     const items = [
       ...many(3, () => ({ busiId: 'XX', busiNm: '신규사업자', chgerType: '02' })),
-      charger({ statId: 'KE000009', chgerType: '04' }),
-      charger({ statId: 'KE000009', chgerId: '02', chgerType: '02' }),
+      charger({ statId: 'KP000009', chgerType: '04' }),
+      charger({ statId: 'KP000009', chgerId: '02', chgerType: '02' }),
       charger({ statId: 'BAD00001', lat: '0' }),
     ];
     const { service, store } = setup(() => json(page(items, 5)));
@@ -274,7 +281,7 @@ describe('StationSyncService', () => {
       counts: { pages: 1, fetched: 6, stations: 4, skipped: 1, pageCapReached: 0, upserted: 4, failedBatches: 0 },
     });
     expect([...store.providers.keys()]).toEqual(['OP_XX', 'KEPCO']);
-    expect(store.stations.get('KE000009')).toMatchObject({ providerId: 'provider-KEPCO', chargerType: 'DC_FAST', name: '한국전력 강남충전소' });
+    expect(store.stations.get('KP000009')).toMatchObject({ providerId: 'provider-KEPCO', chargerType: 'DC_FAST', name: '한국전력 강남충전소' });
     expect(store.stations.get('ST000000')).toMatchObject({ providerId: 'provider-OP_XX', chargerType: 'AC_SLOW' });
     expect(store.runs).toMatchObject([{ job: 'STATION_SYNC', status: 'SUCCEEDED', error: null }]);
   });
