@@ -1,0 +1,1 @@
+export const BATTERY_HEALTH_STORE = Symbol('BATTERY_HEALTH_STORE');
