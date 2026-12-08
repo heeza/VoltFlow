@@ -1,0 +1,82 @@
+import { randomUUID } from 'node:crypto';
+import { expect, it, vi } from 'vitest';
+import { NotificationsController } from '../src/modules/notifications/notifications.controller';
+import { InMemoryNotificationStore } from '../src/modules/notifications/notification.store';
+import { PushDispatchWorker, mayPush } from '../src/modules/notifications/push-dispatch.worker';
+
+it('moves a registered token to its new owner and forbids deletion by the old owner', async () => {
+  const api = new NotificationsController(new InMemoryNotificationStore());
+  const user = randomUUID(), other = randomUUID();
+  const input = { platform: 'ios', pushToken: 'test-token' };
+  const first = await api.register(user, input);
+  const second = await api.register(other, input);
+  expect(first.id).toBe(second.id);
+  expect(first).not.toHaveProperty('pushToken');
+  await expect(api.remove(user, second.id)).rejects.toMatchObject({ status: 404 });
+  await api.remove(other, second.id);
+});
+
+it('validates user ids, device fields, per-type switches and KST hours', () => {
+  const api = new NotificationsController(new InMemoryNotificationStore());
+  const user = randomUUID();
+  expect(() => api.get('non-uuid')).toThrow();
+  for (const body of [null, { platform: 'web', pushToken: 'token' }, { platform: 'ios', pushToken: '\n' }]) {
+    expect(() => api.register(user, body)).toThrow();
+  }
+  for (const body of [{ types: { PHANTOM_DRAIN: 0 } }, { types: {}, quietHours: { start: '24:00', end: '06:00' } }]) {
+    expect(() => api.put(user, body)).toThrow();
+  }
+});
+
+it('suppresses ordinary pushes across midnight KST and respects an explicit opt-out even for critical alerts', () => {
+  const prefs = { types: { PHANTOM_DRAIN: false }, quietHours: { start: '22:00', end: '07:00' } };
+  const at = (utc: string) => new Date('2026-10-01T' + utc + ':00Z');
+  expect(mayPush(prefs, 'MOVE', 'WARNING', at('13:00'))).toBe(false);
+  expect(mayPush(prefs, 'MOVE', 'WARNING', at('21:59'))).toBe(false);
+  expect(mayPush(prefs, 'MOVE', 'WARNING', at('22:00'))).toBe(true);
+  expect(mayPush(prefs, 'MOVE', 'CRITICAL', at('13:00'))).toBe(true);
+  expect(mayPush(prefs, 'PHANTOM_DRAIN', 'CRITICAL', at('13:00'))).toBe(false);
+});
+
+it('dispatches a claimed alert once, clears invalid registrations and isolates failed devices', async () => {
+  const db = new InMemoryNotificationStore();
+  const user = randomUUID();
+  for (const token of ['stale','broken','ok']) await db.register(user, { platform: 'ios', pushToken: token });
+  const event = { id: randomUUID(), userId: user, vehicleId: randomUUID(), type: 'SERVICE_MODE_MOVE', severity: 'CRITICAL', title: '제목', body: '안내' };
+  db.pending.push(event);
+  const send = vi.fn(async (token: string) => {
+    if (token === 'broken') throw new Error('failure');
+    return token === 'stale' ? 'invalid' as const : 'sent' as const;
+  });
+  const worker = new PushDispatchWorker(db, { ios: { send }, android: { send } });
+  vi.stubEnv('PUSH_ENABLED', 'true');
+  try {
+    await Promise.all([worker.tick(), worker.tick()]);
+    await worker.tick();
+  } finally { vi.unstubAllEnvs(); }
+  expect(send).toHaveBeenCalledTimes(3);
+  expect(db.outcomes.get(event.id)).toBe('partial');
+  expect((await db.devices(user)).map(d => d.pushToken)).toEqual(['broken','ok']);
+});
+
+it('leaves the queue alone while push is disabled, then honors preferences and absent devices', async () => {
+  const db = new InMemoryNotificationStore();
+  const userId = randomUUID(), other = randomUUID();
+  const event = { id: randomUUID(), userId, vehicleId: randomUUID(), type: 'PHANTOM_DRAIN',
+    severity: 'WARNING', title: '제목', body: '내용' };
+  const empty = { ...event, id: randomUUID(), userId: other };
+  db.pending.push(event, empty);
+  await db.register(userId, { platform: 'android', pushToken: 'registered' });
+  await db.put(userId, { types: { PHANTOM_DRAIN: false }, quietHours: null });
+  const send = vi.fn();
+  const worker = new PushDispatchWorker(db, { android: { send }, ios: { send } });
+  try {
+    vi.stubEnv('PUSH_ENABLED', 'false');
+    await worker.tick();
+    expect(db.pending).toHaveLength(2);
+    vi.stubEnv('PUSH_ENABLED', 'true');
+    await worker.tick();
+    expect([...db.outcomes.values()]).toEqual(['suppressed', 'no_devices']);
+    expect(send).not.toHaveBeenCalled();
+  } finally { vi.unstubAllEnvs(); }
+});

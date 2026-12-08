@@ -1,0 +1,49 @@
+import { randomUUID } from 'node:crypto';
+import type { PushMessage } from './push-senders';
+
+export const NOTIFICATIONS = Symbol('NOTIFICATIONS');
+export const PUSH_SENDERS = Symbol('PUSH_SENDERS');
+export type Platform = 'ios' | 'android';
+export interface DeviceInput { platform: Platform; pushToken: string; appVersion?: string }
+export interface RegisteredDevice extends DeviceInput { id: string; userId: string; registration: string }
+export interface Preferences { types: Record<string, boolean>; quietHours: { start: string; end: string } | null }
+export interface PendingAlert extends PushMessage { userId: string; type: string; severity: string }
+export type Outcome = 'sent' | 'suppressed' | 'no_devices' | 'failed' | 'partial';
+export interface NotificationStore {
+  register(user: string, device: DeviceInput): Promise<{ id: string }>;
+  remove(user: string, id: string, registration?: string): Promise<boolean>;
+  preferences(user: string): Promise<Preferences>;
+  put(user: string, prefs: Preferences): Promise<Preferences>;
+  devices(user: string): Promise<RegisteredDevice[]>;
+  claim(): Promise<PendingAlert | undefined>;
+  finish(id: string, outcome: Outcome): Promise<void>;
+}
+
+export class InMemoryNotificationStore implements NotificationStore {
+  private readonly registrations = new Map<string, RegisteredDevice>();
+  private readonly settings = new Map<string, Preferences>();
+  readonly pending: PendingAlert[] = [];
+  readonly outcomes = new Map<string, Outcome>();
+
+  async register(user: string, device: DeviceInput) {
+    const id = this.registrations.get(device.pushToken)?.id ?? randomUUID();
+    this.registrations.set(device.pushToken, { ...device, id, userId: user, registration: randomUUID() });
+    return { id };
+  }
+  async remove(user: string, id: string, registration?: string) {
+    for (const d of this.registrations.values()) {
+      if (d.userId === user && d.id === id && (!registration || d.registration === registration)) {
+        return this.registrations.delete(d.pushToken);
+      }
+    }
+    return false;
+  }
+  async preferences(user: string) { return this.settings.get(user) ?? { types: {}, quietHours: null }; }
+  async put(user: string, prefs: Preferences) {
+    this.settings.set(user, prefs);
+    return prefs;
+  }
+  async devices(user: string) { return [...this.registrations.values()].filter(d => d.userId === user); }
+  async claim() { return this.pending.shift(); }
+  async finish(id: string, outcome: Outcome) { this.outcomes.set(id, outcome); }
+}

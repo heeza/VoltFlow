@@ -2,12 +2,20 @@ import { Module } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { POSTGRES_POOL } from '../../database/database.tokens';
 import { SAFETY_ALERT_STORE } from './alerts.tokens';
+import { AlertInboxController } from './alert-inbox.controller';
+import { ALERT_INBOX, InMemoryAlertInbox, PostgresAlertInbox } from './alert-inbox.store';
 import { InMemorySafetyAlertStore, PostgresSafetyAlertStore } from './safety-alert.repository';
 import { SafetyAlertService } from './safety-alert.service';
 import { SafetyAlertWorker } from './safety-alert.worker';
 
 @Module({
+  controllers: [AlertInboxController],
   providers: [
+    {
+      provide: ALERT_INBOX,
+      inject: [POSTGRES_POOL],
+      useFactory: (pool: Pool | null) => pool ? new PostgresAlertInbox(pool) : new InMemoryAlertInbox(),
+    },
     {
       provide: SAFETY_ALERT_STORE,
       inject: [POSTGRES_POOL],

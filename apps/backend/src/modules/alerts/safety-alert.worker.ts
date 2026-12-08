@@ -13,9 +13,8 @@ function intervalMs(): number {
 }
 
 /**
- * Polls stored telemetry for phantom drain and, during the reminder hour, unplugged
- * vehicles at home. Polling keeps it correct across restarts; dedupe keys make
- * repeated ticks idempotent.
+ * Polls stored telemetry for phantom drain, service-mode movement and unplugged
+ * vehicles at home during the reminder hour.
  */
 @Injectable()
 export class SafetyAlertWorker implements OnModuleInit, OnModuleDestroy {
