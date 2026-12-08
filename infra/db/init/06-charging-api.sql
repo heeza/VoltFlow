@@ -15,7 +15,7 @@ CREATE INDEX IF NOT EXISTS idx_kr_tariffs_lookup
     ON kr_charging_tariffs (provider_id, charger_type, membership_type, effective_from DESC);
 
 -- One row per (provider, charger type, membership, season, band, hours, effective date),
--- so the seed below is an idempotent upsert instead of a daily duplicate.
+-- so the seed below only fills missing rows.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_kr_tariffs_band
     ON kr_charging_tariffs (provider_id, charger_type, membership_type, season, tou_band, start_hour, end_hour, effective_from);
 
@@ -27,7 +27,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_user_locations_home
     ON user_saved_locations (user_id)
     WHERE location_type = 'HOME';
 
--- 2. Seed: Korean charging providers (upsert by code)
+-- 2. Seed: Korean charging providers (insert missing codes)
 
 INSERT INTO kr_charging_providers (code, name_ko) VALUES
     ('POWERCUBE', '파워큐브'),
@@ -36,7 +36,7 @@ INSERT INTO kr_charging_providers (code, name_ko) VALUES
     ('CHARGEEV', '차지비'),
     ('EVERON', '에버온'),
     ('SUPERCHARGER', '테슬라 슈퍼차저')
-ON CONFLICT (code) DO UPDATE SET name_ko = EXCLUDED.name_ko, updated_at = NOW();
+ON CONFLICT (code) DO NOTHING;
 
 -- 3. Seed: member FLAT tariffs, one row per provider and charger type.
 --
@@ -45,7 +45,7 @@ ON CONFLICT (code) DO UPDATE SET name_ko = EXCLUDED.name_ko, updated_at = NOW();
 -- hard-coded in charging.controller.ts, plus a guess for the DC rows that were missing.
 -- Every settlement that uses them is only as good as this table, so each price must be
 -- replaced with the operator's published rate (and split into TOU bands where the
--- operator has them) before this ships. Re-running this file resets the prices below.
+-- operator has them) before this ships. Re-running this file preserves existing prices.
 
 INSERT INTO kr_charging_tariffs
     (provider_id, charger_type, membership_type, season, tou_band, start_hour, end_hour, price_per_kwh, effective_from)
@@ -65,4 +65,4 @@ JOIN (VALUES
     ('SUPERCHARGER', 'SUPERCHARGER', 375.00)
 ) AS t(code, charger_type, price_per_kwh) ON t.code = p.code
 ON CONFLICT (provider_id, charger_type, membership_type, season, tou_band, start_hour, end_hour, effective_from)
-DO UPDATE SET price_per_kwh = EXCLUDED.price_per_kwh;
+DO NOTHING;

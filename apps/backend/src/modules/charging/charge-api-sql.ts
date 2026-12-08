@@ -1,10 +1,13 @@
 /** Read and manual-correction queries for the charging history API. */
 
+// node-postgres converts timestamps to millisecond Dates, but a keyset cursor needs the exact value.
+const CHARGE_ENDED_AT = `to_char(c.ended_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS ended_at`;
+
 const CHARGE_COLUMNS = `
   c.id,
   c.vehicle_id,
   c.started_at,
-  c.ended_at,
+  ${CHARGE_ENDED_AT},
   c.charge_type,
   c.energy_added_kwh,
   c.energy_billed_kwh,
@@ -96,7 +99,7 @@ WHERE c.id = $1
 RETURNING c.id,
           c.vehicle_id,
           c.started_at,
-          c.ended_at,
+          ${CHARGE_ENDED_AT},
           c.charge_type,
           c.energy_added_kwh,
           c.energy_billed_kwh,
@@ -132,14 +135,14 @@ SELECT p.id,
        t.start_hour,
        t.end_hour,
        t.price_per_kwh,
-       t.effective_from
+       to_char(t.effective_from, 'YYYY-MM-DD') AS effective_from
 FROM kr_charging_providers p
 LEFT JOIN LATERAL (
   SELECT DISTINCT ON (t.charger_type, t.membership_type, t.season, t.tou_band, t.start_hour, t.end_hour)
          t.charger_type, t.membership_type, t.season, t.tou_band, t.start_hour, t.end_hour, t.price_per_kwh, t.effective_from
   FROM kr_charging_tariffs t
   WHERE t.provider_id = p.id
-    AND t.effective_from <= CURRENT_DATE
+    AND t.effective_from <= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Seoul')::date
   ORDER BY t.charger_type, t.membership_type, t.season, t.tou_band, t.start_hour, t.end_hour,
            t.effective_from DESC, t.id DESC
 ) t ON TRUE

@@ -221,6 +221,10 @@ describe('API authentication over HTTP', () => {
       '/api/v1/vehicles/demo-1/virtual-key',
       '/api/v1/auth/tesla/authorize',
       '/api/v1/charging/kr-providers',
+      '/api/v1/kr-charging/providers',
+      '/api/v1/locations',
+      '/api/v1/vehicles/demo-1/charges',
+      '/api/v1/vehicles/demo-1/charges/monthly-summary?month=2026-03',
     ];
     for (const path of gets) {
       const res = await fetch(`${base}${path}`);
@@ -234,6 +238,8 @@ describe('API authentication over HTTP', () => {
       '/api/v1/charging/simulate-cost',
     ];
     for (const path of posts) expect((await post(path)).status, path).toBe(401);
+    const override = await fetch(`${base}/api/v1/charges/11111111-1111-4111-8111-111111111111/tariff`, { method: 'PATCH' });
+    expect(override.status).toBe(401);
   });
 
   it('rejects malformed, wrongly signed and expired tokens', async () => {
@@ -243,6 +249,18 @@ describe('API authentication over HTTP', () => {
       const res = await fetch(`${base}/api/v1/vehicles/demo-1/state`, { headers: { Authorization: header } });
       expect(res.status, header.slice(0, 12)).toBe(401);
     }
+  });
+
+  it('serves saved locations and the legacy Korean charging presets to authenticated callers', async () => {
+    const token = signAccessToken({ userId: 'user-test-1' }, secret);
+    const headers = { Authorization: `Bearer ${token}` };
+    const locations = await fetch(`${base}/api/v1/locations`, { headers });
+    expect(locations.status).toBe(200);
+    expect(await locations.json()).toEqual([]);
+
+    const presets = await fetch(`${base}/api/v1/charging/kr-providers`, { headers });
+    expect(presets.status).toBe(200);
+    expect(await presets.json()).toContainEqual({ code: 'KEPCO', nameKo: '한국전력(KEPCO)', defaultAcOffPeakKrw: 215 });
   });
 
   it('accepts a valid token and keeps health, OAuth callback and the public key open', async () => {

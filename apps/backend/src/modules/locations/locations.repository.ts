@@ -31,6 +31,11 @@ export class LocationInUseError extends Error {
   }
 }
 
+export function isHomeLocationConflict(error: unknown): boolean {
+  const postgresError = error as { code?: string; constraint?: string } | null;
+  return postgresError?.code === '23505' && postgresError.constraint === 'uq_user_locations_home';
+}
+
 /** Test double. Seed `rows` and `owners` directly; ids are assigned on create. */
 export class InMemorySavedLocationStore implements SavedLocationStore {
   readonly rows = new Map<string, SavedLocation>();

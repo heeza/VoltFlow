@@ -1,6 +1,6 @@
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { isUuid } from '../common/values';
-import { LocationInUseError, type SavedLocationStore } from './locations.repository';
+import { isHomeLocationConflict, LocationInUseError, type SavedLocationStore } from './locations.repository';
 import { SAVED_LOCATION_STORE } from './locations.tokens';
 import { parseLocationBody, type SavedLocation, type SavedLocationInput, type SavedLocationPatch } from './locations.validation';
 
@@ -21,7 +21,7 @@ export class LocationsService {
   async create(userId: string, body: unknown): Promise<SavedLocation> {
     const input = parseLocationBody(body, false) as SavedLocationInput;
     await this.assertUsable(userId, input, null);
-    return this.store.create(userId, input);
+    return this.store.create(userId, input).catch(rethrowWriteError);
   }
 
   async update(userId: string, locationId: string, body: unknown): Promise<SavedLocation> {
@@ -30,7 +30,7 @@ export class LocationsService {
     const existing = await this.store.findOwned(userId, locationId);
     if (!existing) throw notFound();
     await this.assertUsable(userId, patch, locationId);
-    const updated = await this.store.update(userId, locationId, patch);
+    const updated = await this.store.update(userId, locationId, patch).catch(rethrowWriteError);
     if (!updated) throw notFound();
     return updated;
   }
@@ -60,9 +60,18 @@ export class LocationsService {
       throw new HttpException({ error: 'provider_not_found' }, 422);
     }
     if (input.locationType === 'HOME' && (await this.store.countHome(userId, excludeLocationId)) > 0) {
-      throw new HttpException({ error: 'home_location_exists' }, 409);
+      throw homeExists();
     }
   }
+}
+
+function rethrowWriteError(error: unknown): never {
+  if (isHomeLocationConflict(error)) throw homeExists();
+  throw error;
+}
+
+function homeExists(): HttpException {
+  return new HttpException({ error: 'home_location_exists' }, 409);
 }
 
 function notFound(): HttpException {

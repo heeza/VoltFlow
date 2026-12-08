@@ -52,7 +52,9 @@ export function decodeCursor(value: unknown): ChargeCursor | null {
   if (rest.length > 0 || !endedAt || !isUuid(chargeId) || !Number.isFinite(Date.parse(endedAt))) {
     throw bad('invalid_cursor');
   }
-  return { endedAt: new Date(endedAt).toISOString(), chargeId };
+  const normalized = new Date(endedAt).toISOString();
+  const hasMicros = /\.\d{6}Z$/.test(endedAt) && endedAt.startsWith(normalized.slice(0, -1));
+  return { endedAt: hasMicros ? endedAt : normalized, chargeId };
 }
 
 export function parseChargeListQuery(vehicleId: string, query: Record<string, unknown>): ChargeListQuery {

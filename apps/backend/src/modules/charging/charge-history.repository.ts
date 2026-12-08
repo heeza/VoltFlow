@@ -34,6 +34,13 @@ function toChargeType(value: unknown): ChargeType {
   return value === 'DC_FAST' || value === 'SUPERCHARGER' ? value : 'AC_SLOW';
 }
 
+function compareEndTimes(a: string, b: string): number {
+  const millis = Date.parse(a) - Date.parse(b);
+  if (millis !== 0) return millis;
+  const micros = (value: string) => Number(value.match(/\.\d{3}(\d{3})Z$/)?.[1] ?? 0);
+  return micros(a) - micros(b);
+}
+
 function toChargeItem(row: Record<string, unknown>): ChargeHistoryItem | null {
   const chargeId = toText(row.id);
   const vehicleId = toText(row.vehicle_id);
@@ -43,7 +50,7 @@ function toChargeItem(row: Record<string, unknown>): ChargeHistoryItem | null {
     chargeId,
     vehicleId,
     startedAt,
-    endedAt: toIso(row.ended_at),
+    endedAt: toText(row.ended_at)?.replace(/(\.\d{3})000Z$/, '$1Z') ?? null,
     chargeType: toChargeType(row.charge_type),
     energyAddedKwh: toNumber(row.energy_added_kwh),
     energyBilledKwh: toNumber(row.energy_billed_kwh),
@@ -143,13 +150,12 @@ export class InMemoryChargeHistoryStore implements ChargeHistoryStore {
     return this.charges
       .filter((item) => item.vehicleId === vehicleId && item.endedAt !== null)
       .slice()
-      .sort((a, b) => Date.parse(b.endedAt!) - Date.parse(a.endedAt!) || b.chargeId.localeCompare(a.chargeId));
+      .sort((a, b) => compareEndTimes(b.endedAt!, a.endedAt!) || b.chargeId.localeCompare(a.chargeId));
   }
 
   private beforeCursor(item: ChargeHistoryItem, cursor: { endedAt: string; chargeId: string }): boolean {
-    const ended = Date.parse(item.endedAt!);
-    const cursorEnded = Date.parse(cursor.endedAt);
-    return ended < cursorEnded || (ended === cursorEnded && item.chargeId < cursor.chargeId);
+    const byEnd = compareEndTimes(item.endedAt!, cursor.endedAt);
+    return byEnd < 0 || (byEnd === 0 && item.chargeId < cursor.chargeId);
   }
 }
 
@@ -221,7 +227,7 @@ export class PostgresChargeHistoryStore implements ChargeHistoryStore {
 function toTariff(row: Record<string, unknown>): ProviderTariff | null {
   const chargerType = toText(row.charger_type);
   const price = toNumber(row.price_per_kwh);
-  const effectiveFrom = row.effective_from instanceof Date ? row.effective_from.toISOString().slice(0, 10) : toText(row.effective_from);
+  const effectiveFrom = toText(row.effective_from);
   if (!chargerType || price == null || !effectiveFrom) return null;
   return {
     chargerType,
