@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { entitlementsFor, TEST_USER_ID } from './entitlement.fixture';
+import { describe, expect, it, vi } from 'vitest';
 import {
   decodeCursor,
   encodeCursor,
@@ -168,34 +169,55 @@ describe('Charge history service', () => {
   }
 
   it('pages newest first with a cursor that continues where the page ended', async () => {
-    const service = new ChargeHistoryService(seeded());
+    const service = new ChargeHistoryService(seeded(), entitlementsFor('PRO'));
 
-    const first = await service.listCharges(VEHICLE_ID, { limit: '2' });
+    const first = await service.listCharges(TEST_USER_ID, VEHICLE_ID, { limit: '2' });
     expect(first.items.map((entry) => entry.endedAt)).toEqual(['2026-03-20T10:00:00.000Z', '2026-03-10T10:00:00.000Z']);
     expect(first.nextCursor).not.toBeNull();
 
-    const second = await service.listCharges(VEHICLE_ID, { limit: '2', cursor: first.nextCursor });
+    const second = await service.listCharges(TEST_USER_ID, VEHICLE_ID, { limit: '2', cursor: first.nextCursor });
     expect(second.items.map((entry) => entry.chargeId)).toEqual(['11111111-1111-4111-8111-111111111111']);
     expect(second.nextCursor).toBeNull();
   });
 
   it('applies the range and answers nothing for a vehicle id that is not a UUID', async () => {
-    const service = new ChargeHistoryService(seeded());
+    const service = new ChargeHistoryService(seeded(), entitlementsFor('PRO'));
 
-    const ranged = await service.listCharges(VEHICLE_ID, { from: '2026-03-05', to: '2026-03-31' });
+    const ranged = await service.listCharges(TEST_USER_ID, VEHICLE_ID, { from: '2026-03-05', to: '2026-03-31' });
     expect(ranged.items).toHaveLength(2);
-    expect(await service.listCharges('demo-1', {})).toEqual({ items: [], nextCursor: null });
+    expect(await service.listCharges(TEST_USER_ID, 'demo-1', {})).toEqual({ items: [], nextCursor: null });
+  });
+
+  it('clamps Free history lists and monthly totals to the same seven days', async () => {
+    const service = new ChargeHistoryService(seeded(), entitlementsFor('FREE'));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-03-27T10:00:00.000Z'));
+      const page = await service.listCharges(TEST_USER_ID, VEHICLE_ID, {});
+      expect(page).toMatchObject({ nextCursor: null, historyLimitedToDays: 7 });
+      expect(page.items.map((entry) => entry.endedAt)).toEqual(['2026-03-20T10:00:00.000Z']);
+      await expect(service.listCharges(TEST_USER_ID, VEHICLE_ID, { from: '2026-03-21' }))
+        .resolves.toEqual({ items: [], nextCursor: null, historyLimitedToDays: 7 });
+      await expect(service.monthlySummary(TEST_USER_ID, VEHICLE_ID, '2026-03')).resolves.toMatchObject({
+        sessions: 1, from: '2026-03-20T10:00:00.000Z', historyLimitedToDays: 7,
+      });
+      const oldMonth = await service.monthlySummary(TEST_USER_ID, VEHICLE_ID, '2026-02');
+      expect(oldMonth).toMatchObject({ sessions: 0, from: oldMonth.to, historyLimitedToDays: 7 });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('summarizes only the KST month that was asked for', async () => {
-    const service = new ChargeHistoryService(seeded());
+    const service = new ChargeHistoryService(seeded(), entitlementsFor('PRO'));
 
-    const summary = await service.monthlySummary(VEHICLE_ID, '2026-03');
+    const summary = await service.monthlySummary(TEST_USER_ID, VEHICLE_ID, '2026-03');
     expect(summary.sessions).toBe(3);
+    expect(summary).not.toHaveProperty('historyLimitedToDays');
     expect(summary.from).toBe('2026-02-28T15:00:00.000Z');
-    const other = await service.monthlySummary(VEHICLE_ID, '2026-04');
+    const other = await service.monthlySummary(TEST_USER_ID, VEHICLE_ID, '2026-04');
     expect(other.sessions).toBe(0);
-    await expect(service.monthlySummary(VEHICLE_ID, '2026-04-01')).rejects.toMatchObject({ status: 400 });
+    await expect(service.monthlySummary(TEST_USER_ID, VEHICLE_ID, '2026-04-01')).rejects.toMatchObject({ status: 400 });
   });
 });
 

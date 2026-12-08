@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 import type { Pool } from 'pg';
 import { POSTGRES_POOL } from '../../database/database.tokens';
 import { DrivesController } from './drives.controller';
@@ -7,6 +8,7 @@ import { DrivesService } from './drives.service';
 import { DRIVES_STORE } from './drives.tokens';
 
 @Module({
+  imports: [SubscriptionsModule],
   controllers: [DrivesController],
   providers: [
     {

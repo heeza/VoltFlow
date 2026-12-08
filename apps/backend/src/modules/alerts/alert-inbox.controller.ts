@@ -1,4 +1,5 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
+import { EntitlementService } from '../subscriptions/entitlement.service';
 import { CurrentUserId } from '../auth/current-user.decorator';
 import { ALERT_INBOX, type AlertInbox, type InboxQuery } from './alert-inbox.store';
 import { alertType, invalid, record, uuid } from './alert-input';
@@ -15,10 +16,17 @@ function cursor(raw: unknown): [string, string] | undefined {
 
 @Controller()
 export class AlertInboxController {
-  constructor(@Inject(ALERT_INBOX) private readonly inbox: AlertInbox) {}
+  constructor(
+    @Inject(ALERT_INBOX) private readonly inbox: AlertInbox,
+    private readonly entitlements: EntitlementService,
+  ) {}
 
   @Get('vehicles/:vehicleId/alerts')
-  list(@Param('vehicleId') vehicle: string, @Query() query: Record<string, unknown>) {
+  async list(
+    @CurrentUserId() userId: string,
+    @Param('vehicleId') vehicle: string,
+    @Query() query: Record<string, unknown>,
+  ) {
     const id = uuid(vehicle, 'vehicle_id');
     const { unread, type, limit = '30' } = query;
     if (unread !== undefined && unread !== 'true' && unread !== 'false') invalid('unread');
@@ -26,12 +34,15 @@ export class AlertInboxController {
     if (typeof limit !== 'string' || !/^(?:[1-9]\d?|100)$/.test(limit)) invalid('limit');
     const options: InboxQuery = { type, limit: Number(limit) + 1, before: cursor(query.cursor),
       unread: unread === undefined ? undefined : unread === 'true' };
-    return this.inbox.list(id, options).then(rows => {
-      const more = rows.length === options.limit;
-      if (more) rows.pop();
-      const last = rows.at(-1);
-      return { items: rows, nextCursor: more && last ? Buffer.from(last.createdAt + '|' + last.id).toString('base64url') : null };
-    });
+    const includeGuide = await this.entitlements.can(userId, 'faultCodeInterpretation');
+    const rows = await this.inbox.list(id, options);
+    const more = rows.length === options.limit;
+    if (more) rows.pop();
+    const last = rows.at(-1);
+    return {
+      items: includeGuide ? rows : rows.map(({ guide, ...item }) => item),
+      nextCursor: more && last ? Buffer.from(last.createdAt + '|' + last.id).toString('base64url') : null,
+    };
   }
 
   @Post('vehicles/:vehicleId/alerts/read')

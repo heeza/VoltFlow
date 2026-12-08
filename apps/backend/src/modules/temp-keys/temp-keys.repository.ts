@@ -4,6 +4,7 @@ import {
   FIND_ACTIVE_TEMP_KEY_SQL,
   INSERT_TEMP_KEY_SQL,
   LIST_TEMP_KEYS_SQL,
+  LOCK_KEY_CREATOR_SQL,
   LOCK_OWNED_VEHICLE_SQL,
   REVOKE_TEMP_KEY_SQL,
   TEMP_KEY_USAGE_SQL,
@@ -47,7 +48,9 @@ export interface TempKeyUsage {
 }
 
 export interface TempKeyStore {
-  create(userId: string, vehicleId: string, tokenHash: string, input: CreateTempKey): Promise<TempKeySummary | 'limit' | null>;
+  create(
+    userId: string, vehicleId: string, tokenHash: string, input: CreateTempKey, monthlyLimit: number,
+  ): Promise<TempKeySummary | 'limit' | 'plan_limit' | null>;
   list(userId: string, vehicleId: string): Promise<TempKeySummary[]>;
   revoke(userId: string, vehicleId: string, keyId: string): Promise<boolean>;
   usage(userId: string, vehicleId: string, keyId: string): Promise<TempKeyUsage[] | null>;
@@ -58,21 +61,24 @@ export interface TempKeyStore {
 export class PostgresTempKeyStore implements TempKeyStore {
   constructor(private readonly pool: Pool) {}
 
-  async create(userId: string, vehicleId: string, tokenHash: string, input: CreateTempKey) {
+  async create(userId: string, vehicleId: string, tokenHash: string, input: CreateTempKey, monthlyLimit: number) {
     const client = await this.pool.connect();
     let discardConnection = false;
     try {
       await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+      await client.query(LOCK_KEY_CREATOR_SQL, [userId]);
       const locked = await client.query(LOCK_OWNED_VEHICLE_SQL, [vehicleId, userId]);
       if (!locked.rowCount) {
         await client.query('ROLLBACK');
         return null;
       }
-      const result = await client.query<TempKeySummary>(INSERT_TEMP_KEY_SQL, [
+      const { rows: [{ reached, ...key }] } = await client.query<TempKeySummary & { reached: boolean }>(INSERT_TEMP_KEY_SQL, [
         vehicleId, userId, tokenHash, input.label, input.scopes, input.expiresInMinutes,
+        Number.isFinite(monthlyLimit) ? monthlyLimit : null,
       ]);
       await client.query('COMMIT');
-      return result.rows[0] ?? 'limit';
+      if (reached) return 'plan_limit';
+      return key.id ? key : 'limit';
     } catch (error) {
       try {
         await client.query('ROLLBACK');

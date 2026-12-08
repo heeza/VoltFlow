@@ -44,7 +44,7 @@ export interface BatteryHealthStore {
   upsertSnapshot(snapshot: SnapshotInput): Promise<void>;
   /** Recomputes the day's cohort percentiles; returns the number of rows updated. */
   updatePeerPercentiles(recordedDate: string): Promise<number>;
-  loadSnapshots(vehicleId: string, sinceDate: string): Promise<SnapshotRow[]>;
+  loadSnapshots(vehicleId: string, sinceDate: string | null, limit: number | null): Promise<SnapshotRow[]>;
 }
 
 function num(value: unknown): number | null {
@@ -123,9 +123,9 @@ export class PostgresBatteryHealthStore implements BatteryHealthStore {
     return result.rowCount ?? 0;
   }
 
-  async loadSnapshots(vehicleId: string, sinceDate: string): Promise<SnapshotRow[]> {
-    const result = await this.pool.query(LOAD_SNAPSHOTS_SQL, [vehicleId, sinceDate]);
-    return result.rows.map((row) => ({
+  async loadSnapshots(vehicleId: string, sinceDate: string | null, limit: number | null): Promise<SnapshotRow[]> {
+    const result = await this.pool.query(LOAD_SNAPSHOTS_SQL, [vehicleId, sinceDate, limit]);
+    return result.rows.reverse().map((row) => ({
       recordedDate: dateOnly(row.recorded_date),
       odometerKm: num(row.odometer_km),
       estimatedCapacityKwh: num(row.estimated_capacity_kwh),
@@ -182,9 +182,11 @@ export class InMemoryBatteryHealthStore implements BatteryHealthStore {
     return this.snapshots.size;
   }
 
-  async loadSnapshots(vehicleId: string, sinceDate: string): Promise<SnapshotRow[]> {
+  async loadSnapshots(vehicleId: string, sinceDate: string | null, limit: number | null): Promise<SnapshotRow[]> {
     return [...(this.snapshots.get(vehicleId) ?? [])]
-      .filter((row) => row.recordedDate >= sinceDate)
-      .sort((a, b) => (a.recordedDate < b.recordedDate ? -1 : 1));
+      .filter((row) => sinceDate === null || row.recordedDate >= sinceDate)
+      .sort((a, b) => b.recordedDate.localeCompare(a.recordedDate))
+      .slice(0, limit ?? undefined)
+      .reverse();
   }
 }

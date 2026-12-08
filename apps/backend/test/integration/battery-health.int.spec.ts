@@ -1,3 +1,4 @@
+import { entitlementsFor, TEST_USER_ID } from '../entitlement.fixture';
 import { randomUUID } from 'crypto';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -69,7 +70,7 @@ describe.skipIf(!reachable)('Battery health against Postgres', () => {
     const cohortModel = testId('3');
     for (let i = 0; i < 5; i += 1) cohortVehicles.push(await insertVehicle(cohortModel, 30_000 + i * 100));
     soloVehicleId = await insertVehicle(testId('Y'), 30_000);
-    service = new BatteryHealthService(new ScopedStore(pool, [...cohortVehicles, soloVehicleId]));
+    service = new BatteryHealthService(new ScopedStore(pool, [...cohortVehicles, soloVehicleId]), entitlementsFor('PRO'));
 
     // One usable charge each: SOC 20 -> 80, 45 kWh => 75 kWh usable.
     for (const vehicleId of [...cohortVehicles, soloVehicleId]) {
@@ -147,7 +148,7 @@ describe.skipIf(!reachable)('Battery health against Postgres', () => {
   });
 
   it('serves the latest snapshot and the daily series', async () => {
-    const health = await service.getHealth(cohortVehicles[0], 180, NOW);
+    const health = await service.getHealth(TEST_USER_ID, cohortVehicles[0], 180, NOW);
     expect(health.latest).toMatchObject({
       date: RECORDED_DATE,
       estimatedCapacityKwh: 75,
@@ -158,7 +159,7 @@ describe.skipIf(!reachable)('Battery health against Postgres', () => {
     expect(health.series).toHaveLength(1);
 
     // A vehicle that was never snapshotted has no latest and no series.
-    const none = await service.getHealth(randomUUID(), 180, NOW);
+    const none = await service.getHealth(TEST_USER_ID, randomUUID(), 180, NOW);
     expect(none.latest).toBeNull();
     expect(none.series).toEqual([]);
   });

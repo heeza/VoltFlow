@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 import type { Pool } from 'pg';
 import { DatabaseModule } from '../../database/database.module';
 import { POSTGRES_POOL } from '../../database/database.tokens';
@@ -13,7 +14,7 @@ import { AutomationWorker } from './automation.worker';
 import { OpenMeteoWeatherProvider, WEATHER_PROVIDER } from './weather-provider';
 
 @Module({
-  imports: [DatabaseModule, TeslaModule],
+  imports: [SubscriptionsModule, DatabaseModule, TeslaModule],
   controllers: [AutomationController],
   providers: [
     {

@@ -1,5 +1,6 @@
+import { entitlementsFor, TEST_USER_ID } from './entitlement.fixture';
 import { HttpException } from '@nestjs/common';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { toDriveItem, toDriveSummary, type DriveRow } from '../src/modules/drives/drives-mapper';
 import {
   decodeCursor,
@@ -156,18 +157,18 @@ describe('DrivesService', () => {
       row({ id: DRIVE_ID, startedAt: '2026-01-02T00:00:00.000Z' }),
       row({ id: '44444444-4444-4444-8444-444444444444', startedAt: '2026-01-01T00:00:00.000Z' }),
     );
-    return { store, service: new DrivesService(store) };
+    return { store, service: new DrivesService(store, entitlementsFor('PRO')) };
   }
 
   it('pages newest first with a cursor that does not repeat or skip a row', async () => {
     const { service } = seeded();
-    const first = await service.list(VEHICLE_ID, { from: null, to: null }, 2, null);
+    const first = await service.list(TEST_USER_ID, VEHICLE_ID, { from: null, to: null }, 2, null);
     expect(first.items.map((item) => item.startedAt)).toEqual([
       '2026-01-03T00:00:00.000Z',
       '2026-01-02T00:00:00.000Z',
     ]);
 
-    const second = await service.list(VEHICLE_ID, { from: null, to: null }, 2, decodeCursor(first.nextCursor!));
+    const second = await service.list(TEST_USER_ID, VEHICLE_ID, { from: null, to: null }, 2, decodeCursor(first.nextCursor!));
     expect(second.items.map((item) => item.id)).toEqual(['44444444-4444-4444-8444-444444444444']);
     expect(second.nextCursor).toBeNull();
   });
@@ -175,16 +176,43 @@ describe('DrivesService', () => {
   it('filters by range and summarises the same rows', async () => {
     const { service } = seeded();
     const range = parseDateRange('2026-01-02', '2026-01-03');
-    const page = await service.list(VEHICLE_ID, range, 20, null);
+    const page = await service.list(TEST_USER_ID, VEHICLE_ID, range, 20, null);
     expect(page.items).toHaveLength(2);
 
-    const summary = await service.summarize(VEHICLE_ID, range);
+    const summary = await service.summarize(TEST_USER_ID, VEHICLE_ID, range);
     expect(summary).toEqual({ driveCount: 2, totalDistanceKm: 100, totalEnergyKwh: 30, avgEfficiencyWhPerKm: 300 });
+  });
+
+  it('clamps Free lists and summaries and gates older paths at the same boundary', async () => {
+    const { store, service: pro } = seeded();
+    const free = new DrivesService(store, entitlementsFor('FREE'));
+    const range = parseDateRange('2026-01-01', undefined);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-01-10T00:00:00.000Z'));
+      const page = await free.list(TEST_USER_ID, VEHICLE_ID, range, 20, null);
+      expect(page).toMatchObject({ historyLimitedToDays: 7, nextCursor: null });
+      expect(page.items.map((item) => item.startedAt)).toEqual(['2026-01-03T00:00:00.000Z']);
+      await expect(free.summarize(TEST_USER_ID, VEHICLE_ID, { from: null, to: null }))
+        .resolves.toMatchObject({ driveCount: 1, historyLimitedToDays: 7 });
+      await expect(free.list(TEST_USER_ID, VEHICLE_ID, parseDateRange(undefined, '2026-01-02'), 20, null))
+        .resolves.toEqual({ items: [], nextCursor: null, historyLimitedToDays: 7 });
+      await expect(free.path(TEST_USER_ID, VEHICLE_ID, DRIVE_ID)).rejects.toMatchObject({
+        status: 402, response: { error: 'plan_limit', feature: 'driveHistoryDays', limit: 7 },
+      });
+      await expect(free.path(TEST_USER_ID, VEHICLE_ID, page.items[0].id)).resolves.toHaveProperty('points');
+      await expect(pro.path(TEST_USER_ID, VEHICLE_ID, DRIVE_ID)).resolves.toHaveProperty('points');
+      const paidPage = await pro.list(TEST_USER_ID, VEHICLE_ID, range, 20, null);
+      expect(paidPage.items).toHaveLength(3);
+      expect(paidPage).not.toHaveProperty('historyLimitedToDays');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('answers 404 for a drive that is not under this vehicle', async () => {
     const { service } = seeded();
-    await expect(service.path(VEHICLE_ID, '55555555-5555-4555-8555-555555555555')).rejects.toMatchObject({
+    await expect(service.path(TEST_USER_ID, VEHICLE_ID, '55555555-5555-4555-8555-555555555555')).rejects.toMatchObject({
       response: { error: 'drive_not_found' },
       status: 404,
     });
@@ -196,7 +224,7 @@ describe('DrivesService', () => {
       { ts: '2026-01-02T00:00:00.000Z', lat: 38.5, lng: -120.2 },
       { ts: '2026-01-02T00:10:00.000Z', lat: 40.7, lng: -120.95 },
     ]);
-    const path = await service.path(VEHICLE_ID, DRIVE_ID);
+    const path = await service.path(TEST_USER_ID, VEHICLE_ID, DRIVE_ID);
     expect(path.points).toEqual([
       [38.5, -120.2, '2026-01-02T00:00:00.000Z'],
       [40.7, -120.95, '2026-01-02T00:10:00.000Z'],

@@ -5,6 +5,8 @@ const ACTIVE_KEY = 'k.revoked_at IS NULL AND k.expires_at > statement_timestamp(
 
 // The insert runs as a second statement after the per-vehicle lock, so it sees
 // keys committed by any issuer that held the lock before this transaction did.
+export const LOCK_KEY_CREATOR_SQL = `SELECT pg_advisory_xact_lock(hashtextextended('temp-key-user:' || $1::uuid::text, 0))`;
+
 export const LOCK_OWNED_VEHICLE_SQL = `
 SELECT v.id FROM vehicles v ${OWNER_JOINS}
 WHERE v.id = $1 AND a.user_id = $2
@@ -12,10 +14,24 @@ FOR NO KEY UPDATE OF v FOR SHARE OF a
 `;
 
 export const INSERT_TEMP_KEY_SQL = `
-INSERT INTO temporary_keys AS k (vehicle_id, created_by, access_token, label, allowed_scopes, expires_at)
-SELECT $1, $2, $3, $4, $5, statement_timestamp() + make_interval(mins => $6)
-WHERE (SELECT count(*) FROM temporary_keys k WHERE k.vehicle_id = $1 AND ${ACTIVE_KEY}) < 10
-RETURNING ${SUMMARY_COLUMNS}
+WITH month AS (
+  SELECT date_trunc('month', statement_timestamp() AT TIME ZONE 'Asia/Seoul') AS start
+), quota AS (
+  SELECT CASE WHEN $7::integer IS NULL THEN false ELSE (
+    SELECT count(*) >= $7 FROM temporary_keys k, month
+    WHERE k.created_by = $2
+      AND k.created_at >= (month.start AT TIME ZONE 'Asia/Seoul')
+      AND k.created_at < ((month.start + interval '1 month') AT TIME ZONE 'Asia/Seoul')
+  ) END AS reached
+), inserted AS (
+  INSERT INTO temporary_keys AS k (vehicle_id, created_by, access_token, label, allowed_scopes, expires_at, created_at)
+  SELECT $1, $2, $3, $4, $5, statement_timestamp() + make_interval(mins => $6), statement_timestamp()
+  FROM quota
+  WHERE NOT quota.reached
+    AND (SELECT count(*) FROM temporary_keys k WHERE k.vehicle_id = $1 AND ${ACTIVE_KEY}) < 10
+  RETURNING ${SUMMARY_COLUMNS}
+)
+SELECT quota.reached, inserted.* FROM quota LEFT JOIN inserted ON true
 `;
 
 export const LIST_TEMP_KEYS_SQL = `
