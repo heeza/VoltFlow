@@ -84,3 +84,36 @@ WHERE v.current_state IN ('ASLEEP', 'ONLINE_IDLE')
 ORDER BY v.id
 LIMIT $3
 `.trim();
+
+// The last explicit false identifies the episode even when an earlier true arrives late.
+// The first true after it bounds which location samples belong to this episode.
+export const SERVICE_MODE_MOVES_SQL = `
+SELECT v.id AS "vehicleId", extract(epoch FROM previous.last_exit)::text AS episode FROM vehicles v
+JOIN LATERAL (
+  SELECT service_mode FROM telemetry_samples
+  WHERE vehicle_id = v.id AND ts BETWEEN $1::timestamptz - interval '30 minutes' AND $1
+  ORDER BY ts DESC LIMIT 1
+) latest ON latest.service_mode
+CROSS JOIN LATERAL (
+  SELECT COALESCE(max(ts), '-infinity') AS last_exit FROM telemetry_samples
+  WHERE vehicle_id = v.id AND ts <= $1 AND service_mode = false
+) previous
+JOIN LATERAL (
+  SELECT ts AS started FROM telemetry_samples
+  WHERE vehicle_id = v.id AND ts > previous.last_exit AND ts <= $1 AND service_mode
+  ORDER BY ts LIMIT 1
+) episode ON true
+WHERE NOT EXISTS (SELECT 1 FROM alert_events WHERE vehicle_id = v.id AND alert_type = 'SERVICE_MODE_MOVE'
+  AND created_at BETWEEN episode.started AND $1)
+AND EXISTS (
+  WITH points AS MATERIALIZED (
+    SELECT ts, location FROM telemetry_samples WHERE vehicle_id = v.id AND location IS NOT NULL
+      AND ts BETWEEN GREATEST(episode.started, $1::timestamptz - interval '30 minutes') AND $1
+  )
+  SELECT 1 FROM points a JOIN points b ON a.ts < b.ts
+  -- If every point lies within 150 m of the first, no pair can be over 300 m apart.
+  WHERE EXISTS (SELECT 1 FROM points p
+    WHERE ST_Distance(p.location, (SELECT location FROM points LIMIT 1)) > 150)
+    AND ST_Distance(a.location, b.location) > 300
+)
+ORDER BY v.id LIMIT $2`;

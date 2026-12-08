@@ -1,0 +1,156 @@
+import { randomUUID } from 'node:crypto';
+import { Pool, type PoolClient } from 'pg';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { AlertInboxController } from '../../src/modules/alerts/alert-inbox.controller';
+import { PostgresAlertInbox } from '../../src/modules/alerts/alert-inbox.store';
+import { PostgresSafetyAlertStore } from '../../src/modules/alerts/safety-alert.repository';
+import { SafetyAlertService } from '../../src/modules/alerts/safety-alert.service';
+import { PostgresNotificationStore } from '../../src/modules/notifications/postgres-notification.store';
+import { probePostgres, requireOrSkip, testId } from './helpers';
+
+const url = process.env.INTEGRATION_DATABASE_URL;
+const reachable = await probePostgres(url);
+requireOrSkip('Postgres', reachable);
+
+const integration = it.skipIf(!reachable);
+const pool = new Pool({ connectionString: url });
+const user = randomUUID(), other = randomUUID();
+const vehicle = randomUUID(), second = randomUUID(), foreign = randomUUID();
+const queueVehicle = randomUUID(), serviceVehicle = randomUUID();
+const inbox = new AlertInboxController(new PostgresAlertInbox(pool));
+const notifications = new PostgresNotificationStore(pool);
+
+async function makeUser(id: string, cars: string[]) {
+  await pool.query("INSERT INTO users (id,email,auth_provider) VALUES ($1,$2,'itest')", [id, testId('itest') + '@example.invalid']);
+  const account = await pool.query(`INSERT INTO tesla_accounts
+    (user_id,tesla_user_sub,access_token_enc,refresh_token_enc,token_expires_at) VALUES ($1,$2,$3,$3,now()) RETURNING id`,
+    [id, testId('sub'), Buffer.from('itest')]);
+  for (const car of cars) {
+    await pool.query('INSERT INTO vehicles (id,tesla_account_id,vin,tesla_vehicle_id) VALUES ($1,$2,$3,$4)',
+      [car, account.rows[0].id, testId('TEST'), 1]);
+  }
+}
+async function insertAlert(car: string, name: string, ts: string, type = 'VEHICLE_ALERT_CODE') {
+  const { rows } = await pool.query(`INSERT INTO alert_events (vehicle_id,alert_type,severity,title,body,metadata,created_at)
+    VALUES ($1,$2,'INFO','original title','original body',$3,$4) RETURNING id`, [car, type, { alert_name: name }, ts]);
+  return rows[0].id as string;
+}
+beforeAll(async () => {
+  if (!reachable) return;
+  await makeUser(user, [vehicle, second, queueVehicle, serviceVehicle]);
+  await makeUser(other, [foreign]);
+});
+afterAll(async () => {
+  if (!reachable) return;
+  try { await pool.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [[user, other]]); }
+  finally { await pool.end(); }
+});
+
+integration('pages timestamp ties at microsecond precision and scopes dictionary, reads and counts', async () => {
+  const ts = '2026-01-01T00:00:00.123456Z';
+  const known = await insertAlert(vehicle, 'BMS_a066', ts);
+  const unknown = await insertAlert(vehicle, 'UNKNOWN', ts);
+  const older = await insertAlert(vehicle, 'BMS_a066', '2026-01-01T00:00:00.123455Z', 'PHANTOM_DRAIN');
+  await insertAlert(second, 'OTHER', ts);
+  const someoneElse = await insertAlert(foreign, 'OTHER', ts);
+  expect(await inbox.count(user)).toEqual({ count: 4 });
+  const first = await inbox.list(vehicle, { limit: '1', unread: 'true' });
+  const next = await inbox.list(vehicle, { cursor: first.nextCursor, limit: '2' });
+  const items = [...first.items, ...next.items];
+  expect(items.map(i => i.id)).toEqual([...([known, unknown].sort().reverse()), older]);
+  expect(next.nextCursor).toBeNull();
+  expect(items.find(i => i.id === known)).toMatchObject({ severity: 'WARNING', guide: expect.any(String), title: expect.stringContaining('충전') });
+  expect(items.find(i => i.id === unknown)).toMatchObject({ severity: 'INFO', guide: null });
+  expect(items[2]).toMatchObject({ title: 'original title', guide: null });
+  expect(await inbox.read(vehicle, { ids: [known, someoneElse] })).toEqual({ updated: 1 });
+  expect((await inbox.list(vehicle, { type: 'VEHICLE_ALERT_CODE', unread: 'false' })).items.map(i => i.id)).toEqual([known]);
+  expect(await inbox.read(vehicle, { all: true })).toEqual({ updated: 2 });
+  expect(await inbox.count(user)).toEqual({ count: 1 });
+  expect(await inbox.count(other)).toEqual({ count: 1 });
+});
+
+integration('persists owner preferences, upserts a token and protects renewed registrations from stale cleanup', async () => {
+  const device = { platform: 'android' as const, pushToken: randomUUID() };
+  const { id } = await notifications.register(user, device);
+  const [stale] = await notifications.devices(user);
+  expect(await notifications.register(user, device)).toEqual({ id });
+  expect(await notifications.remove(user, id, stale.registration)).toBe(false);
+  await notifications.register(other, device);
+  expect(await notifications.remove(user, id)).toBe(false);
+  const prefs = { types: { VEHICLE_ALERT_CODE: false }, quietHours: { start: '23:00', end: '06:00' } };
+  await notifications.put(user, prefs);
+  expect(await notifications.preferences(user)).toEqual(prefs);
+  expect(await notifications.preferences(other)).toEqual({ types: {}, quietHours: null });
+  expect(await notifications.remove(other, id)).toBe(true);
+});
+
+integration('returns 404 for devices and preferences requested with a deleted user identity', async () => {
+  const deleted = randomUUID();
+  await expect(notifications.register(deleted, { platform: 'ios', pushToken: randomUUID() }))
+    .rejects.toMatchObject({ status: 404 });
+  await expect(notifications.preferences(deleted)).rejects.toMatchObject({ status: 404 });
+  await expect(notifications.put(deleted, { types: {}, quietHours: null })).rejects.toMatchObject({ status: 404 });
+});
+
+async function scopedView(client: PoolClient, car: string, relation: 'vehicles' | 'alert_events') {
+  await client.query("SELECT set_config('voltflow.fixture_vehicle',$1,false)", [car]);
+  // Session-local updatable views isolate the real shared tables while preserving their row locks.
+  if (relation === 'vehicles') {
+    await client.query("CREATE TEMP VIEW vehicles AS SELECT * FROM public.vehicles WHERE id = current_setting('voltflow.fixture_vehicle')::uuid");
+  } else {
+    await client.query("CREATE TEMP VIEW alert_events AS SELECT * FROM public.alert_events WHERE vehicle_id = current_setting('voltflow.fixture_vehicle')::uuid");
+  }
+}
+
+integration('skips a locked claim and never reclaims a delivered or abandoned event', async () => {
+  const ts = '2026-02-01T00:00:00Z';
+  const first = await insertAlert(queueVehicle, 'BMS_a035', ts);
+  const secondId = await insertAlert(queueVehicle, 'unknown', '2026-02-02T00:00:00Z');
+  const a = await pool.connect(), b = await pool.connect();
+  try {
+    await scopedView(a, queueVehicle, 'alert_events');
+    await scopedView(b, queueVehicle, 'alert_events');
+    const storeA = new PostgresNotificationStore(a), storeB = new PostgresNotificationStore(b);
+    await a.query('BEGIN');
+    expect(await storeA.claim()).toMatchObject({ id: first, userId: user, severity: 'CRITICAL' });
+    expect(await storeB.claim()).toMatchObject({ id: secondId });
+    await a.query('COMMIT');
+    await storeA.finish(first, 'sent');
+    expect(await storeB.claim()).toBeUndefined();
+    const rows = await a.query('SELECT push_status,pushed_at FROM alert_events ORDER BY created_at');
+    expect(rows.rows).toEqual([{ push_status: 'sent', pushed_at: expect.any(Date) }, { push_status: 'claimed', pushed_at: null }]);
+  } finally { a.release(true); b.release(true); }
+});
+
+integration('measures only recent positions inside each service-mode episode, including a round trip', async () => {
+  const client = await pool.connect();
+  const sweep = new SafetyAlertService(new PostgresSafetyAlertStore(client));
+  const ts = (min: number) => new Date(Date.UTC(2026, 11, 8, 1, min)).toISOString();
+  const sample = (minute: number, mode: boolean | null, lon: number) => client.query(`
+    INSERT INTO telemetry_samples (vehicle_id,ts,service_mode,location)
+    VALUES ($1,$2,$3,ST_SetSRID(ST_MakePoint($4,37),4326)::geography)`, [serviceVehicle, ts(minute), mode, lon]);
+  const alerts = () => client.query("SELECT severity FROM alert_events WHERE vehicle_id = $1 AND alert_type = 'SERVICE_MODE_MOVE'", [serviceVehicle]);
+  try {
+    await scopedView(client, serviceVehicle, 'vehicles');
+    await sample(-40, true, 126);
+    await sample(-10, false, 126);
+    await sample(-8, true, 127);
+    await sample(-3, null, 127.0001);
+    await sample(0, true, 127);
+    await sweep.sweep(ts(0));
+    expect((await alerts()).rows).toHaveLength(0);
+    await sample(2, null, 127.009);
+    await sample(3, true, 127);
+    await sweep.sweep(ts(3));
+    await sample(-9, true, 127); // Earlier entry sample arrives after the first alert.
+    await sweep.sweep(ts(4));
+    expect((await alerts()).rows).toEqual([{ severity: 'CRITICAL' }]);
+    await sample(5, false, 127);
+    await sample(6, true, 127);
+    await sample(7, true, 127.009);
+    await sweep.sweep(ts(38));
+    expect((await alerts()).rows).toHaveLength(1);
+    await sweep.sweep(ts(7));
+    expect((await alerts()).rows).toHaveLength(2);
+  } finally { client.release(true); }
+});

@@ -1,13 +1,14 @@
 import type { Pool } from 'pg';
 import type { AlertEventInput } from '../tesla/telemetry/alerts-record.mapper';
 import { buildAlertUpsert } from '../tesla/telemetry/telemetry-sql';
-import { LOAD_HOME_UNPLUGGED_VEHICLES_SQL, LOAD_PARKED_WINDOWS_SQL } from './alerts-sql';
+import { LOAD_HOME_UNPLUGGED_VEHICLES_SQL, LOAD_PARKED_WINDOWS_SQL, SERVICE_MODE_MOVES_SQL } from './alerts-sql';
 import { UNPLUGGED_MAX_SOC_PCT, type HomeParkedSnapshot, type ParkedWindow, type SocReading } from './safety-alerts';
 
 const HOME_SNAPSHOT_LOOKBACK_DAYS = 30;
 const DAY_MS = 86_400_000;
 
 export interface SafetyAlertStore {
+  loadServiceMoves(now: string, limit: number): Promise<ServiceMove[]>;
   /** Vehicles parked at least 4 hours. */
   loadParkedWindows(limit: number): Promise<ParkedWindow[]>;
   /** Vehicles at HOME that already match the unplugged-reminder condition. */
@@ -16,8 +17,12 @@ export interface SafetyAlertStore {
   saveAlert(vehicleId: string, alert: AlertEventInput): Promise<void>;
 }
 
+interface ServiceMove { vehicleId: string; episode: string }
+
 /** Test double. Seed it directly. */
 export class InMemorySafetyAlertStore implements SafetyAlertStore {
+  readonly moves: ServiceMove[] = [];
+  async loadServiceMoves(_now: string, limit: number) { return this.moves.slice(0, limit); }
   readonly parked: ParkedWindow[] = [];
   readonly home: HomeParkedSnapshot[] = [];
   readonly alerts = new Map<string, { vehicleId: string; alert: AlertEventInput }>();
@@ -37,6 +42,10 @@ export class InMemorySafetyAlertStore implements SafetyAlertStore {
 
 export class PostgresSafetyAlertStore implements SafetyAlertStore {
   constructor(private readonly pool: Pool) {}
+
+  async loadServiceMoves(now: string, limit: number) {
+    return (await this.pool.query<ServiceMove>(SERVICE_MODE_MOVES_SQL, [now, limit])).rows;
+  }
 
   async loadParkedWindows(limit: number): Promise<ParkedWindow[]> {
     const result = await this.pool.query(LOAD_PARKED_WINDOWS_SQL, [limit]);

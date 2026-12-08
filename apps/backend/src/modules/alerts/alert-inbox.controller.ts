@@ -1,0 +1,51 @@
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
+import { CurrentUserId } from '../auth/current-user.decorator';
+import { ALERT_INBOX, type AlertInbox, type InboxQuery } from './alert-inbox.store';
+import { alertType, invalid, record, uuid } from './alert-input';
+
+function cursor(raw: unknown): [string, string] | undefined {
+  if (raw === undefined) return;
+  if (typeof raw !== 'string' || raw.length > 128 || !/^[A-Za-z0-9_-]+$/.test(raw)) invalid('cursor');
+  const [ts, id, ...extra] = Buffer.from(raw, 'base64url').toString().split('|');
+  if (extra.length || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}(?:\d{3})?Z$/.test(ts)
+    || ts.startsWith('0000') || !Number.isFinite(Date.parse(ts))
+    || new Date(ts).toISOString().slice(0, 23) !== ts.slice(0, 23)) invalid('cursor');
+  return [ts, uuid(id, 'cursor')];
+}
+
+@Controller()
+export class AlertInboxController {
+  constructor(@Inject(ALERT_INBOX) private readonly inbox: AlertInbox) {}
+
+  @Get('vehicles/:vehicleId/alerts')
+  list(@Param('vehicleId') vehicle: string, @Query() query: Record<string, unknown>) {
+    const id = uuid(vehicle, 'vehicle_id');
+    const { unread, type, limit = '30' } = query;
+    if (unread !== undefined && unread !== 'true' && unread !== 'false') invalid('unread');
+    if (type !== undefined && !alertType(type)) invalid('type');
+    if (typeof limit !== 'string' || !/^(?:[1-9]\d?|100)$/.test(limit)) invalid('limit');
+    const options: InboxQuery = { type, limit: Number(limit) + 1, before: cursor(query.cursor),
+      unread: unread === undefined ? undefined : unread === 'true' };
+    return this.inbox.list(id, options).then(rows => {
+      const more = rows.length === options.limit;
+      if (more) rows.pop();
+      const last = rows.at(-1);
+      return { items: rows, nextCursor: more && last ? Buffer.from(last.createdAt + '|' + last.id).toString('base64url') : null };
+    });
+  }
+
+  @Post('vehicles/:vehicleId/alerts/read')
+  @HttpCode(200)
+  read(@Param('vehicleId') vehicle: string, @Body() body: unknown) {
+    const id = uuid(vehicle, 'vehicle_id');
+    if (!record(body) || Object.keys(body).length !== 1) invalid('read_selector');
+    if (body.all === true) return this.inbox.read(id, null).then(updated => ({ updated }));
+    if (!Array.isArray(body.ids)) invalid('ids');
+    return this.inbox.read(id, body.ids.map(i => uuid(i, 'ids'))).then(updated => ({ updated }));
+  }
+
+  @Get('alerts/unread-count')
+  count(@CurrentUserId() user: string) {
+    return this.inbox.count(uuid(user, 'user_id')).then(count => ({ count }));
+  }
+}

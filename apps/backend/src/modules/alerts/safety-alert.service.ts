@@ -26,7 +26,7 @@ export interface SafetyAlertSweepResult {
 
 /**
  * Reads only stored telemetry (never wakes the vehicle, docs/01 §5.2) and records
- * MVP safety alerts in alert_events. Push delivery is not wired yet.
+ * safety alerts in alert_events for the inbox and push dispatcher.
  */
 @Injectable()
 export class SafetyAlertService {
@@ -37,6 +37,12 @@ export class SafetyAlertService {
     const unpluggedReminder = isUnpluggedReminderHour(nowIso, reminderKstHour)
       ? await this.sweepUnplugged(nowIso)
       : 0;
+    for (const { vehicleId, episode } of await this.store.loadServiceMoves(nowIso, SWEEP_BATCH_SIZE)) {
+      const dedupeKey = 'SERVICE_MODE_MOVE|' + episode;
+      await this.save(vehicleId, { alertType: 'SERVICE_MODE_MOVE', severity: 'CRITICAL',
+        title: '서비스 모드 중 차량 이동', body: '최근 30분 안에 차량이 300m를 넘게 이동했습니다.',
+        metadata: { dedupe_key: dedupeKey }, createdAt: nowIso, dedupeKey });
+    }
     return { phantomDrain, unpluggedReminder };
   }
 
