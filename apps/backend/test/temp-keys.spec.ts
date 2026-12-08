@@ -1,0 +1,169 @@
+import { randomBytes, randomUUID } from 'crypto';
+import { describe, expect, it, vi } from 'vitest';
+import { PublicTempKeysController, TempKeysController } from '../src/modules/temp-keys/temp-keys.controller';
+import { parseTempKeyToken, TempKeysService } from '../src/modules/temp-keys/temp-keys.service';
+import { TempKeyRateLimiter } from '../src/modules/temp-keys/temp-key-rate-limiter';
+import type { ActiveTempKey, TempKeyStore, TempKeyUsage } from '../src/modules/temp-keys/temp-keys.repository';
+import { TeslaCommandService } from '../src/modules/tesla/commands/tesla-command.service';
+import type { HttpRequest, HttpResponse } from '../src/modules/tesla/http/http-transport';
+import { loadTeslaConfig } from '../src/modules/tesla/tesla.config';
+
+const user = randomUUID();
+const vehicle = randomUUID();
+const KEY_INPUT = { scopes: ['unlock'], expiresInMinutes: 5 };
+
+const service = new TempKeysService(
+  null,
+  new TeslaCommandService(loadTeslaConfig({}), {
+    request: async () => { throw new Error('Unexpected external request'); },
+  }, {
+    findForDispatch: async () => { throw new Error('Unexpected vehicle lookup'); },
+  }),
+  new TempKeyRateLimiter(),
+  'https://voltflow.kr',
+);
+const owner = new TempKeysController(service);
+
+describe('Temporary key input', () => {
+  it.each([
+    null,
+    [],
+    { ...KEY_INPUT, scopes: 'unlock' },
+    { ...KEY_INPUT, scopes: ['charge_start'] },
+    { ...KEY_INPUT, scopes: ['toString'] },
+    { ...KEY_INPUT, expiresInMinutes: 4 },
+    { ...KEY_INPUT, expiresInMinutes: 10_081 },
+    { ...KEY_INPUT, expiresInMinutes: 5.5 },
+    { ...KEY_INPUT, expiresInMinutes: '5' },
+    { ...KEY_INPUT, label: 17 },
+    { ...KEY_INPUT, label: 'bad\u0000text' },
+    { ...KEY_INPUT, label: 'x'.repeat(121) },
+  ].map((body) => ({ body })))('rejects invalid create input before storage', async ({ body }) => {
+    await expect(owner.create(user, vehicle, body)).rejects.toMatchObject({
+      status: 400,
+      response: { error: 'invalid_temp_key' },
+    });
+  });
+
+  it('rejects invalid vehicle and key identifiers before SQL', async () => {
+    await expect(owner.create(user, 'demo-1', KEY_INPUT)).rejects.toMatchObject({ status: 404 });
+    await expect(owner.revoke(user, vehicle, 'not-a-uuid')).rejects.toMatchObject({ status: 404 });
+    await expect(owner.usage(user, vehicle, randomUUID() + '\n')).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('requires persistent storage for real vehicles', async () => {
+    await expect(owner.create(user, vehicle, KEY_INPUT)).rejects.toMatchObject({
+      status: 503,
+      response: { error: 'temp_key_store_unavailable' },
+    });
+  });
+});
+
+const ONLINE = { status: 200, body: '{"response":{"state":"online"}}' };
+const ACCEPTED = { status: 200, body: '{"response":{"result":true}}' };
+const ASLEEP = { status: 408, body: '' };
+
+function commandFixture(reply: (request: HttpRequest, index: number) => HttpResponse) {
+  const token = randomBytes(32).toString('base64url');
+  const validHash = parseTempKeyToken(token);
+  const key: ActiveTempKey = {
+    id: randomUUID(), vehicle_id: vehicle, label: '발렛', vehicle_display_name: 'Car',
+    scopes: ['frunk'], expires_at: new Date(Date.now() + 300_000),
+  };
+  const usage: TempKeyUsage[] = [];
+  const requests: HttpRequest[] = [];
+  const findActive = vi.fn(async (hash: string) => hash === validHash ? key : null);
+  const store: TempKeyStore = {
+    create: async () => null,
+    list: async () => [],
+    revoke: async () => false,
+    usage: async () => usage,
+    findActive,
+    appendUsage: async (_id, entry) => { usage.push(entry); },
+  };
+  const tesla = new TeslaCommandService(loadTeslaConfig({ TESLA_FLEET_API_ENABLED: 'true' }), {
+    request: async (request) => {
+      requests.push(request);
+      return reply(request, requests.length - 1);
+    },
+  }, {
+    findForDispatch: async () => ({ vehicleRef: 'hidden-vehicle-ref', accessToken: 'hidden-credential', expiresAt: key.expires_at }),
+  });
+  const controller = new PublicTempKeysController(new TempKeysService(store, tesla, new TempKeyRateLimiter(), 'https://voltflow.kr'));
+  const command = (candidate = token, ip = '192.0.2.1') =>
+    controller.command(candidate, { command: 'frunk' }, { socket: { remoteAddress: ip } });
+  return { command, findActive, requests, usage };
+}
+
+describe('Temporary key public commands', () => {
+  it('wakes only after Tesla reports sleep and retries the same scoped command once', async () => {
+    const { command, requests, usage } = commandFixture((_request, i) => [ASLEEP, ONLINE, ACCEPTED][i]);
+    expect(await command()).toEqual({ command: 'frunk', accepted: true, reason: null });
+    expect(requests.map((request) => new URL(request.url).pathname)).toEqual([
+      '/api/1/vehicles/hidden-vehicle-ref/command/actuate_trunk',
+      '/api/1/vehicles/hidden-vehicle-ref/wake_up',
+      '/api/1/vehicles/hidden-vehicle-ref/command/actuate_trunk',
+    ]);
+    expect([requests[0].body, requests[2].body]).toEqual(['{"which_trunk":"front"}', '{"which_trunk":"front"}']);
+    expect(usage).toEqual([{ time: expect.any(String), command: 'frunk', accepted: true, reason: null }]);
+  });
+
+  it('stops after one wake and one retry even if the vehicle still reports sleep', async () => {
+    const { command, requests } = commandFixture((_request, i) => i === 1 ? ONLINE : ASLEEP);
+    expect(await command()).toMatchObject({ accepted: false, reason: 'vehicle_asleep' });
+    expect(requests).toHaveLength(3);
+  });
+
+  it('stops if wake fails', async () => {
+    const { command, requests } = commandFixture(() => ASLEEP);
+    expect(await command()).toMatchObject({ accepted: false, reason: 'vehicle_wake_failed' });
+    expect(requests).toHaveLength(2);
+  });
+
+  it('stops if a key becomes inactive while the vehicle is waking', async () => {
+    const fixture = commandFixture((_request, i) => {
+      if (i === 0) return ASLEEP;
+      fixture.findActive.mockResolvedValue(null);
+      return ONLINE;
+    });
+    await expect(fixture.command()).rejects.toMatchObject({ status: 404, response: { error: 'temp_key_not_found' } });
+    expect(fixture.requests).toHaveLength(2);
+    expect(fixture.usage).toEqual([
+      { time: expect.any(String), command: 'frunk', accepted: false, reason: 'temp_key_not_found' },
+    ]);
+  });
+
+  it('keeps upstream details out of responses and usage logs', async () => {
+    const { command, usage, requests } = commandFixture(() => ({
+      status: 200, body: '{"response":{"result":false,"reason":"vehicle-ref and upstream details"}}',
+    }));
+    expect(await command()).toEqual({ command: 'frunk', accepted: false, reason: 'tesla_rejected' });
+    expect(requests).toHaveLength(1);
+    expect(usage).toEqual([{ time: expect.any(String), command: 'frunk', accepted: false, reason: 'tesla_rejected' }]);
+  });
+
+  it('shares a token quota across IP addresses and renews it after a minute', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const { command, requests } = commandFixture(() => ACCEPTED);
+      const results = await Promise.all(Array.from({ length: 10 }, (_, i) => command(undefined, `192.0.2.${i + 1}`)));
+      expect(results.every(({ accepted }) => accepted)).toBe(true);
+      await expect(command(undefined, '192.0.2.20')).rejects.toMatchObject({ status: 429, response: { error: 'rate_limited' } });
+      expect(requests).toHaveLength(10);
+      vi.setSystemTime(Date.now() + 60_000);
+      expect(await command()).toMatchObject({ accepted: true });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('counts malformed tokens against the IP quota without a token lookup', async () => {
+    const { command, findActive, requests } = commandFixture(() => ACCEPTED);
+    const results = await Promise.allSettled(Array.from({ length: 30 }, () => command('bad')));
+    expect(results.every((entry) => entry.status === 'rejected' && entry.reason.status === 404)).toBe(true);
+    await expect(command()).rejects.toMatchObject({ status: 429, response: { error: 'rate_limited' } });
+    expect(findActive).not.toHaveBeenCalled();
+    expect(requests).toHaveLength(0);
+    expect(await command(undefined, '192.0.2.2')).toMatchObject({ accepted: true });
+  });
+});
