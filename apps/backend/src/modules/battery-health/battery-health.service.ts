@@ -1,3 +1,4 @@
+import { errorCode as errorMessage } from '../common/log-error';
 import { Inject, Injectable } from '@nestjs/common';
 import type { BatteryHealthStore, SnapshotRow, VehicleSohTarget } from './battery-health.repository';
 import { BATTERY_HEALTH_STORE } from './battery-health.tokens';
@@ -116,6 +117,4 @@ function toLatest(row: SnapshotRow): BatteryHealthLatest {
   };
 }
 
-export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
+export { errorMessage };

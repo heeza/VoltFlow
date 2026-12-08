@@ -1,3 +1,4 @@
+import { errorCode } from '../../common/log-error';
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { POSTGRES_POOL, TESLA_CONFIG, type TeslaConfig } from '../tesla.tokens';
@@ -53,7 +54,7 @@ export class TeslaTokenRefreshWorker implements OnModuleInit, OnModuleDestroy {
         await this.oauth.refreshStoredAccount(String(row.id));
         refreshed += 1;
       } catch (error) {
-        console.error('tesla_token_refresh_failed', { accountId: row.id, error: error instanceof Error ? error.message : String(error) });
+        console.error('tesla_token_refresh_failed', { accountId: row.id, error: errorCode(error) });
       }
     }
     return refreshed;
@@ -65,7 +66,7 @@ export class TeslaTokenRefreshWorker implements OnModuleInit, OnModuleDestroy {
     try {
       await this.refreshExpiring();
     } catch (error) {
-      console.error('tesla_token_refresh_sweep_failed', { error: error instanceof Error ? error.message : String(error) });
+      console.error('tesla_token_refresh_sweep_failed', { error: errorCode(error) });
     } finally {
       this.running = false;
     }

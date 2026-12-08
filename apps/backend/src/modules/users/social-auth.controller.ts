@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { Body, Controller, Header, HttpCode, HttpException, Injectable, Ip, Post } from '@nestjs/common';
 import { CurrentUserId } from '../auth/current-user.decorator';
 import { Public } from '../auth/public.decorator';
@@ -6,11 +7,17 @@ import type { SocialProvider } from './social.config';
 import { SocialSessionService } from './social-session.service';
 
 const TOKEN_FIELDS = { apple: 'identityToken', google: 'idToken', kakao: 'accessToken' } as const;
+const MAX_TRACKED_IPS = 50_000;
+/** Apple and Google ID tokens live at most an hour, so a used one is remembered that long. */
+const ID_TOKEN_REPLAY_MS = 3_600_000;
+const MAX_TRACKED_ID_TOKENS = 100_000;
 
 @Injectable()
 export class SocialRateLimiter {
   private readonly counts = new Map<string, number>();
   private window = -1;
+
+  private readonly usedIdTokens = new Map<string, number>();
 
   check(ip: string): void {
     // shortcut: process-local IP limits, use Redis when requests span API replicas
@@ -20,10 +27,23 @@ export class SocialRateLimiter {
       this.window = window;
     }
     const count = this.counts.get(ip) ?? 0;
-    if (count >= 30 || (count === 0 && this.counts.size >= 10_000)) {
-      throw new HttpException({ error: 'rate_limited' }, 429);
-    }
+    if (count >= 30) throw new HttpException({ error: 'rate_limited' }, 429);
+    // Bound memory by forgetting the oldest IP, never by refusing new ones: a flood of
+    // addresses must not lock every other user out of sign-in.
+    if (count === 0 && this.counts.size >= MAX_TRACKED_IPS) this.counts.delete(this.counts.keys().next().value!);
     this.counts.set(ip, count + 1);
+  }
+
+  /**
+   * An Apple or Google ID token is exchanged for a session once; a captured token cannot be replayed.
+   * shortcut: process-local, move to Redis SET NX when sign-in spans API replicas.
+   */
+  claimIdToken(token: string, now = Date.now()): void {
+    const key = createHash('sha256').update(token).digest('hex');
+    const seenUntil = this.usedIdTokens.get(key);
+    if (seenUntil !== undefined && seenUntil > now) throw invalidCredentials();
+    if (this.usedIdTokens.size >= MAX_TRACKED_ID_TOKENS) this.usedIdTokens.delete(this.usedIdTokens.keys().next().value!);
+    this.usedIdTokens.set(key, now + ID_TOKEN_REPLAY_MS);
   }
 }
 
@@ -80,9 +100,11 @@ export class SocialAuthController {
     if (typeof token !== 'string' || token.length > 16_384 || !/^[A-Za-z0-9._~+\/=-]+$/.test(token)) {
       throw invalidCredentials();
     }
-    if ('nonce' in fields && (typeof nonce !== 'string' || nonce.length < 1 || nonce.length > 512)) {
+    // Apple always carries the app's nonce (its SHA-256 is inside the token); Google takes none here.
+    if (provider === 'apple' && (typeof nonce !== 'string' || nonce.length < 1 || nonce.length > 512)) {
       throw invalidCredentials();
     }
+    if (provider !== 'kakao') this.limits.claimIdToken(token);
     return this.sessions.signIn(provider, token, typeof nonce === 'string' ? nonce : undefined);
   }
 }

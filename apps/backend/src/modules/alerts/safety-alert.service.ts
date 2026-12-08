@@ -1,3 +1,4 @@
+import { errorCode as errorMessage } from '../common/log-error';
 import { Inject, Injectable } from '@nestjs/common';
 import type { AlertEventInput } from '../tesla/telemetry/alerts-record.mapper';
 import { SAFETY_ALERT_STORE } from './alerts.tokens';
@@ -76,6 +77,4 @@ export class SafetyAlertService {
   }
 }
 
-export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
+export { errorMessage };

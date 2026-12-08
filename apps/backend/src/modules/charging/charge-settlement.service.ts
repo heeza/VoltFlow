@@ -1,3 +1,4 @@
+import { errorCode } from '../common/log-error';
 import { Inject, Injectable } from '@nestjs/common';
 import { ChargeCostService } from './charge-cost.service';
 import { CHARGE_SETTLEMENT_STORE } from './charging.tokens';
@@ -54,7 +55,7 @@ export class ChargeSettlementService {
         if (outcome.tariff.needsReview) summary.needsReview += 1;
       } catch (error) {
         summary.failed += 1;
-        console.error('charge_settlement_failed', candidate.chargeId, error instanceof Error ? error.message : error);
+        console.error('charge_settlement_failed', { chargeId: candidate.chargeId, error: errorCode(error) });
       }
     }
     return summary;

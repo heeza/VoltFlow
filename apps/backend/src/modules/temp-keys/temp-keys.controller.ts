@@ -47,8 +47,8 @@ export class PublicTempKeysController {
   @Get()
   @Header('Cache-Control', 'no-store')
   @Header('Referrer-Policy', 'no-referrer')
-  async describe(@Param('token') token: string) {
-    return this.service.describe(parseTempKeyToken(token));
+  async describe(@Param('token') token: string, @Req() request: { ip?: string; socket: { remoteAddress?: string } }) {
+    return this.service.describe(parseTempKeyToken(token), request.ip ?? request.socket.remoteAddress ?? '');
   }
 
   @Post('command')

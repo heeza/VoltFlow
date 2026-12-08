@@ -150,3 +150,18 @@ describe('social authentication rate limit', () => {
     }
   });
 });
+
+describe('social sign-in hardening', () => {
+  it('does not lock new IPs out when many addresses flood one window', () => {
+    const limiter = new SocialRateLimiter();
+    for (let index = 0; index < 50_001; index++) limiter.check(`2001:db8::${index.toString(16)}`);
+    expect(() => limiter.check('192.0.2.77')).not.toThrow();
+  });
+
+  it('exchanges an ID token for a session only once within its lifetime', () => {
+    const limiter = new SocialRateLimiter();
+    limiter.claimIdToken('header.payload.sig', 0);
+    expect(() => limiter.claimIdToken('header.payload.sig', 1_000)).toThrow(expect.objectContaining({ status: 401 }));
+    expect(() => limiter.claimIdToken('header.payload.sig', 3_600_001)).not.toThrow();
+  });
+});

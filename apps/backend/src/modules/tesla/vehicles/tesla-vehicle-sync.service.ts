@@ -11,9 +11,26 @@ const VIN_RE = /^[A-HJ-NPR-Z0-9]{17}$/;
 const MAX_DISPLAY_NAME = 64;
 
 /**
- * Tesla returned this VIN for this account's token, so the account has access to it now.
- * A resold car moves to its new owner's account.
+ * A VIN held by another user's account is a resold car: retire that row before the new owner's
+ * upsert so drives, charges, alerts, automations and keys stay with the previous owner.
+ * The retired row keeps its history but no longer matches the VIN, so commands and telemetry
+ * can no longer reach it; its rules are disabled and its keys revoked.
  */
+export const RETIRE_FOREIGN_VEHICLE_SQL = `
+WITH retired AS (
+  UPDATE vehicles v SET vin = v.vin || '#retired:' || v.id
+  FROM tesla_accounts previous, tesla_accounts incoming
+  WHERE v.vin = $2 AND previous.id = v.tesla_account_id AND incoming.id = $1
+    AND previous.user_id <> incoming.user_id
+  RETURNING v.id
+), rules AS (
+  UPDATE automation_rules SET is_enabled = FALSE WHERE vehicle_id IN (SELECT id FROM retired) RETURNING id
+)
+UPDATE temporary_keys SET revoked_at = NOW()
+WHERE vehicle_id IN (SELECT id FROM retired) AND revoked_at IS NULL
+`.trim();
+
+/** Tesla returned this VIN for this account's token; the same user re-linking keeps the row. */
 export const UPSERT_SYNCED_VEHICLE_SQL = `
 INSERT INTO vehicles (tesla_account_id, vin, tesla_vehicle_id, display_name)
 VALUES ($1, $2, $3, $4)
@@ -106,15 +123,23 @@ export class TeslaVehicleSyncService {
     }
 
     const vehicleIds: string[] = [];
-    for (const vehicle of parseVehicleList(response.body)) {
-      const saved = await this.pool.query(UPSERT_SYNCED_VEHICLE_SQL, [
-        accountId,
-        vehicle.vin,
-        vehicle.teslaVehicleId,
-        vehicle.displayName,
-      ]);
-      vehicleIds.push(String(saved.rows[0].id));
-    }
+    for (const vehicle of parseVehicleList(response.body)) vehicleIds.push(await this.saveVehicle(accountId, vehicle));
     return { attempted: true, synced: vehicleIds.length, vehicleIds };
+  }
+
+  private async saveVehicle(accountId: string, vehicle: TeslaListedVehicle): Promise<string> {
+    const client = await this.pool!.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(RETIRE_FOREIGN_VEHICLE_SQL, [accountId, vehicle.vin]);
+      const saved = await client.query(UPSERT_SYNCED_VEHICLE_SQL, [accountId, vehicle.vin, vehicle.teslaVehicleId, vehicle.displayName]);
+      await client.query('COMMIT');
+      return String(saved.rows[0].id);
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 }

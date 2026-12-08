@@ -52,7 +52,8 @@ export class TempKeysService {
     return logs;
   }
 
-  async describe(tokenHash: string | null) {
+  async describe(tokenHash: string | null, ip: string) {
+    if (!await this.limiter.allow('ip', ip)) throw new HttpException({ error: 'rate_limited' }, 429);
     const { label, vehicle_display_name, scopes, expires_at } = await this.requireActive(tokenHash);
     return { label, vehicle_display_name, scopes, expires_at };
   }

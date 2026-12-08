@@ -174,7 +174,7 @@ describe('BatteryHealthService', () => {
     expect(summary).toMatchObject({ written: 0, skipped: 2, failed: 1 });
     expect(errors).toHaveBeenCalledWith('battery_health_snapshot_failed', {
       vehicleId: VEHICLE_ID,
-      error: 'write failed',
+      error: 'Error', // the message is not logged: driver messages can carry row values
     });
   });
 

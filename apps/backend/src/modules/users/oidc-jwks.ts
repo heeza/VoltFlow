@@ -9,6 +9,8 @@ interface KeySet {
 export class OidcJwks {
   private cached?: KeySet;
   private pending?: Promise<KeySet>;
+  /** An unknown kid refetches at most once a minute, so anyone cannot make us hammer the provider. */
+  private lastMissRefetch = 0;
 
   constructor(private readonly url: string, private readonly http: ProviderHttpTransport) {}
 
@@ -18,6 +20,8 @@ export class OidcJwks {
     if (known) return known;
     if (this.pending) return (await this.pending).keys.get(kid);
     if (this.cached !== set) return this.cached?.keys.get(kid);
+    if (Date.now() - this.lastMissRefetch < 60_000) return undefined;
+    this.lastMissRefetch = Date.now();
     return (await this.load()).keys.get(kid);
   }
 
