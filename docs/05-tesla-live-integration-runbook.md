@@ -23,14 +23,15 @@
 - 실제 VIN으로 `fleet_telemetry_config`를 보내지 않는다. 응답 본문에도 vehicle ref와 access token을 넣지 않는다.
 - Fleet Telemetry mTLS 인증서를 발급하지 않았다. 차가 `telemetry.voltflow.kr:443`으로 접속하는 단계는 인증서와 공개 호스트가 생긴 뒤다.
 - OAuth `id_token` 서명을 Tesla JWKS로 검증하지 않는다. `sub`만 payload에서 읽는다.
-- `GET /api/1/vehicles`로 차량 목록을 동기화하지 않는다. 차량 행은 운영자가 DB에 넣은 뒤에야 텔레메트리와 매칭된다.
-- access token 자동 갱신 스케줄러가 없다. `TeslaOAuthService.refreshStoredAccount()`는 라이브 플래그가 켜져 있을 때만 호출할 수 있고 HTTP 라우트는 없다.
+- 차량 목록 동기화(`GET /api/1/vehicles`)는 OAuth 연결 직후와 `POST /api/v1/vehicles/sync`에서 실행된다(라이브 플래그가 켜져 있을 때만). 다른 사용자 계정이 가진 VIN이 들어오면 중고 거래로 보고 이전 소유자의 행을 `VIN#retired:<id>`로 보관한다. 이때 규칙은 끄고 임시 키는 회수한다.
+- access token 자동 갱신은 `TeslaTokenRefreshWorker`가 한다(`TESLA_TOKEN_REFRESH_WORKER_ENABLED`, 기본 꺼짐). 만료 60분 전 계정을 갱신한다.
 - 한국형 요금 정산 워커(`ChargeSettlementWorker`)는 기본값이 꺼짐이다. `CHARGE_SETTLEMENT_WORKER_ENABLED=true`로 켜면 `CHARGE_SETTLEMENT_INTERVAL_MS`(기본 5000ms, 즉 5초)마다 `total_cost_krw`가 비어 있는 종료된 충전을 폴링해 정산한다. 세션 종료 이벤트에 반응하지 않고 폴링하므로 재시작·장애 중 끝난 충전도 다음 주기에 정산된다. 정산은 `TESLA_PERSISTENCE=postgres`일 때만 동작한다. 위치/요금표를 못 찾으면 전국 평균 placeholder 요금으로 계산하고 `needsReview`로 표시한다.
-- MVP 안전 알림 워커(`SafetyAlertWorker`, `src/modules/alerts`)도 기본값이 꺼짐이다. `SAFETY_ALERT_WORKER_ENABLED=true`로 켜면 `SAFETY_ALERT_INTERVAL_MS`(기본 60초)마다 저장된 텔레메트리만 읽어 판정하고(차량을 깨우지 않음) `alert_events`에 기록한다. 푸시 발송은 아직 없다. `TESLA_PERSISTENCE=postgres`일 때만 동작한다.
+- MVP 안전 알림 워커(`SafetyAlertWorker`, `src/modules/alerts`)도 기본값이 꺼짐이다. `SAFETY_ALERT_WORKER_ENABLED=true`로 켜면 `SAFETY_ALERT_INTERVAL_MS`(기본 60초)마다 저장된 텔레메트리만 읽어 판정하고(차량을 깨우지 않음) `alert_events`에 기록한다. 푸시는 `PushDispatchWorker`(`PUSH_ENABLED`, `PUSH_WORKER_ENABLED`)가 FCM/APNs로 보내며, 생성 6시간 이내 알림만 보낸다. `TESLA_PERSISTENCE=postgres`일 때만 동작한다.
   - 팬텀 드레인(`PHANTOM_DRAIN`): 마지막으로 끝난 주행·충전 이후 4시간 이상 주차한 차량(`ASLEEP`/`ONLINE_IDLE`, 진행 중 세션 없음)이 대상이다. 최신 SOC와, 그보다 4시간 이상 앞선 마지막 SOC 기록(주차 시작보다 앞서면 주차 시작 시점)을 비교해 시간당 감소율을 낸다. 차량이 계속 보고 중이면 구간은 약 4시간이고, 잠들어 보고가 끊겼으면 구간이 길어져 감소율이 희석된다(주말 2% 손실을 4시간 급감으로 오판하지 않음). 센트리 최신 상태가 꺼짐이면 2%p 이상이면서 시간당 0.5%p 이상, 켜짐 또는 미확인이면 시간당 1.5%p 초과일 때 알린다. 주차 구간당 한 행(`dedupe_key = phantom_drain:<주차 시작>`)이고, 같은 내용의 반복 기록은 쓰지 않는다.
   - 충전 미연결(`UNPLUGGED_REMINDER`): KST `UNPLUGGED_REMINDER_KST_HOUR`(기본 21시) 한 시간 동안만 검사한다. 신호별 마지막 값(위치·SOC·충전 상태)으로 소유자의 `HOME` 저장 위치 반경 안, SOC 50% 이하, `Disconnected`이면 알린다. 값이 하나라도 없으면 알리지 않는다. 하루 한 행이다(`unplugged_reminder:<KST 날짜>`). 조건 필터는 SQL에서 먼저 걸러 배치 한도(500대)가 대상 차량에만 쓰이게 한다.
 - 워커를 재시작하면 진행 중인 `drives` / `charges` 행은 다시 불러와 같은 세션을 이어 간다. 주차 2분 타이머(`pendingParkSince`)만 메모리에 있어서 그 시점부터 다시 2분을 센다. 프로세스가 살아있는 동안 추가 샘플이 없어도 2분이 지나면 주행을 마감한다.
-- Phase 1 데모 상태 API(`GET /api/v1/vehicles/demo-1/state`)와 데모 명령 라우트는 Tesla를 호출하지 않는다.
+- 데모 상태 API는 없어졌다. `GET /api/v1/vehicles/:vehicleId/state`는 소유한 실제 차량만 답한다(남의 차량·없는 차량은 404).
+- 나머지 워커(자동화, 배터리 SOH, 푸시)와 전체 환경 변수는 [08. 서버 기능 목록](08-server-feature-list.md) 9–10절에 있다.
 
 ## 3. 로컬에서 테스트
 
@@ -165,5 +166,9 @@ TELEMETRY_WORKER_ENABLED=true TESLA_PERSISTENCE=postgres npm run start:telemetry
 6. `TESLA_FLEET_API_ENABLED=true`로 telemetry config를 command proxy를 통해 보낸다.
 7. mTLS 서버 인증서와 CA를 `TESLA_TELEMETRY_CA_*` 및 `infra/fleet-telemetry/certs/`에 둔다. 개인 키 파일은 커밋하지 않는다.
 8. 워커 로그에 `telemetry_worker_retry`가 없고 `telemetry_samples`에 행이 쌓이는지 확인한다.
+9. `infra/db/init/03`–`10` SQL을 기존 볼륨에 순서대로 적용한다(모두 재실행 안전).
+10. 리버스 프록시 뒤라면 `TRUST_PROXY_HOPS`를 실제 홉 수로 두고, 접근 로그에서 `/public/temp-keys/<token>` 경로를 마스킹한다.
+11. 소셜 로그인(Apple/Google/Kakao), 스토어 결제, FCM/APNs 자격 증명을 넣고 각 `*_ENABLED` 플래그를 켠다.
+12. `06-charging-api.sql`의 충전사 요금 시드(임시 값)를 운영사 공시 요금으로 바꾼다.
 
 어떤 단계에서도 VIN, 개인 키, 클라이언트 시크릿, 토큰 평문을 git에 넣지 않는다.

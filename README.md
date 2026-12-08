@@ -14,7 +14,10 @@ VoltFlow는 **Tesla Fleet Telemetry(실시간 스트리밍)**와 **BLE(저전력
 | [01. 시스템 아키텍처 설계서](docs/01-system-architecture.md) | 전체 시스템 구성도, 기술 스택(Flutter + NestJS + TimescaleDB/PostGIS + Redis), 모노레포 구조, **차량 슬립 보호(Sleep Guard) 및 API 비용 최적화** |
 | [02. Tesla Fleet API, Telemetry 및 BLE 제어 설계](docs/02-tesla-integration-and-ble.md) | OAuth 2.0 & Virtual Key 온보딩, Fleet Telemetry 파이프라인, **0.5초 BLE 다이렉트 제어(Protobuf/ECDH)**, 기술적 리스크 및 제약 대응 |
 | [03. 데이터베이스 스키마 설계서](docs/03-database-schema.md) | PostgreSQL 16 + TimescaleDB(압축/보관 정책) + PostGIS ERD 및 핵심 테이블 DDL |
-| [04. API 명세 및 핵심 도메인 엔진 설계](docs/04-api-and-core-workflows.md) | REST/WebSocket API, **한국형 충전비 TOU 자동 정산 엔진**, SOH 열화·백분위, TMAP/카카오내비 브릿지, 복합 자동화 & 이상 징후 감지 |
+| [04. API 명세 및 핵심 도메인 엔진 설계](docs/04-api-and-core-workflows.md) | REST/SSE API, **한국형 충전비 TOU 자동 정산 엔진**, SOH 열화·백분위, TMAP/카카오내비 브릿지, 복합 자동화 & 이상 징후 감지 |
+| [05. Tesla live integration 런북](docs/05-tesla-live-integration-runbook.md) | 공개 키·OAuth·Virtual Key·Fleet Telemetry 실연동 절차와 출시 체크리스트 |
+| [08. 서버 기능 목록](docs/08-server-feature-list.md) | 전체 API, 워커, 환경 변수, Free/Pro 제한, 마이그레이션 |
+| 다이어그램 (`.archify/`) | 시스템 구성도, 시퀀스(클라우드 명령, OAuth·차량 동기화, 텔레메트리→알림→푸시) |
 
 ---
 
@@ -47,7 +50,7 @@ npm run start:dev
 ```
 - 인증: `.env`의 `VOLTFLOW_AUTH_SECRET`(32자 이상)을 채우고 `npm run build && npm run auth:issue-token -- demo-user`로 Bearer 토큰을 발급한다. 자세한 내용은 [docs/05](docs/05-tesla-live-integration-runbook.md) 3절.
 - 헬스 체크(공개): `GET http://localhost:3000/api/v1/health`
-- 차량 상태 조회 (Sleep Guard, 토큰 필요): `GET http://localhost:3000/api/v1/vehicles/demo-1/state`
+- 내 차량 목록 (토큰 필요): `GET http://localhost:3000/api/v1/vehicles` → 차량 상태(Sleep Guard): `GET /api/v1/vehicles/{vehicleId}/state`
 - 한국 충전 사업자 프리셋 (토큰 필요): `GET http://localhost:3000/api/v1/charging/kr-providers`
 
 ## 4. Tesla live integration scaffolding
@@ -60,5 +63,5 @@ npm test
 ```
 
 공개 키 경로: `GET /.well-known/appspecific/com.tesla.3p.public-key.pem`  
-OAuth 시작: `GET /api/v1/auth/tesla/authorize?userId=...` (Tesla가 `GET /api/v1/auth/tesla/callback` 으로 돌아옵니다)  
+OAuth 시작: `GET /api/v1/auth/tesla/authorize` (사용자는 Bearer 토큰에서 결정, Tesla가 `GET /api/v1/auth/tesla/callback` 으로 돌아옵니다)  
 Virtual Key: `GET /api/v1/vehicles/{id}/virtual-key` → `https://tesla.com/_ak/<TESLA_DOMAIN>`

@@ -1,0 +1,164 @@
+# 08. 서버 기능 목록
+
+VoltFlow 백엔드(`apps/backend`, NestJS 11)의 기능, API, 워커, 환경 변수 전체 목록입니다.
+API 경로는 모두 `/api/v1` 아래에 있습니다. 예외는 Tesla 공개 키(`/.well-known/...`) 하나입니다.
+
+- 다이어그램
+  - 구성도: `.archify/architecture-voltflow-backend-20261208-223221/voltflow-backend.html`
+  - 시퀀스: 클라우드 명령, OAuth와 차량 동기화, 텔레메트리 → 안전 알림 → 푸시 (`.archify/sequence-*`)
+- 공통 규칙
+  - `@Public` 표시가 없는 경로는 모두 `Authorization: Bearer <JWT>`가 필요합니다. 토큰은 HS256이고 `sub`가 users.id입니다.
+  - `:vehicleId`가 들어간 경로는 VehicleOwnerGuard가 소유권을 검사합니다. 남의 차량이면 404 `vehicle_not_found`를 돌려줍니다.
+  - Sleep Guard: 조회, 워커, 알림은 차를 깨우지 않습니다. 차를 깨우는 경우는 앱이 `wakeIfAsleep`로 요청했을 때와 임시 키로 명령할 때(1회)뿐입니다.
+  - 실제 Tesla 호출은 `TESLA_FLEET_API_ENABLED=true`일 때만 일어납니다. 꺼져 있으면 `NOT_SENT` 또는 `live_tesla_api_disabled`를 돌려줍니다.
+
+## 1. 계정 · 인증 · 구독
+
+| 기능 | API | 비고 |
+|---|---|---|
+| 소셜 로그인 | `POST /auth/apple`, `/auth/google`, `/auth/kakao` (@Public) | ID 토큰을 JWKS로 검증합니다(aud, iss, exp, nonce). Apple은 nonce가 필수이고, Apple·Google ID 토큰은 한 번만 세션으로 바꿀 수 있습니다. 성공하면 액세스 토큰과 리프레시 토큰을 발급합니다. |
+| 토큰 갱신 · 로그아웃 | `POST /auth/refresh` (@Public), `POST /auth/logout` | 리프레시 토큰은 쓸 때마다 교체됩니다. |
+| 내 계정 | `GET /me`, `DELETE /me` | 탈퇴하면 구독, 세션, Tesla 계정, 차량 데이터, 장소가 함께 삭제됩니다. |
+| 구독 상태 | `GET /me/subscription` | 플랜은 FREE, PRO, FOUNDERS 중 하나입니다. |
+| 인앱 결제 검증 | `POST /me/subscription/apple`, `/google` | Apple JWS 인증서 체인과 Google Play subscriptionsv2로 검증합니다. 구매는 사용자 UUID에 묶입니다. |
+| Tesla 계정 연결 | `GET /auth/tesla/authorize` → `GET·POST /auth/tesla/callback` (@Public) | OAuth 2.0과 PKCE를 쓰고, 1회용 state는 Redis에 둡니다. 토큰은 AES-256-GCM으로 암호화해 저장합니다. |
+| Tesla 토큰 자동 갱신 | 워커 | 만료까지 60분 남은 계정의 토큰을 갱신합니다. |
+
+## 2. 차량 · 원격 제어
+
+| 기능 | API | 비고 |
+|---|---|---|
+| 내 차량 목록 | `GET /vehicles` | |
+| 차량 동기화 | `POST /vehicles/sync` | Tesla `/api/1/vehicles` 목록을 VIN 기준으로 UPSERT합니다. OAuth 연결 직후에도 자동 실행됩니다. 다른 사용자가 가진 VIN이면 중고 거래로 보고, 이전 소유자의 행은 이력을 남긴 채 보관합니다(규칙은 끄고 임시 키는 회수). |
+| 차량 상태 (Sleep Guard) | `GET /vehicles/:vehicleId/state` | Redis 캐시를 먼저 보고, 없으면 DB에서 신호별 마지막 값을 읽습니다. `sleepGuard.wakeUpTriggered`는 항상 false입니다. |
+| 실시간 상태 | `GET /vehicles/:vehicleId/live` (SSE) | 2초마다 확인하고 바뀐 값만 보냅니다. |
+| 클라우드 명령 | `POST /vehicles/:vehicleId/commands/:command` | BLE 실패 시 쓰는 대안 경로입니다. 아래 허용 목록의 명령만 받습니다. 차가 자고 있으면 REJECTED를 돌려주고, `wakeIfAsleep=true`일 때만 차를 깨운 뒤 WAKING과 15초 후 재시도를 안내합니다. |
+| 가상 키 페어링 링크 | `GET /vehicles/:vehicleId/virtual-key` | |
+| 텔레메트리 구독 설정 | `POST /vehicles/:vehicleId/telemetry/enable` | Fleet Telemetry 수신 설정을 차량에 등록합니다. |
+| Tesla 공개 키 | `GET /.well-known/appspecific/com.tesla.3p.public-key.pem` | 파트너 도메인 검증에 씁니다. |
+
+명령 허용 목록: lock, unlock, trunk, frunk, climate_on/off, set_temps, charge_limit(50–100), charge_start/stop, charge_port_open/close, flash_lights, honk, sentry_on/off, seat_heater, steering_wheel_heater, navigate_gps.
+
+## 3. 충전
+
+| 기능 | API | 비고 |
+|---|---|---|
+| 충전 이력 | `GET /vehicles/:vehicleId/charges` | 최신순으로, keyset 페이지네이션을 씁니다. |
+| 월별 충전 요약 | `GET /vehicles/:vehicleId/charges/monthly-summary?month=` | 전력량, 비용, 장소별 집계를 돌려줍니다. |
+| 요금 수동 보정 | `PATCH /charges/:chargeId/tariff` | 서비스 계층에서 소유권을 확인합니다. 직접 입력한 단가나 충전사 요금으로 다시 계산하고, 장소 프리셋으로 저장할 수 있습니다. |
+| 국내 충전사 · 요금 | `GET /kr-charging/providers`, `GET /charging/kr-providers` | 파워큐브, 한전, 환경부, 차지비, 에버온, 슈퍼차저입니다. 시드 요금은 임시 값입니다. |
+| 충전 비용 시뮬레이션 | `POST /charging/simulate-cost` | |
+| 충전 정산 | 워커 | 끝난 충전 세션을 장소와 충전사로 매칭하고 비용을 계산합니다. |
+| 즐겨찾는 장소 | `GET·POST /locations`, `PATCH·DELETE /locations/:locationId` | HOME은 사용자당 1개이며, 두 번째는 409로 거절합니다. |
+
+## 4. 주행 · 배터리
+
+| 기능 | API | 비고 |
+|---|---|---|
+| 주행 기록 | `GET /vehicles/:vehicleId/drives?from=&to=&limit=&cursor=` | |
+| 주행 요약 | `GET /vehicles/:vehicleId/drives/summary` | |
+| 주행 경로 | `GET /vehicles/:vehicleId/drives/:driveId/path` | Google polyline으로 인코딩합니다. |
+| 배터리 SOH | `GET /vehicles/:vehicleId/battery-health?days=` | 현재 SOH, 추세, 같은 모델 대비 백분위를 돌려줍니다. |
+| SOH 스냅샷 | 워커 | KST 기준 하루 1번 실행하며, 같은 날 다시 돌아도 결과가 같습니다. |
+
+## 5. 알림 · 푸시
+
+| 기능 | API | 비고 |
+|---|---|---|
+| 알림함 | `GET /vehicles/:vehicleId/alerts?unread=&type=&limit=&cursor=` | Tesla 경고 코드 20종에 한국어 안내가 붙습니다. |
+| 읽음 처리 | `POST /vehicles/:vehicleId/alerts/read` | |
+| 안 읽은 개수 | `GET /alerts/unread-count` | |
+| 기기 등록 · 해제 | `POST /devices`, `DELETE /devices/:deviceId` | FCM 또는 APNs 토큰을 등록합니다. 만료된 토큰은 자동으로 지웁니다. |
+| 알림 설정 | `GET·PUT /notification-preferences` | 유형별로 끌 수 있고, 방해 금지 시간을 정할 수 있습니다(CRITICAL은 예외). |
+| 안전 알림 | 워커 (60초) | 다음 세 가지를 감지합니다. 같은 알림은 `dedupe_key`로 한 번만 만듭니다. |
+| 푸시 전송 | 워커 (10초) | FCM v1과 APNs HTTP/2로 보냅니다. 발송 전에 claim을 먼저 커밋해 같은 알림을 두 번 보내지 않습니다. 생성 후 6시간이 지난 알림은 알림함에만 남깁니다. |
+
+안전 알림 워커가 감지하는 항목:
+
+- **방전**: 4시간 이상 주차 중 배터리가 비정상적으로 줄어드는 경우입니다(뱀파이어 드레인).
+- **집 도착 후 미충전 리마인더**: 매일 KST 21시에 확인합니다.
+- **서비스 모드 중 차량 이동**
+
+## 6. 스마트 기능
+
+| 기능 | API | 비고 |
+|---|---|---|
+| 자동화 규칙 | `GET·POST /vehicles/:vehicleId/automations`, `GET·PATCH·DELETE …/:ruleId` | 트리거는 일정(cron), 지오펜스 진입·이탈, 차량 이벤트(충전 시작·완료, 주행 시작, 주차)입니다. 조건(배터리, 날씨 등, 날씨는 Open-Meteo)을 추가할 수 있습니다. 동작은 푸시 알림이나 허용 목록의 Tesla 명령입니다. |
+| 자동화 실행 이력 | `GET …/automations/:ruleId/runs` | 전송이 중간에 끊긴 명령은 `uncertain`으로 남기고 다시 보내지 않습니다. |
+| 자동화 엔진 | 워커 (60초) | |
+| 임시 스마트 키 발급 · 회수 | `POST·GET /vehicles/:vehicleId/temp-keys`, `DELETE …/:keyId` | 공유 링크를 만들고, 기간과 명령 범위를 제한합니다. |
+| 임시 키 사용 이력 | `GET …/temp-keys/:keyId/usage` | |
+| 임시 키 사용 (게스트) | `GET /public/temp-keys/:token`, `POST …/command` (@Public) | 토큰당 10회, IP당 분당 30회로 제한합니다. 필요하면 차를 1번 깨우고 1번 재시도합니다. |
+
+## 7. 내비게이션 · 충전소
+
+| 기능 | API | 비고 |
+|---|---|---|
+| 내비 공유 브리지 | `POST /vehicles/:vehicleId/nav/share` `{sharedText, dryRun}` | 카카오맵, 네이버 지도, TMAP의 공유 문구나 단축 링크를 해석합니다. 허용 호스트만 따라가며 SSRF를 막습니다. 해석한 결과는 Kakao 지오코딩을 거쳐 Tesla `navigate_gps`로 보냅니다. |
+| 충전소 · 유가 동기화 | 워커 | 공공데이터 연동은 작업 중입니다. 머지되면 이 문서를 갱신합니다. |
+
+## 8. 플랜별 제한 (Free / Pro)
+
+`src/modules/subscriptions/entitlements.ts`에 정의되어 있습니다.
+
+| 항목 | FREE | PRO / FOUNDERS |
+|---|---|---|
+| 충전 · 주행 이력 | 최근 7일 | 전체 |
+| 자동화 규칙 | 1개 | 무제한 |
+| 임시 키 | 월 1개 | 무제한 |
+| 안전 알림 유형 | 1종 | 전체 |
+| SOH | 현재 값만 | 추세와 백분위 포함 |
+| 월간 리포트, CSV, 백업, 서비스 모드 감지, 경고 코드 해설, 워치 앱 | — | 제공 |
+| 얼리 액세스 | — | FOUNDERS만 |
+
+## 9. 백그라운드 워커
+
+모든 워커는 기본으로 꺼져 있습니다. 대부분 `TESLA_PERSISTENCE=postgres`가 필요합니다.
+
+| 워커 | 켜는 변수 | 주기 |
+|---|---|---|
+| 텔레메트리 수집 | `TELEMETRY_WORKER_ENABLED` | Redis Stream을 블로킹으로 읽습니다. |
+| 충전 정산 | `CHARGE_SETTLEMENT_WORKER_ENABLED` | `CHARGE_SETTLEMENT_INTERVAL_MS` |
+| 안전 알림 | `SAFETY_ALERT_WORKER_ENABLED` | `SAFETY_ALERT_INTERVAL_MS` (60초) |
+| 푸시 전송 | `PUSH_ENABLED` + `PUSH_WORKER_ENABLED` | 10초 |
+| 자동화 | `AUTOMATION_WORKER_ENABLED` | 60초 |
+| 배터리 SOH | `BATTERY_HEALTH_WORKER_ENABLED` | `BATTERY_HEALTH_INTERVAL_MS`, 하루 1번 반영 |
+| Tesla 토큰 갱신 | `TESLA_TOKEN_REFRESH_WORKER_ENABLED` | `TESLA_TOKEN_REFRESH_INTERVAL_MS` |
+
+## 10. 기능 플래그 · 외부 연동 환경 변수
+
+전체 목록과 기본값은 `apps/backend/.env.example`에 있습니다.
+
+| 영역 | 변수 |
+|---|---|
+| 공통 | `PORT`, `DATABASE_URL`, `REDIS_URL`, `TESLA_PERSISTENCE`, `VOLTFLOW_AUTH_SECRET`, `VOLTFLOW_AUTH_ISSUER`, `TOKEN_ENCRYPTION_KEY` |
+| Tesla | `TESLA_FLEET_API_ENABLED`, `TESLA_CLIENT_ID/SECRET`, `TESLA_REDIRECT_URI`, `TESLA_FLEET_API_BASE_URL`, `TESLA_COMMAND_PROXY_URL`, `TESLA_DOMAIN`, `TESLA_PUBLIC_KEY_*`, `TESLA_TELEMETRY_*`, `TELEMETRY_*` |
+| 소셜 로그인 | `SOCIAL_LOGIN_{APPLE,GOOGLE,KAKAO}_ENABLED`, `APPLE_CLIENT_IDS`, `GOOGLE_CLIENT_IDS`, `KAKAO_APP_ID` |
+| 결제 | `STORE_PURCHASE_{APPLE,GOOGLE}_ENABLED`, `APPLE_*`, `GOOGLE_PLAY_*` |
+| 푸시 | `PUSH_ENABLED`, `FCM_*`, `APNS_*` |
+| 내비 | `NAV_SHORT_URL_ENABLED`, `NAV_GEOCODING_ENABLED`, `KAKAO_REST_API_KEY` |
+| 기타 | `AUTOMATION_WEATHER_ENABLED`, `TEMP_KEY_PUBLIC_BASE_URL`, `UNPLUGGED_REMINDER_KST_HOUR`, `TRUST_PROXY_HOPS`(리버스 프록시 홉 수) |
+
+## 11. DB 마이그레이션
+
+`infra/db/init/`의 SQL은 번호 순서대로 적용합니다. 모든 파일은 다시 실행해도 안전합니다.
+이미 있는 볼륨에는 `psql "$DATABASE_URL" -f <file>`로 적용합니다.
+
+| 파일 | 내용 |
+|---|---|
+| `01-schema.sql`, `02-tesla-live.sql` | 기본 스키마와 Tesla 실연동 (텔레메트리 하이퍼테이블 포함) |
+| `03-automations.sql` | 자동화 |
+| `04-temp-keys.sql` | 임시 키 |
+| `05-drives-battery.sql` | 주행과 SOH |
+| `06-charging-api.sql` | 충전 API, 충전사 요금 시드, 장소 |
+| `09-alerts-push.sql` | 알림, 푸시, 경고 코드 사전 |
+| `10-users-subscriptions.sql` | 소셜 계정, 세션, 구독 |
+
+## 12. 출시 전 확인할 점
+
+- 충전사 요금 시드는 임시 값입니다. 운영사가 공시한 요금으로 바꿔야 합니다.
+- 실제 Tesla 차량, 실제 단말 푸시, 실제 스토어 결제, Naver와 TMAP 링크 형식은 가짜 응답으로만 검증했습니다.
+- 리버스 프록시 뒤에서는 `TRUST_PROXY_HOPS`를 실제 홉 수로 두고, 접근 로그에서 임시 키 토큰 경로를 마스킹해야 합니다.
+- 남겨 둔 보안 LOW 2건: 남의 푸시 토큰을 알면 자기 계정으로 옮길 수 있고 사용자당 기기 수 제한이 없습니다. 경적만 허용된 임시 키로도 잠든 차를 깨울 수 있습니다.
+- 소셜 로그인 IP 제한과 ID 토큰 재사용 방지는 프로세스 메모리에 있습니다. API 인스턴스를 여러 개 띄우면 Redis로 옮겨야 합니다.
+- SSE 실시간 상태는 2초 폴링 방식입니다. 차량 수가 늘면 Redis pub/sub으로 바꿉니다.

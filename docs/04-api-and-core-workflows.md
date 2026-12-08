@@ -8,18 +8,20 @@
 
 전역 `AuthGuard`(`apps/backend/src/modules/auth/`)가 모든 라우트에 `Authorization: Bearer <JWT>`를 요구한다. 토큰은 HS256이며 서버 환경 변수 `VOLTFLOW_AUTH_SECRET`(32자 이상)으로 서명한다. 알고리즘은 서버가 HS256으로 고정하고 토큰 헤더 값을 따르지 않는다. 클레임은 `sub`(VoltFlow 사용자 ID, `[A-Za-z0-9_-]{1,64}`)와 `exp`(필수)이고, `VOLTFLOW_AUTH_ISSUER`를 설정하면 `iss`도 같아야 한다. 검증 실패는 이유를 구분하지 않고 `401 {"error":"unauthorized"}`로 답한다. 시크릿이 없으면 보호 라우트는 `503 {"error":"auth_not_configured"}`로 닫힌다(fail closed). `NODE_ENV=production`에서는 시크릿이 없으면 기동하지 않는다.
 
-공개 라우트는 세 곳뿐이다: `GET /api/v1/health`, `GET`/`POST /api/v1/auth/tesla/callback`(Tesla가 브라우저를 되돌리는 경로이며 1회용 `state`로 보호), `GET /.well-known/appspecific/com.tesla.3p.public-key.pem`. 라우트를 공개하려면 `@Public()`을 붙이고 이 목록을 갱신한다.
+공개 라우트: `GET /api/v1/health`, `GET`/`POST /api/v1/auth/tesla/callback`(Tesla가 브라우저를 되돌리는 경로이며 1회용 `state`로 보호), `POST /api/v1/auth/{apple,google,kakao,refresh}`(소셜 로그인), `GET /api/v1/public/temp-keys/:token`, `POST /api/v1/public/temp-keys/:token/command`(임시 키, 256비트 토큰과 속도 제한), `GET /.well-known/appspecific/com.tesla.3p.public-key.pem`. 라우트를 공개하려면 `@Public()`을 붙이고 이 목록을 갱신한다.
 
 `GET /api/v1/auth/tesla/authorize`의 사용자 ID는 토큰의 `sub`에서만 가져온다. `userId` 쿼리는 무시한다. PostgreSQL 영속화(`TESLA_PERSISTENCE=postgres`)에서는 `tesla_accounts.user_id`가 UUID이므로 `sub`에 `users.id`(UUID)를 넣는다.
 
-현재 범위: **인증(누구인가)만** 구현했다. 차량 소유권 검사(이 사용자의 차량인가)는 아직 없다. `/vehicles/:id/*`는 로그인한 사용자라면 어떤 `:id`든 호출할 수 있으므로 출시 전에 `vehicles → tesla_accounts.user_id = sub` 검사를 추가해야 한다. 사용자 가입/로그인(소셜 로그인 → 이 토큰 발급)도 아직 없고, 개발용 토큰은 `npm run auth:issue-token -- <userId> [ttlSeconds]`로 발급한다.
+차량 소유권: 전역 `VehicleOwnerGuard`가 `AuthGuard` 다음에 돌며, `:vehicleId` 파라미터가 있는 모든 라우트에서 `vehicles → tesla_accounts.user_id = sub`를 확인한다. 남의 차량이나 없는 차량은 `404 {"error":"vehicle_not_found"}`, 운영 환경에서 DB가 없으면 503이다. `:vehicleId`가 없는 라우트(`PATCH /charges/:chargeId/tariff`, `/locations`, `/devices` 등)는 서비스가 직접 `user_id`로 거른다. 사용자 가입/로그인은 소셜 로그인(`POST /auth/{apple,google,kakao}`)이 이 토큰과 리프레시 토큰을 발급한다. 개발용 토큰은 `npm run auth:issue-token -- <userId> [ttlSeconds]`로 발급한다.
+
+전체 엔드포인트, 워커, 환경 변수, 플랜별 제한은 [08. 서버 기능 목록](08-server-feature-list.md)에 있다. 아래 표는 핵심 흐름만 보인다.
 
 | 도메인 | Method & Endpoint | 설명 |
 | :--- | :--- | :--- |
 | **인증 / 온보딩** | `POST /api/v1/auth/tesla/callback` | Tesla OAuth2 Code 교환 및 차량 목록 동기화 |
 | | `POST /api/v1/vehicles/:id/telemetry/enable` | Virtual Key 확인 후 Fleet Telemetry 스트리밍 활성화 |
 | **차량 상태/제어** | `GET /api/v1/vehicles/:id/state` | 최신 상태 조회 (**Sleep Guard 적용**, Wake-up 없음) |
-| | `WS /ws/vehicles/:id/live` | 앱 포그라운드 실행 시 실시간 Telemetry 상태 푸시 |
+| | `GET /api/v1/vehicles/:id/live` (SSE) | 앱 포그라운드 실행 시 실시간 상태 스트림 (2초 확인, 바뀐 값만 전송) |
 | | `POST /api/v1/vehicles/:id/commands/:cmd` | Cloud Fallback 차량 제어 (`trunk`, `frunk`, `climate`, `charge_limit` 등) |
 | **주행 & SOH** | `GET /api/v1/vehicles/:id/drives` | 주행 로그 목록 (기간 필터, 현실 전비, 경로 Polyline) |
 | | `GET /api/v1/vehicles/:id/battery-health` | SOH 열화 추이 그래프 및 동일 차종군 내 백분위 조회 |
