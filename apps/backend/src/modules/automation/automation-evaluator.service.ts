@@ -3,17 +3,18 @@ import { Injectable } from '@nestjs/common';
 export type ComparisonOp = '==' | '!=' | '<' | '<=' | '>' | '>=';
 
 export interface AutomationCondition {
-  field: 'soc' | 'outsideTempC' | 'chargeState' | 'locationType' | 'sentryMode';
+  field: 'soc' | 'outsideTempC' | 'chargeState' | 'locationType' | 'sentryMode' | 'weatherTempC';
   op: ComparisonOp;
   value: number | string | boolean;
 }
 
 export interface VehicleEvaluationContext {
-  soc: number;
-  outsideTempC: number;
-  chargeState: string;
-  locationType: string;
-  sentryMode: boolean;
+  soc?: number | null;
+  outsideTempC?: number | null;
+  chargeState?: string | null;
+  locationType?: string | null;
+  sentryMode?: boolean | null;
+  weatherTempC?: number | null;
 }
 
 @Injectable()
@@ -34,6 +35,7 @@ export class AutomationEvaluatorService {
     context: VehicleEvaluationContext,
   ): boolean {
     const actual = context[cond.field];
+    if (actual == null) return false;
     const target = cond.value;
 
     switch (cond.op) {
