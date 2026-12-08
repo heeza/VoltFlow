@@ -26,6 +26,9 @@
 - `GET /api/1/vehicles`로 차량 목록을 동기화하지 않는다. 차량 행은 운영자가 DB에 넣은 뒤에야 텔레메트리와 매칭된다.
 - access token 자동 갱신 스케줄러가 없다. `TeslaOAuthService.refreshStoredAccount()`는 라이브 플래그가 켜져 있을 때만 호출할 수 있고 HTTP 라우트는 없다.
 - 한국형 요금 정산 워커(`ChargeSettlementWorker`)는 기본값이 꺼짐이다. `CHARGE_SETTLEMENT_WORKER_ENABLED=true`로 켜면 `CHARGE_SETTLEMENT_INTERVAL_MS`(기본 5000ms, 즉 5초)마다 `total_cost_krw`가 비어 있는 종료된 충전을 폴링해 정산한다. 세션 종료 이벤트에 반응하지 않고 폴링하므로 재시작·장애 중 끝난 충전도 다음 주기에 정산된다. 정산은 `TESLA_PERSISTENCE=postgres`일 때만 동작한다. 위치/요금표를 못 찾으면 전국 평균 placeholder 요금으로 계산하고 `needsReview`로 표시한다.
+- MVP 안전 알림 워커(`SafetyAlertWorker`, `src/modules/alerts`)도 기본값이 꺼짐이다. `SAFETY_ALERT_WORKER_ENABLED=true`로 켜면 `SAFETY_ALERT_INTERVAL_MS`(기본 60초)마다 저장된 텔레메트리만 읽어 판정하고(차량을 깨우지 않음) `alert_events`에 기록한다. 푸시 발송은 아직 없다. `TESLA_PERSISTENCE=postgres`일 때만 동작한다.
+  - 팬텀 드레인(`PHANTOM_DRAIN`): 마지막으로 끝난 주행·충전 이후 주차 구간(`ASLEEP`/`ONLINE_IDLE`, 진행 중 세션 없음)에서 주차 직전 SOC와 최신 SOC를 비교한다. 센트리 꺼짐은 2%p 이상이면서 시간당 0.5%p 이상, 센트리 켜짐 또는 미확인은 6%p 이상이면서 시간당 1.5%p 초과일 때 알린다. 관측 1시간 미만은 판정하지 않는다. 주차 구간당 한 행(`dedupe_key = phantom_drain:<주차 시작>`)이고 이후 주기에 손실량이 갱신된다.
+  - 충전 미연결(`UNPLUGGED_REMINDER`): KST `UNPLUGGED_REMINDER_KST_HOUR`(기본 21시) 한 시간 동안만 검사한다. 신호별 마지막 값(위치·SOC·충전 상태)으로 소유자의 `HOME` 저장 위치 반경 안, SOC 50% 이하, `Disconnected`이면 알린다. 값이 하나라도 없으면 알리지 않는다. 하루 한 행이다(`unplugged_reminder:<KST 날짜>`).
 - 워커를 재시작하면 진행 중인 `drives` / `charges` 행은 다시 불러와 같은 세션을 이어 간다. 주차 2분 타이머(`pendingParkSince`)만 메모리에 있어서 그 시점부터 다시 2분을 센다. 프로세스가 살아있는 동안 추가 샘플이 없어도 2분이 지나면 주행을 마감한다.
 - Phase 1 데모 상태 API(`GET /api/v1/vehicles/demo-1/state`)와 데모 명령 라우트는 Tesla를 호출하지 않는다.
 

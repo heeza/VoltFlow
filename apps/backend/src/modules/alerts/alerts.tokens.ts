@@ -1,0 +1,1 @@
+export const SAFETY_ALERT_STORE = Symbol('SAFETY_ALERT_STORE');

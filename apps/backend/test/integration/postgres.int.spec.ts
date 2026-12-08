@@ -80,7 +80,7 @@ describe.skipIf(!reachable)('Postgres integration (docker-compose TimescaleDB)',
       [['users', 'tesla_accounts', 'vehicles', 'telemetry_samples', 'drives', 'charges', 'alert_events']],
     );
     expect(tables.rows.map((row) => row.table_name).sort()).toEqual(
-      ['alert_events', 'charges', 'drives', 'tesla_accounts', 'telemetry_samples', 'users', 'vehicles'],
+      ['alert_events', 'charges', 'drives', 'telemetry_samples', 'tesla_accounts', 'users', 'vehicles'],
     );
     const indexes = await pool.query(
       `SELECT indexname FROM pg_indexes WHERE indexname = ANY($1)`,
