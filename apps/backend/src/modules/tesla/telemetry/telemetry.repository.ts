@@ -1,5 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
+import type { AlertEventInput } from './alerts-record.mapper';
 import {
+  buildAlertUpsert,
   buildSessionStatement,
   buildTelemetryInsert,
   FIND_VEHICLE_BY_REF_SQL,
@@ -18,6 +20,11 @@ export interface OpenSession {
   snapshot: SessionSnapshot;
 }
 
+export interface StoredAlert extends AlertEventInput {
+  id: string;
+  vehicleId: string;
+}
+
 export interface TelemetryRepository {
   findVehicleByRef(vehicleRef: string): Promise<VehicleRecord | null>;
   loadSession(vehicleId: string): Promise<SessionSnapshot | null>;
@@ -28,6 +35,7 @@ export interface TelemetryRepository {
     next: SessionSnapshot;
     effects: SessionEffect[];
   }): Promise<void>;
+  persistAlerts(input: { vehicleId: string; events: AlertEventInput[] }): Promise<void>;
   applySession(vehicleId: string, next: SessionSnapshot, effects: SessionEffect[]): Promise<void>;
 }
 
@@ -65,6 +73,7 @@ export class InMemoryTelemetryRepository implements TelemetryRepository {
     }
   > = [];
   readonly charges: StoredCharge[] = [];
+  readonly alerts: StoredAlert[] = [];
   private readonly sessions = new Map<string, SessionSnapshot>();
 
   seed(vehicleRef: string, vehicleId: string): void {
@@ -98,6 +107,22 @@ export class InMemoryTelemetryRepository implements TelemetryRepository {
   }): Promise<void> {
     this.samples.push(input.row);
     await this.applySession(input.vehicleId, input.next, input.effects);
+  }
+
+  async persistAlerts(input: { vehicleId: string; events: AlertEventInput[] }): Promise<void> {
+    for (const event of input.events) {
+      const existing = this.alerts.find(
+        (row) => row.vehicleId === input.vehicleId && row.dedupeKey === event.dedupeKey,
+      );
+      if (existing) {
+        existing.severity = event.severity;
+        existing.title = event.title;
+        existing.body = event.body;
+        existing.metadata = event.metadata;
+        continue;
+      }
+      this.alerts.push({ id: `alert-${this.alerts.length + 1}`, vehicleId: input.vehicleId, ...event });
+    }
   }
 
   async applySession(vehicleId: string, next: SessionSnapshot, effects: SessionEffect[]): Promise<void> {
@@ -229,6 +254,28 @@ export class PostgresTelemetryRepository implements TelemetryRepository {
         await client.query('ROLLBACK');
       } catch {
         // The original session update is the one callers retry.
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async persistAlerts(input: { vehicleId: string; events: AlertEventInput[] }): Promise<void> {
+    if (input.events.length === 0) return;
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      for (const event of input.events) {
+        const statement = buildAlertUpsert(input.vehicleId, event);
+        await client.query(statement.text, statement.values);
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        // The original alert write is the one callers retry.
       }
       throw error;
     } finally {

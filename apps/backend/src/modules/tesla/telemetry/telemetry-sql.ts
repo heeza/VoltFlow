@@ -1,3 +1,4 @@
+import type { AlertEventInput } from './alerts-record.mapper';
 import type { SessionEffect, TelemetryRow } from './telemetry.types';
 
 export interface SqlStatement {
@@ -142,6 +143,33 @@ WHERE id = $1`,
 }
 
 export const FIND_VEHICLE_BY_REF_SQL = 'SELECT id FROM vehicles WHERE vin = $1';
+
+/**
+ * One row per alert occurrence. `uq_alert_events_dedupe` (infra/db/init/02-tesla-live.sql)
+ * makes the re-sent "recent alerts" collection idempotent and lets an alert that
+ * later reports `ended_at` update the row it already created.
+ */
+export function buildAlertUpsert(vehicleId: string, event: AlertEventInput): SqlStatement {
+  return {
+    text: `INSERT INTO alert_events (
+  vehicle_id, alert_type, severity, title, body, metadata, created_at
+) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
+ON CONFLICT (vehicle_id, (metadata->>'dedupe_key')) DO UPDATE SET
+  severity = EXCLUDED.severity,
+  title = EXCLUDED.title,
+  body = EXCLUDED.body,
+  metadata = EXCLUDED.metadata`,
+    values: [
+      vehicleId,
+      event.alertType,
+      event.severity,
+      event.title,
+      event.body,
+      JSON.stringify(event.metadata),
+      event.createdAt,
+    ],
+  };
+}
 
 export const LOAD_OPEN_DRIVE_SQL = `
 SELECT id, started_at, start_odometer_km, start_soc,

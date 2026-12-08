@@ -218,11 +218,10 @@ describe('Fleet telemetry ingestion', () => {
     expect(stream.acked).toHaveLength(1);
   });
 
-  it('bridges vehicle-data pub/sub onto the stream and ignores other topics', () => {
+  it('bridges vehicle-data pub/sub onto the stream with its record type', () => {
     const bridged = pubSubMessageToStreamFields(`voltflow_V_{${REF}}`, '{"ok":true}', 'voltflow');
-    expect(bridged).toEqual({ payload: '{"ok":true}' });
-    expect(Object.keys(bridged ?? {})).toEqual(['payload']);
-    expect(pubSubMessageToStreamFields(`voltflow_alerts_{${REF}}`, '{"ok":true}', 'voltflow')).toBeNull();
+    expect(bridged).toEqual({ payload: '{"ok":true}', recordType: 'V' });
+    expect(pubSubMessageToStreamFields(`voltflow_errors_{${REF}}`, '{"ok":true}', 'voltflow')).toBeNull();
   });
 
   it('ends a park hold on a later sample that does not repeat Gear, and when telemetry goes quiet', () => {
@@ -401,7 +400,7 @@ describe('Fleet telemetry ingestion', () => {
     const worker = new TelemetryStreamWorker(stream, async () => 'stored');
     expect(shouldSweepParkHolds(await worker.pollOnce(2), 2)).toBe(false);
     expect(shouldSweepParkHolds(await worker.pollOnce(3), 3)).toBe(true);
-    expect(shouldSweepParkHolds({ read: 0, stored: 0, unmapped: 0, invalid: 0, failed: 1 }, 200)).toBe(false);
+    expect(shouldSweepParkHolds({ read: 0, stored: 0, alerts: 0, unmapped: 0, invalid: 0, failed: 1 }, 200)).toBe(false);
   });
 
   it('builds parameterized Timescale SQL and a postgres transaction without embedding a vehicle ref', async () => {

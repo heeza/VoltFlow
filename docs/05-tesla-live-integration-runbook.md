@@ -10,7 +10,7 @@
 | OAuth 2.0 PKCE | `GET /api/v1/auth/tesla/authorize`, `GET`/`POST /api/v1/auth/tesla/callback` | 스코프 `openid offline_access vehicle_device_data vehicle_location vehicle_cmds vehicle_charging_cmds`. code_verifier는 서버에만 저장. 토큰은 AES-256-GCM |
 | Virtual Key | `GET /api/v1/vehicles/:id/virtual-key` | 딥링크 `https://tesla.com/_ak/<TESLA_DOMAIN>`. `vin` 쿼리를 붙이지 않음 |
 | Telemetry 설정 | `POST /api/v1/vehicles/:id/telemetry/enable` | 차주가 Tesla 앱에서 승인했다고 표시한 뒤에만 진행. `TESLA_FLEET_API_ENABLED=true`가 아니면 `POST /api/1/vehicles/fleet_telemetry_config`를 보내지 않음 |
-| 수신 워커 | `TELEMETRY_WORKER_ENABLED=true` | 공식 `fleet-telemetry`의 Redis pub/sub(`voltflow_V_*`)를 `stream:telemetry:raw`로 옮기고 consumer group으로 읽어 `telemetry_samples` / `drives` / `charges`에 기록 |
+| 수신 워커 | `TELEMETRY_WORKER_ENABLED=true` | 공식 `fleet-telemetry`의 Redis pub/sub(`voltflow_*`)를 `stream:telemetry:raw`로 옮기고 consumer group으로 읽어 `telemetry_samples` / `drives` / `charges` / `alert_events`에 기록 |
 
 `TESLA_FLEET_API_ENABLED`의 기본값은 `false`다. 테스트와 CI는 이 값을 바꾸지 않는다.
 
@@ -105,7 +105,7 @@ POST {TESLA_COMMAND_PROXY_URL}/api/1/vehicles/fleet_telemetry_config
 
 ## 7. Fleet Telemetry 수신
 
-`infra/docker-compose.yml`의 `tesla` 프로필이 공식 `tesla/fleet-telemetry`와 `tesla/vehicle-command`를 그대로 쓴다. 현재 공식 서버는 Redis Streams가 아니라 pub/sub 채널 `voltflow_V_{...}`로 JSON을 발행한다 (`transmit_decoded_records: true`, `publish_vin_topics: true`). 설계서의 consumer group을 유지하기 위해 워커가 그 메시지를 `stream:telemetry:raw`에 `XADD`하고 그룹 `voltflow-telemetry`로 소비한다. 채널 이름은 로그에 남기지 않는다.
+`infra/docker-compose.yml`의 `tesla` 프로필이 공식 `tesla/fleet-telemetry`와 `tesla/vehicle-command`를 그대로 쓴다. 현재 공식 서버는 Redis Streams가 아니라 pub/sub 채널 `voltflow_V_{...}`, `voltflow_alerts_{...}`로 JSON을 발행한다 (`transmit_decoded_records: true`, `publish_vin_topics: true`). `transmit_decoded_records`가 `false`이면 페이로드가 프로토버프 바이너리라 JSON 매퍼가 전부 `invalid`로 처리하므로 반드시 `true`여야 한다. 설계서의 consumer group을 유지하기 위해 워커가 그 메시지를 `stream:telemetry:raw`에 `XADD`하고 그룹 `voltflow-telemetry`로 소비한다. 채널 이름은 로그에 남기지 않는다. 워커 기본 구독 패턴은 `voltflow_*`이고, 브리지는 `V`와 `alerts`만 통과시킨다(`errors`/`connectivity`는 폐기).
 
 ```bash
 cd infra
@@ -116,9 +116,11 @@ TELEMETRY_WORKER_ENABLED=true TESLA_PERSISTENCE=postgres npm run start:telemetry
 
 `telemetry.samples`에 쓰기 전에 `vehicles.vin`으로 차량을 찾는다. 행이 없으면 메시지는 집계만 하고 ack한다. 거리/속도는 Tesla 신호 단위(마일, mph)를 km / km/h로 바꿔 저장한다. `TELEMETRY_DISTANCE_UNIT=km`이면 변환하지 않는다.
 
+`alerts` 레코드는 `telemetry_samples`에 쓰지 않고 `alert_events`에 upsert한다(`alert_type = 'VEHICLE_ALERT_CODE'`, `metadata`에 `alert_name`/`audiences`/`started_at`/`ended_at`/`dedupe_key`). `alerts` 레코드는 "최근 알림 모음"이라 같은 알림이 반복 전송되므로 `dedupe_key`(`이름|시작시각`)로 한 행만 유지하고, `ended_at`이 채워지면 그 행을 갱신한다. 차량이 알림을 보내게 하려면 차량 측 config에 `alert_types`가 있어야 하며, VoltFlow는 `customer`/`service`/`service-fix`를 보낸다.
+
 주행은 기어 D/R에서 시작하고, P가 2분 유지되면 `drives`를 마감한다. 충전은 `Charging`/`Starting`에서 시작하고 `Complete`/`Disconnected`/`Stopped`/`NoPower`에서 마감한다. 충전 전력량은 샘플을 합산하지 않고 차량이 보고한 세션 누적값의 마지막 값을 쓴다.
 
-기존 DB 볼륨은 `infra/db/init/02-tesla-live.sql`의 unique index를 한 번 적용해야 `tesla_accounts` upsert가 동작한다.
+기존 DB 볼륨은 `infra/db/init/02-tesla-live.sql`의 unique index를 한 번 적용해야 `tesla_accounts` upsert와 `alert_events` upsert(`uq_alert_events_dedupe`)가 동작한다. 인덱스가 없으면 alerts 적재가 실패해 워커가 그 배치를 계속 재시도한다.
 
 ## 8. 출시 체크리스트
 

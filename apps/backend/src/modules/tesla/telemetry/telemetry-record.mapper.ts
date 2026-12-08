@@ -9,17 +9,7 @@ export function parseFleetTelemetryPayload(
   payload: string,
   options: { distanceUnit: 'miles' | 'km' },
 ): ParseResult {
-  if (!payload || payload.length > 1_000_000) return { ok: false, reason: 'invalid_payload' };
-  const trimmed = payload.trim();
-  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return { ok: false, reason: 'invalid_payload' };
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(trimmed);
-  } catch {
-    return { ok: false, reason: 'invalid_payload' };
-  }
-  const record = asRecord(parsed);
+  const record = decodeTelemetryRecord(payload);
   if (!record) return { ok: false, reason: 'invalid_payload' };
 
   const vehicleRef = readVehicleRef(record);
@@ -107,7 +97,21 @@ export function parseTeslaLocationString(input: string): { lat: number; lng: num
   return { lat, lng };
 }
 
-function readVehicleRef(record: Record<string, unknown>): string | null {
+/** Size, shape and JSON guards shared by every telemetry record parser. */
+export function decodeTelemetryRecord(payload: string): Record<string, unknown> | null {
+  if (!payload || payload.length > 1_000_000) return null;
+  const trimmed = payload.trim();
+  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return null;
+  }
+  return asRecord(parsed);
+}
+
+export function readVehicleRef(record: Record<string, unknown>): string | null {
   const value = record.vin ?? record.vehicleRef;
   if (typeof value !== 'string') return null;
   const ref = value.trim();
@@ -115,7 +119,7 @@ function readVehicleRef(record: Record<string, unknown>): string | null {
   return ref;
 }
 
-function readTimestamp(value: unknown): string | null {
+export function readTimestamp(value: unknown): string | null {
   if (typeof value === 'string' && !Number.isNaN(Date.parse(value))) return new Date(value).toISOString();
   if (typeof value === 'number' && Number.isFinite(value)) {
     const ms = value > 10_000_000_000 ? value : value * 1000;

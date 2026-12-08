@@ -115,7 +115,9 @@ export function loadTeslaConfig(env: NodeJS.ProcessEnv): TeslaConfig {
     telemetryStreamKey: env.TELEMETRY_STREAM_KEY?.trim() || TESLA_STREAM_KEY_DEFAULT,
     telemetryConsumerGroup: env.TELEMETRY_CONSUMER_GROUP?.trim() || TESLA_CONSUMER_GROUP_DEFAULT,
     telemetryConsumerName: env.TELEMETRY_CONSUMER_NAME?.trim() || 'worker-1',
-    telemetryPubSubPattern: env.TELEMETRY_PUBSUB_PATTERN?.trim() || `${namespace}_V_*`,
+    // `<namespace>_*` covers the VIN topics of every record type; the bridge
+    // keeps only `V` and `alerts` and drops `errors`/`connectivity`.
+    telemetryPubSubPattern: env.TELEMETRY_PUBSUB_PATTERN?.trim() || `${namespace}_*`,
     telemetryNamespace: namespace,
     telemetryStreamMaxLen: positiveInt(env.TELEMETRY_STREAM_MAXLEN, 50_000, 'TELEMETRY_STREAM_MAXLEN'),
     telemetryDistanceUnit: parseDistanceUnit(env.TELEMETRY_DISTANCE_UNIT),

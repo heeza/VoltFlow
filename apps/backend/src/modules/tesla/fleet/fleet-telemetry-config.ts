@@ -10,7 +10,16 @@ export interface FleetTelemetryConfig {
   port: number;
   ca: string | null;
   fields: Record<string, TelemetryFieldConfig>;
+  alert_types: string[];
 }
+
+/**
+ * Audiences from Tesla's "Available Data" page: the vehicle only streams alerts
+ * matching `alert_types`, and without the key no `alerts` record arrives at all.
+ * `service-fix` is a call to action for technicians, not a "stop driving" signal,
+ * so it does not raise the severity on its own.
+ */
+export const VOLTFLOW_ALERT_TYPES = ['customer', 'service', 'service-fix'];
 
 /**
  * Signal set from docs/02 §3.1, using field names that exist on
@@ -59,6 +68,7 @@ export function buildFleetTelemetryConfig(config: Pick<TeslaConfig, 'telemetryHo
     port: config.telemetryPort,
     ca: config.telemetryCaPem,
     fields: VOLTFLOW_TELEMETRY_FIELDS,
+    alert_types: [...VOLTFLOW_ALERT_TYPES],
   };
 }
 
@@ -67,11 +77,13 @@ export function fleetTelemetryConfigView(config: FleetTelemetryConfig): {
   port: number;
   caIncluded: boolean;
   fields: string[];
+  alertTypes: string[];
 } {
   return {
     hostname: config.hostname,
     port: config.port,
     caIncluded: Boolean(config.ca),
     fields: Object.keys(config.fields),
+    alertTypes: [...config.alert_types],
   };
 }

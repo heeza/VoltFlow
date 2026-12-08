@@ -6,6 +6,7 @@ import {
   TelemetryStreamWorker,
   type PollStats,
   type StreamEntry,
+  type TelemetryRecordType,
   type TelemetryStream,
 } from './telemetry-stream';
 
@@ -66,11 +67,20 @@ export class RedisTelemetryStream implements TelemetryStream {
     for (const stream of reply) {
       for (const message of stream.messages) {
         const payload = message.message.payload;
-        entries.push({ id: message.id, payload: typeof payload === 'string' ? payload : '' });
+        entries.push({
+          id: message.id,
+          payload: typeof payload === 'string' ? payload : '',
+          recordType: readRecordType(message.message.recordType),
+        });
       }
     }
     return entries.filter((entry) => entry.id !== '0-0');
   }
+}
+
+/** Entries written before the bridge carried a type fall back to shape detection. */
+function readRecordType(value: unknown): TelemetryRecordType | undefined {
+  return value === 'V' || value === 'alerts' ? value : undefined;
 }
 
 export async function runRedisTelemetryLoop(options: {
@@ -93,9 +103,11 @@ export async function runRedisTelemetryLoop(options: {
     config.telemetryConsumerName,
     config.telemetryRedisBlockMs,
   );
-  const worker = new TelemetryStreamWorker(stream, async (payload) => {
-    const result = await options.ingestion.ingestPayload(payload);
-    return result.status === 'stored' ? 'stored' : result.status === 'unmapped' ? 'unmapped' : 'invalid';
+  const worker = new TelemetryStreamWorker(stream, async (payload, recordType) => {
+    const result = await options.ingestion.ingestPayload(payload, recordType);
+    if (result.status === 'stored') return 'stored';
+    if (result.status === 'alerts') return 'alerts';
+    return result.status === 'unmapped' ? 'unmapped' : 'invalid';
   });
   try {
     await stream.ensureGroup();

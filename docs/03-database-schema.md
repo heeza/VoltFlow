@@ -280,3 +280,5 @@ CREATE TABLE temporary_keys (
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ```
+
+`alert_events`는 Tesla `alerts` 레코드도 받는다. `alert_type = 'VEHICLE_ALERT_CODE'`이고 `metadata`에 `source`/`alert_name`/`audiences`/`started_at`/`ended_at`/`dedupe_key`가 들어간다. `alerts` 레코드는 최근 알림 모음이라 같은 알림이 반복 전송되므로 `infra/db/init/02-tesla-live.sql`의 `uq_alert_events_dedupe`(`vehicle_id`, `metadata->>'dedupe_key'`)로 한 행만 유지하고, `ended_at`이 채워지면 그 행을 갱신한다. `severity`는 `vehicle_alert_dictionary`(docs/04 §2.5.3)가 없어서 현재 `WARNING` 고정이다.
