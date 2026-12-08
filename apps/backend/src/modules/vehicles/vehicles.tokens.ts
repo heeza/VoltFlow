@@ -1,0 +1,1 @@
+export const VEHICLE_STATE_READER = Symbol('VEHICLE_STATE_READER');

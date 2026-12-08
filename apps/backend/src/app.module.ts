@@ -8,11 +8,11 @@ import { HealthController } from './modules/health/health.controller';
 import { NavBridgeController } from './modules/nav-bridge/nav-bridge.controller';
 import { NavBridgeService } from './modules/nav-bridge/nav-bridge.service';
 import { TeslaModule } from './modules/tesla/tesla.module';
-import { VehiclesController } from './modules/vehicles/vehicles.controller';
+import { VehiclesModule } from './modules/vehicles/vehicles.module';
 
 @Module({
-  imports: [AuthModule, DatabaseModule, ChargingModule, TeslaModule, AlertsModule],
-  controllers: [HealthController, VehiclesController, NavBridgeController],
+  imports: [AuthModule, DatabaseModule, ChargingModule, TeslaModule, AlertsModule, VehiclesModule],
+  controllers: [HealthController, NavBridgeController],
   providers: [NavBridgeService, AutomationEvaluatorService],
 })
 export class AppModule {}

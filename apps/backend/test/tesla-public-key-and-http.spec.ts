@@ -122,7 +122,7 @@ describe('Tesla HTTP routes and Phase 1 demo routes', () => {
     await app?.close();
   });
 
-  it('serves the well-known key outside /api/v1 and keeps the demo API', async () => {
+  it('serves the well-known key outside /api/v1 and answers vehicle state without a stub', async () => {
     const key = await originalFetch(`${base}/.well-known/appspecific/com.tesla.3p.public-key.pem`);
     const pem = await key.text();
     expect(key.status).toBe(200);
@@ -137,10 +137,9 @@ describe('Tesla HTTP routes and Phase 1 demo routes', () => {
     expect((await health.json()).status).toBe('ok');
 
     const state = await originalFetch(`${base}/api/v1/vehicles/demo-1/state`, { headers: bearer });
-    const body = await state.json();
-    expect(body.sleepGuardActive).toBe(true);
-    expect(body.wakeUpTriggered).toBe(false);
-    expect(body.state).toBe('ASLEEP');
+    // The stubbed demo state is gone: with no stored vehicle the Sleep Guard read is a 404.
+    expect(state.status).toBe(404);
+    expect(await state.json()).toEqual({ error: 'vehicle_not_found' });
   });
 
   it('starts OAuth and virtual-key onboarding without outbound Tesla calls', async () => {
@@ -248,8 +247,11 @@ describe('API authentication over HTTP', () => {
 
   it('accepts a valid token and keeps health, OAuth callback and the public key open', async () => {
     const token = signAccessToken({ userId: 'user-test-1' }, secret);
-    const ok = await fetch(`${base}/api/v1/vehicles/demo-1/state`, { headers: { Authorization: `Bearer ${token}` } });
+    const ok = await fetch(`${base}/api/v1/vehicles`, { headers: { Authorization: `Bearer ${token}` } });
     expect(ok.status).toBe(200);
+    // Without a database there is no stored vehicle, so the state read is a 404, not a stub.
+    const state = await fetch(`${base}/api/v1/vehicles/demo-1/state`, { headers: { Authorization: `Bearer ${token}` } });
+    expect(state.status).toBe(404);
 
     expect((await fetch(`${base}/api/v1/health`)).status).toBe(200);
     expect((await fetch(`${base}/.well-known/appspecific/com.tesla.3p.public-key.pem`)).status).toBe(200);

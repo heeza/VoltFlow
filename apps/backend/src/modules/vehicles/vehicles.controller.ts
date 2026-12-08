@@ -1,53 +1,84 @@
-import { Controller, Get, Param, Post, Body } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, HttpException, Param, Post, Sse, type MessageEvent } from '@nestjs/common';
+import { distinctUntilChanged, from, interval, map, startWith, switchMap, type Observable } from 'rxjs';
+import { CurrentUserId } from '../auth/current-user.decorator';
+import { isTeslaCommandName } from '../tesla/commands/tesla-command.catalog';
+import { TeslaCommandService } from '../tesla/commands/tesla-command.service';
+import { TeslaVehicleSyncService } from '../tesla/vehicles/tesla-vehicle-sync.service';
+import { VehicleStateService } from './vehicle-state.service';
 
-export type VehicleSleepState =
-  | 'ASLEEP'
-  | 'ONLINE_IDLE'
-  | 'DRIVING'
-  | 'CHARGING'
-  | 'SERVICE_MODE';
+/** shortcut: the live stream polls the Redis/DB snapshot every 2 s; switch to Redis pub/sub when the fleet grows. */
+const LIVE_POLL_MS = 2_000;
+
+interface CommandBody {
+  params?: unknown;
+  wakeIfAsleep?: unknown;
+}
 
 @Controller('vehicles')
 export class VehiclesController {
-  /**
-   * Sleep Guard 적용 상태 조회:
-   * 차량이 ASLEEP 상태일 때는 Tesla Fleet API wake_up을 절대 호출하지 않고
-   * 캐시된 마지막 Telemetry 스냅샷을 반환한다.
-   */
+  constructor(
+    private readonly states: VehicleStateService,
+    private readonly commands: TeslaCommandService,
+    private readonly sync: TeslaVehicleSyncService,
+  ) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  list(@CurrentUserId() userId: string) {
+    return this.states.listForUser(userId);
+  }
+
+  @Post('sync')
+  @HttpCode(200)
+  async syncFromTesla(@CurrentUserId() userId: string) {
+    return { results: await this.sync.syncUser(userId) };
+  }
+
+  /** Sleep Guard: answers from the telemetry cache or database and never wakes the car. */
   @Get(':vehicleId/state')
-  getCachedState(@Param('vehicleId') vehicleId: string) {
-    return {
-      vehicleId,
-      state: 'ASLEEP' as VehicleSleepState,
-      wakeUpTriggered: false,
-      sleepGuardActive: true,
-      batteryLevel: 78,
-      realWorldRangeKm: 342,
-      epaRangeKm: 389,
-      chargeState: 'Disconnected',
-      sentryMode: false,
-      locked: true,
-      bleLocalName: 'S4a8c2e9f1b7d03a1C',
-      lastSeenAt: new Date(Date.now() - 1000 * 60 * 18).toISOString(),
-    };
+  @Header('Cache-Control', 'no-store')
+  async state(@Param('vehicleId') vehicleId: string) {
+    const view = await this.states.stateOf(vehicleId);
+    if (!view) throw new HttpException({ error: 'vehicle_not_found' }, 404);
+    return view;
+  }
+
+  /** Server-sent events: the app keeps it open while in the foreground (docs/04 `live`). */
+  @Sse(':vehicleId/live')
+  live(@Param('vehicleId') vehicleId: string): Observable<MessageEvent> {
+    return interval(LIVE_POLL_MS).pipe(
+      startWith(0),
+      switchMap(() => from(this.states.stateOf(vehicleId))),
+      map((view) => JSON.stringify(view)),
+      distinctUntilChanged(),
+      map((data) => ({ type: 'state', data })),
+    );
   }
 
   /**
-   * Cloud Fallback 명령 엔드포인트 (BLE 제어 실패 또는 원거리 제어 시 호출)
+   * Cloud fallback for BLE. Waking costs battery, so it happens only when the app
+   * asks (`wakeIfAsleep`): the car is woken and the app retries after `retryAfterSec`.
    */
   @Post(':vehicleId/commands/:command')
-  sendCloudCommand(
-    @Param('vehicleId') vehicleId: string,
-    @Param('command') command: string,
-    @Body() payload: Record<string, unknown>,
-  ) {
-    return {
-      vehicleId,
-      command,
-      transport: 'CLOUD_PROXY',
-      status: 'QUEUED',
-      payload,
-      note: 'Tesla Vehicle Command Proxy 연동 대기 중 (Phase 1 스캐폴딩)',
-    };
+  @HttpCode(200)
+  async command(@Param('vehicleId') vehicleId: string, @Param('command') command: string, @Body() body: CommandBody) {
+    if (!isTeslaCommandName(command)) throw new HttpException({ error: 'unknown_command' }, 400);
+    const params = isPlainObject(body?.params) ? body.params : {};
+    const result = await this.commands.send(vehicleId, command, params);
+    if (result.reason?.startsWith('invalid_param_')) throw new HttpException({ error: result.reason }, 400);
+    if (result.reason === 'vehicle_asleep' && body?.wakeIfAsleep === true) {
+      const wake = await this.commands.wakeUp(vehicleId);
+      return { ...result, transport: 'CLOUD_PROXY', status: wake.accepted ? 'WAKING' : 'FAILED', retryAfterSec: 15, wake };
+    }
+    return { ...result, transport: 'CLOUD_PROXY', status: commandStatus(result) };
   }
+}
+
+function commandStatus(result: { dispatched: boolean; accepted: boolean }): 'EXECUTED' | 'REJECTED' | 'NOT_SENT' {
+  if (!result.dispatched) return 'NOT_SENT';
+  return result.accepted ? 'EXECUTED' : 'REJECTED';
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
