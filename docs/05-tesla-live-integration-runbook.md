@@ -47,6 +47,21 @@ scripts/tesla/generate-dev-keypair.sh
 
 개인 키 파일 내용을 출력하지 않는다. 공개 키만 `TESLA_PUBLIC_KEY_PATH`로 가리킨다.
 
+### 통합 테스트 (실제 Postgres/Redis)
+
+`apps/backend/test/integration/`의 테스트는 `infra/docker-compose.yml`의 TimescaleDB와 Redis에 실제로 붙는다. 스키마와 unique index, Tesla 계정 upsert, 텔레메트리 배치(주행·충전·알림) 적재, 충전 정산, Redis `GETDEL`·OAuth state 1회성을 확인한다. `npm test`에는 포함되지만 `INTEGRATION_DATABASE_URL` / `INTEGRATION_REDIS_URL`이 없거나 접속이 안 되면 자동으로 skip된다.
+
+```bash
+cd infra && docker compose up -d                # postgres, redis (tesla 프로필은 필요 없음)
+cd ../apps/backend
+npm run test:integration                        # compose 기본 접속값 사용, 서비스가 없으면 skip이 아니라 실패
+```
+
+- 테스트는 고유한 UUID/VIN 접두사(`ITEST...`)의 사용자를 만들고 끝나면 `DELETE FROM users`(CASCADE)로 지운다. 다른 행은 건드리지 않는다.
+- `localhost`가 아닌 호스트는 거절한다(`INTEGRATION_ALLOW_REMOTE=1`로만 해제, 버려도 되는 DB에만).
+- 기존 DB 볼륨에 `uq_alert_events_dedupe` 인덱스가 없으면 첫 테스트가 실패한다. 7절 마지막 문단의 `02-tesla-live.sql` 적용 방법을 본다.
+- CI(`.github/workflows/ci.yml`)는 아직 통합 테스트를 돌리지 않는다. service container를 붙이면 된다.
+
 ### API 인증 토큰
 
 `/api/v1/health`, Tesla OAuth 콜백, `.well-known` 공개 키를 뺀 모든 라우트는 `Authorization: Bearer <JWT>`가 필요하다. `apps/backend/.env`에 `VOLTFLOW_AUTH_SECRET`(`openssl rand -hex 32`)을 넣고 개발용 토큰을 만든다. 시크릿이 없으면 보호 라우트는 503으로 닫힌다.

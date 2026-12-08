@@ -12,7 +12,8 @@
     "auth:issue-token": "node dist/modules/auth/issue-token.cli.js",
     "tesla:register-partner": "node dist/modules/tesla/partner/register-partner.cli.js",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:integration": "INTEGRATION_REQUIRED=1 INTEGRATION_DATABASE_URL=\"${INTEGRATION_DATABASE_URL:-postgresql://voltflow:voltflow_dev_pw@localhost:5432/voltflow}\" INTEGRATION_REDIS_URL=\"${INTEGRATION_REDIS_URL:-redis://localhost:6379}\" vitest run test/integration"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",

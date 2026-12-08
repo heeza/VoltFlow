@@ -41,7 +41,8 @@ docker compose up -d
 cd apps/backend
 cp .env.example .env
 npm install
-npm test        # 핵심 도메인 엔진 단위 테스트 실행
+npm test        # 단위 테스트 (DB/Redis 접속값이 없으면 통합 테스트는 자동 skip)
+npm run test:integration   # docker compose의 실제 Postgres/Redis 대상 통합 테스트
 npm run start:dev
 ```
 - 인증: `.env`의 `VOLTFLOW_AUTH_SECRET`(32자 이상)을 채우고 `npm run build && npm run auth:issue-token -- demo-user`로 Bearer 토큰을 발급한다. 자세한 내용은 [docs/05](docs/05-tesla-live-integration-runbook.md) 3절.
