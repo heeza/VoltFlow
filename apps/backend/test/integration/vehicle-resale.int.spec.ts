@@ -32,9 +32,9 @@ describe.skipIf(!reachable)('Vehicle sync on resale', () => {
     return account.rows[0].id as string;
   }
 
-  function syncService(): TeslaVehicleSyncService {
+  function syncService(accessType?: string): TeslaVehicleSyncService {
     const config = loadTeslaConfig({ NODE_ENV: 'test', TESLA_FLEET_API_ENABLED: 'true', TESLA_CLIENT_ID: 'client', TOKEN_ENCRYPTION_KEY: KEY.toString('hex') });
-    const body = JSON.stringify({ response: [{ vin, id: 4242, display_name: '새 차' }] });
+    const body = JSON.stringify({ response: [{ vin, id: 4242, display_name: '새 차', ...(accessType ? { access_type: accessType } : {}) }] });
     return new TeslaVehicleSyncService(config, { request: async () => ({ status: 200, body, headers: {} }) }, new PostgresTeslaAccountRepository(pool), pool);
   }
 
@@ -64,6 +64,16 @@ describe.skipIf(!reachable)('Vehicle sync on resale', () => {
       await pool.query('DELETE FROM users WHERE id = ANY($1)', [[sellerId, buyerId]]).catch(() => undefined);
       await pool.end();
     }
+  });
+
+  it('never lets a shared driver take the owner\'s car', async () => {
+    const buyerAccounts = await pool.query('SELECT id FROM tesla_accounts WHERE user_id = $1', [buyerId]);
+    const result = await syncService('DRIVER').syncAccount(buyerAccounts.rows[0].id as string);
+    expect(result).toMatchObject({ attempted: true, synced: 0, vehicleIds: [] });
+    const owner = await pool.query('SELECT vin FROM vehicles WHERE id = $1', [sellerVehicle]);
+    expect(owner.rows[0].vin).toBe(vin);
+    const rules = await pool.query('SELECT is_enabled FROM automation_rules WHERE vehicle_id = $1', [sellerVehicle]);
+    expect(rules.rows).toEqual([{ is_enabled: true }]);
   });
 
   it('gives the buyer a fresh vehicle and leaves the seller history, rules and keys behind', async () => {

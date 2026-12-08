@@ -7,7 +7,7 @@ import { PostgresAlertInbox } from '../../src/modules/alerts/alert-inbox.store';
 import { PostgresSafetyAlertStore } from '../../src/modules/alerts/safety-alert.repository';
 import { SafetyAlertService } from '../../src/modules/alerts/safety-alert.service';
 import { PostgresNotificationStore } from '../../src/modules/notifications/postgres-notification.store';
-import { probePostgres, requireOrSkip, testId } from './helpers';
+import { grantPro, probePostgres, requireOrSkip, testId } from './helpers';
 
 const url = process.env.INTEGRATION_DATABASE_URL;
 const reachable = await probePostgres(url);
@@ -149,6 +149,9 @@ integration('measures only recent positions inside each service-mode episode, in
     await sample(3, true, 127);
     await sweep.sweep(ts(3));
     await sample(-9, true, 127); // Earlier entry sample arrives after the first alert.
+    await sweep.sweep(ts(4));
+    expect((await alerts()).rows).toHaveLength(0); // service-mode detection is a paid feature
+    await grantPro(pool, user);
     await sweep.sweep(ts(4));
     expect((await alerts()).rows).toEqual([{ severity: 'CRITICAL' }]);
     await sample(5, false, 127);

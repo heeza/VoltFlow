@@ -41,12 +41,31 @@ ON CONFLICT (vin) DO UPDATE SET
 RETURNING id
 `.trim();
 
+/**
+ * A shared driver (access_type DRIVER) must never take a car from its owner: the row is only
+ * created or refreshed when no other user holds the VIN.
+ */
+export const UPSERT_DRIVER_VEHICLE_SQL = `
+INSERT INTO vehicles (tesla_account_id, vin, tesla_vehicle_id, display_name)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (vin) DO UPDATE SET
+  tesla_account_id = EXCLUDED.tesla_account_id,
+  tesla_vehicle_id = EXCLUDED.tesla_vehicle_id,
+  display_name = COALESCE(EXCLUDED.display_name, vehicles.display_name)
+WHERE vehicles.tesla_account_id IN (
+  SELECT id FROM tesla_accounts WHERE user_id = (SELECT user_id FROM tesla_accounts WHERE id = $1)
+)
+RETURNING id
+`.trim();
+
 export const LIST_USER_TESLA_ACCOUNTS_SQL = 'SELECT id FROM tesla_accounts WHERE user_id = $1 ORDER BY created_at ASC';
 
 export interface TeslaListedVehicle {
   vin: string;
   teslaVehicleId: string;
   displayName: string | null;
+  /** False only when Tesla says the account is not the owner (e.g. access_type DRIVER). */
+  isOwner: boolean;
 }
 
 export type VehicleSyncResult =
@@ -73,7 +92,8 @@ export function parseVehicleList(raw: string): TeslaListedVehicle[] {
     const teslaVehicleId = typeof id === 'number' || typeof id === 'string' ? String(id) : '';
     if (!VIN_RE.test(vin) || !/^\d{1,20}$/.test(teslaVehicleId)) continue;
     const name = typeof record.display_name === 'string' ? record.display_name.trim().slice(0, MAX_DISPLAY_NAME) : '';
-    vehicles.push({ vin, teslaVehicleId, displayName: name || null });
+    const accessType = typeof record.access_type === 'string' ? record.access_type.toUpperCase() : null;
+    vehicles.push({ vin, teslaVehicleId, displayName: name || null, isOwner: accessType === null || accessType === 'OWNER' });
   }
   return vehicles;
 }
@@ -123,16 +143,25 @@ export class TeslaVehicleSyncService {
     }
 
     const vehicleIds: string[] = [];
-    for (const vehicle of parseVehicleList(response.body)) vehicleIds.push(await this.saveVehicle(accountId, vehicle));
+    for (const vehicle of parseVehicleList(response.body)) {
+      const id = await this.saveVehicle(accountId, vehicle);
+      if (id) vehicleIds.push(id);
+    }
     return { attempted: true, synced: vehicleIds.length, vehicleIds };
   }
 
-  private async saveVehicle(accountId: string, vehicle: TeslaListedVehicle): Promise<string> {
+  /** Null when a shared driver lists a car another user owns. */
+  private async saveVehicle(accountId: string, vehicle: TeslaListedVehicle): Promise<string | null> {
+    const params = [accountId, vehicle.vin, vehicle.teslaVehicleId, vehicle.displayName];
+    if (!vehicle.isOwner) {
+      const saved = await this.pool!.query(UPSERT_DRIVER_VEHICLE_SQL, params);
+      return saved.rows[0] ? String(saved.rows[0].id) : null;
+    }
     const client = await this.pool!.connect();
     try {
       await client.query('BEGIN');
       await client.query(RETIRE_FOREIGN_VEHICLE_SQL, [accountId, vehicle.vin]);
-      const saved = await client.query(UPSERT_SYNCED_VEHICLE_SQL, [accountId, vehicle.vin, vehicle.teslaVehicleId, vehicle.displayName]);
+      const saved = await client.query(UPSERT_SYNCED_VEHICLE_SQL, params);
       await client.query('COMMIT');
       return String(saved.rows[0].id);
     } catch (error) {

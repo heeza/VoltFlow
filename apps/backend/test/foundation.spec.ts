@@ -125,9 +125,13 @@ describe('Tesla vehicle list parsing', () => {
         { id: 100, vehicle_id: 200, vin: VIN.toLowerCase(), display_name: ' 붕붕이 ' },
         { id: 101, vin: 'NOT-A-VIN' },
         { vin: '5YJ3E1EA7KF000002' },
+        { id: 300, vin: '5YJ3E1EA7KF000003', access_type: 'DRIVER' },
       ],
     });
-    expect(parseVehicleList(raw)).toEqual([{ vin: VIN, teslaVehicleId: '200', displayName: '붕붕이' }]);
+    expect(parseVehicleList(raw)).toEqual([
+      { vin: VIN, teslaVehicleId: '200', displayName: '붕붕이', isOwner: true },
+      { vin: '5YJ3E1EA7KF000003', teslaVehicleId: '300', displayName: null, isOwner: false },
+    ]);
     expect(parseVehicleList('not json')).toEqual([]);
   });
 });

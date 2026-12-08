@@ -29,3 +29,11 @@ export const SAVE_PURCHASE_SQL = `
    WHERE subscriptions.user_id = EXCLUDED.user_id
   RETURNING id
 `;
+
+/** True when the user (SQL expression) has an active PRO or FOUNDERS plan; mirrors EFFECTIVE_SUBSCRIPTION_SQL. */
+export const hasPaidPlanSql = (userIdExpr: string): string => `EXISTS (
+  SELECT 1 FROM subscriptions s
+   WHERE s.user_id = ${userIdExpr} AND s.status = 'active'
+     AND lower(s.plan_code) IN ('pro', 'pro_monthly', 'pro_yearly', 'founders', 'founders_lifetime')
+     AND (s.expires_at > NOW() OR (s.expires_at IS NULL AND lower(s.plan_code) = 'founders_lifetime'))
+)`;

@@ -1,3 +1,4 @@
+import { hasPaidPlanSql } from '../subscriptions/subscriptions-sql';
 /**
  * Idle vehicles with no drive or charge in progress, parked at least 4 hours (the park
  * starts at the last finished drive or charge). Per vehicle: the latest SOC since the
@@ -105,6 +106,8 @@ JOIN LATERAL (
 ) episode ON true
 WHERE NOT EXISTS (SELECT 1 FROM alert_events WHERE vehicle_id = v.id AND alert_type = 'SERVICE_MODE_MOVE'
   AND created_at BETWEEN episode.started AND $1)
+-- Service-mode detection is a paid feature (entitlements.serviceModeDetection).
+AND ${hasPaidPlanSql('(SELECT user_id FROM tesla_accounts WHERE id = v.tesla_account_id)')}
 AND EXISTS (
   WITH points AS MATERIALIZED (
     SELECT ts, location FROM telemetry_samples WHERE vehicle_id = v.id AND location IS NOT NULL

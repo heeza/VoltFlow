@@ -166,7 +166,7 @@
       "from": "api",
       "to": "db",
       "y": 554,
-      "label": "vehicles UPSERT (VIN 기준)",
+      "label": "vehicles UPSERT · 판 차는 보관",
       "variant": "dashed"
     },
     {

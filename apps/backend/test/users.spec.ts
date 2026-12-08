@@ -164,4 +164,11 @@ describe('social sign-in hardening', () => {
     expect(() => limiter.claimIdToken('header.payload.sig', 1_000)).toThrow(expect.objectContaining({ status: 401 }));
     expect(() => limiter.claimIdToken('header.payload.sig', 3_600_001)).not.toThrow();
   });
+
+  it('gives a token back when its sign-in failed', () => {
+    const limiter = new SocialRateLimiter();
+    limiter.claimIdToken('a.b.c', 0);
+    limiter.releaseIdToken('a.b.c');
+    expect(() => limiter.claimIdToken('a.b.c', 1)).not.toThrow();
+  });
 });

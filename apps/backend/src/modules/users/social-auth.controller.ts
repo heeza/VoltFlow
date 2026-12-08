@@ -45,6 +45,11 @@ export class SocialRateLimiter {
     if (this.usedIdTokens.size >= MAX_TRACKED_ID_TOKENS) this.usedIdTokens.delete(this.usedIdTokens.keys().next().value!);
     this.usedIdTokens.set(key, now + ID_TOKEN_REPLAY_MS);
   }
+
+  /** A sign-in that failed (bad token, provider outage) must not burn a valid token. */
+  releaseIdToken(token: string): void {
+    this.usedIdTokens.delete(createHash('sha256').update(token).digest('hex'));
+  }
 }
 
 @Controller('auth')
@@ -90,7 +95,7 @@ export class SocialAuthController {
     await this.sessions.logout(userId, readRefreshToken(body));
   }
 
-  private signIn(provider: SocialProvider, ip: string, body: unknown) {
+  private async signIn(provider: SocialProvider, ip: string, body: unknown) {
     this.sessions.assertEnabled(provider);
     this.limits.check(ip);
     const field = TOKEN_FIELDS[provider];
@@ -104,8 +109,14 @@ export class SocialAuthController {
     if (provider === 'apple' && (typeof nonce !== 'string' || nonce.length < 1 || nonce.length > 512)) {
       throw invalidCredentials();
     }
-    if (provider !== 'kakao') this.limits.claimIdToken(token);
-    return this.sessions.signIn(provider, token, typeof nonce === 'string' ? nonce : undefined);
+    if (provider === 'kakao') return this.sessions.signIn(provider, token, undefined);
+    this.limits.claimIdToken(token);
+    try {
+      return await this.sessions.signIn(provider, token, typeof nonce === 'string' ? nonce : undefined);
+    } catch (error) {
+      this.limits.releaseIdToken(token);
+      throw error;
+    }
   }
 }
 
