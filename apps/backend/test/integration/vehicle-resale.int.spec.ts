@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'crypto';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ruleOwnerCapReachedSql } from '../../src/modules/automation/automation-sql';
 import { encryptToken } from '../../src/modules/tesla/crypto/token-cipher';
 import { PostgresTeslaAccountRepository } from '../../src/modules/tesla/oauth/tesla-account.repository';
 import { loadTeslaConfig } from '../../src/modules/tesla/tesla.config';
@@ -79,6 +80,11 @@ describe.skipIf(!reachable)('Vehicle sync on resale', () => {
     expect(rules.rows).toEqual([{ is_enabled: false }]);
     const keys = await pool.query('SELECT revoked_at FROM temporary_keys WHERE vehicle_id = $1', [sellerVehicle]);
     expect(keys.rows[0].revoked_at).not.toBeNull();
+  });
+
+  it('does not count the sold car\'s disabled rules against the seller\'s Free rule quota', async () => {
+    const reached = await pool.query(ruleOwnerCapReachedSql, [sellerId, 1]);
+    expect(reached.rows[0].reached).toBe(false);
   });
 
   it('keeps the same row when the same user syncs again', async () => {

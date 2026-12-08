@@ -95,7 +95,9 @@ API 경로는 모두 `/api/v1` 아래에 있습니다. 예외는 Tesla 공개 �
 | 기능 | API | 비고 |
 |---|---|---|
 | 내비 공유 브리지 | `POST /vehicles/:vehicleId/nav/share` `{sharedText, dryRun}` | 카카오맵, 네이버 지도, TMAP의 공유 문구나 단축 링크를 해석합니다. 허용 호스트만 따라가며 SSRF를 막습니다. 해석한 결과는 Kakao 지오코딩을 거쳐 Tesla `navigate_gps`로 보냅니다. |
-| 충전소 · 유가 동기화 | 워커 | 공공데이터 연동은 작업 중입니다. 머지되면 이 문서를 갱신합니다. |
+| 충전소 동기화 | 워커 (매일 04:00 KST) | 공공데이터포털 환경부 충전소 API(`getChargerInfo`)의 충전소를 UPSERT합니다. 운영사(busiId)를 국내 충전사와 매칭해 정산할 때 요금표를 찾게 합니다. 최대 100페이지까지 읽습니다. |
+| 유가 동기화 | 워커 (매일) | 오피넷 전국 평균 휘발유 가격을 저장합니다. 충전 정산의 "내연기관 대비 절감액"에 씁니다. 값이 없으면 1,680원/L를 씁니다. |
+| 동기화 상태 | `GET /public-data/status` | 마지막 실행 결과, 충전소 수, 최신 유가 날짜를 돌려줍니다. |
 
 ## 8. 플랜별 제한 (Free / Pro)
 
@@ -124,6 +126,8 @@ API 경로는 모두 `/api/v1` 아래에 있습니다. 예외는 Tesla 공개 �
 | 자동화 | `AUTOMATION_WORKER_ENABLED` | 60초 |
 | 배터리 SOH | `BATTERY_HEALTH_WORKER_ENABLED` | `BATTERY_HEALTH_INTERVAL_MS`, 하루 1번 반영 |
 | Tesla 토큰 갱신 | `TESLA_TOKEN_REFRESH_WORKER_ENABLED` | `TESLA_TOKEN_REFRESH_INTERVAL_MS` |
+| 충전소 동기화 | `STATION_SYNC_WORKER_ENABLED` | 매일 04:00 KST |
+| 유가 동기화 | `FUEL_PRICE_WORKER_ENABLED` | 하루 1번 |
 
 ## 10. 기능 플래그 · 외부 연동 환경 변수
 
@@ -137,6 +141,7 @@ API 경로는 모두 `/api/v1` 아래에 있습니다. 예외는 Tesla 공개 �
 | 결제 | `STORE_PURCHASE_{APPLE,GOOGLE}_ENABLED`, `APPLE_*`, `GOOGLE_PLAY_*` |
 | 푸시 | `PUSH_ENABLED`, `FCM_*`, `APNS_*` |
 | 내비 | `NAV_SHORT_URL_ENABLED`, `NAV_GEOCODING_ENABLED`, `KAKAO_REST_API_KEY` |
+| 공공데이터 | `STATION_SYNC_WORKER_ENABLED`, `STATION_SYNC_API_URL`, `DATA_GO_KR_SERVICE_KEY`, `FUEL_PRICE_WORKER_ENABLED`, `OPINET_API_KEY` |
 | 기타 | `AUTOMATION_WEATHER_ENABLED`, `TEMP_KEY_PUBLIC_BASE_URL`, `UNPLUGGED_REMINDER_KST_HOUR`, `TRUST_PROXY_HOPS`(리버스 프록시 홉 수) |
 
 ## 11. DB 마이그레이션
@@ -151,13 +156,15 @@ API 경로는 모두 `/api/v1` 아래에 있습니다. 예외는 Tesla 공개 �
 | `04-temp-keys.sql` | 임시 키 |
 | `05-drives-battery.sql` | 주행과 SOH |
 | `06-charging-api.sql` | 충전 API, 충전사 요금 시드, 장소 |
+| `07-public-data.sql` | 동기화 실행 기록, 유가 |
 | `09-alerts-push.sql` | 알림, 푸시, 경고 코드 사전 |
 | `10-users-subscriptions.sql` | 소셜 계정, 세션, 구독 |
 
 ## 12. 출시 전 확인할 점
 
 - 충전사 요금 시드는 임시 값입니다. 운영사가 공시한 요금으로 바꿔야 합니다.
-- 실제 Tesla 차량, 실제 단말 푸시, 실제 스토어 결제, Naver와 TMAP 링크 형식은 가짜 응답으로만 검증했습니다.
+- 실제 Tesla 차량, 실제 단말 푸시, 실제 스토어 결제, Naver와 TMAP 링크 형식, 공공데이터·오피넷 API는 가짜 응답으로만 검증했습니다.
+- 환경부 충전기 타입 코드와 운영사(busiId) 매핑은 공식 코드표로 확인하지 않았습니다. 피드에서 빠진 충전소는 지우지 않습니다. 동기화 워커는 인스턴스 하나에서만 켜야 합니다.
 - 리버스 프록시 뒤에서는 `TRUST_PROXY_HOPS`를 실제 홉 수로 두고, 접근 로그에서 임시 키 토큰 경로를 마스킹해야 합니다.
 - 남겨 둔 보안 LOW 2건: 남의 푸시 토큰을 알면 자기 계정으로 옮길 수 있고 사용자당 기기 수 제한이 없습니다. 경적만 허용된 임시 키로도 잠든 차를 깨울 수 있습니다.
 - 소셜 로그인 IP 제한과 ID 토큰 재사용 방지는 프로세스 메모리에 있습니다. API 인스턴스를 여러 개 띄우면 Redis로 옮겨야 합니다.

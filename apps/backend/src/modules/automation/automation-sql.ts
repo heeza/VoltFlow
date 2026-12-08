@@ -9,6 +9,8 @@ FROM automation_rules r
 JOIN vehicles v ON v.id = r.vehicle_id
 JOIN tesla_accounts a ON a.id = v.tesla_account_id
 WHERE a.user_id = $1
+  -- A sold car's rules stay as disabled history (see RETIRE_FOREIGN_VEHICLE_SQL) and use no quota.
+  AND v.vin NOT LIKE '%#retired:%'
 `;
 
 export const insertRuleSql = `
