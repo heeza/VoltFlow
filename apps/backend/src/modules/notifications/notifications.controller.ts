@@ -1,6 +1,9 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpException, Inject, Param, Post, Put } from '@nestjs/common';
 import { CurrentUserId } from '../auth/current-user.decorator';
 import { alertType, invalid, record, uuid } from '../alerts/alert-input';
+import { EntitlementService } from '../subscriptions/entitlement.service';
+import { planLimitError } from '../subscriptions/plan-limit.error';
+import { enablesEverySafetyType } from './free-safety-alert';
 import { NOTIFICATIONS, type NotificationStore, type Preferences } from './notification.store';
 
 function quietHours(value: unknown): Preferences['quietHours'] {
@@ -16,7 +19,8 @@ function quietHours(value: unknown): Preferences['quietHours'] {
 
 @Controller()
 export class NotificationsController {
-  constructor(@Inject(NOTIFICATIONS) private readonly db: NotificationStore) {}
+  constructor(@Inject(NOTIFICATIONS) private readonly db: NotificationStore,
+    private readonly entitlements: EntitlementService) {}
 
   @Post('devices')
   register(@CurrentUserId() user: string, @Body() body: unknown) {
@@ -51,6 +55,14 @@ export class NotificationsController {
       if (!alertType(key) || typeof enabled !== 'boolean') invalid('notification_preferences');
       types[key] = enabled;
     }
-    return this.db.put(owner, { types, quietHours: quietHours(body.quietHours) });
+    return this.save(owner, { types, quietHours: quietHours(body.quietHours) });
+  }
+
+  /** Validation above throws synchronously; only the plan check needs the store. */
+  private async save(owner: string, prefs: Preferences) {
+    if (enablesEverySafetyType(prefs.types) && !await this.entitlements.can(owner, 'unlimitedSafetyAlerts')) {
+      throw planLimitError('safetyAlertTypes', 1);
+    }
+    return this.db.put(owner, prefs);
   }
 }

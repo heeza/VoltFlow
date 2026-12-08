@@ -188,7 +188,7 @@ describe('Charge history service', () => {
     expect(await service.listCharges(TEST_USER_ID, 'demo-1', {})).toEqual({ items: [], nextCursor: null });
   });
 
-  it('clamps Free history lists and monthly totals to the same seven days', async () => {
+  it('clamps Free history lists to seven days and keeps the monthly report Pro only', async () => {
     const service = new ChargeHistoryService(seeded(), entitlementsFor('FREE'));
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
@@ -198,11 +198,9 @@ describe('Charge history service', () => {
       expect(page.items.map((entry) => entry.endedAt)).toEqual(['2026-03-20T10:00:00.000Z']);
       await expect(service.listCharges(TEST_USER_ID, VEHICLE_ID, { from: '2026-03-21' }))
         .resolves.toEqual({ items: [], nextCursor: null, historyLimitedToDays: 7 });
-      await expect(service.monthlySummary(TEST_USER_ID, VEHICLE_ID, '2026-03')).resolves.toMatchObject({
-        sessions: 1, from: '2026-03-20T10:00:00.000Z', historyLimitedToDays: 7,
+      await expect(service.monthlySummary(TEST_USER_ID, VEHICLE_ID, '2026-03')).rejects.toMatchObject({
+        status: 402, response: { error: 'plan_limit', feature: 'monthlyChargeReport', limit: 0 },
       });
-      const oldMonth = await service.monthlySummary(TEST_USER_ID, VEHICLE_ID, '2026-02');
-      expect(oldMonth).toMatchObject({ sessions: 0, from: oldMonth.to, historyLimitedToDays: 7 });
     } finally {
       vi.useRealTimers();
     }
@@ -218,6 +216,21 @@ describe('Charge history service', () => {
     const other = await service.monthlySummary(TEST_USER_ID, VEHICLE_ID, '2026-04');
     expect(other.sessions).toBe(0);
     await expect(service.monthlySummary(TEST_USER_ID, VEHICLE_ID, '2026-04-01')).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('splits settled cost by TOU band and keeps the share card and gasoline savings', async () => {
+    const store = new InMemoryChargeHistoryStore();
+    const band = (b: number, cost: number) => ({ billedKwh: b, costKrw: cost });
+    store.charges.push(
+      item({ touBands: { light: band(8, 1600), mid: band(2, 500), peak: band(0, 0), flat: band(0, 0) } }),
+      item({ chargeId: '22222222-2222-4222-8222-222222222222', touBands: { light: band(0, 0), mid: band(0, 0), peak: band(1.5, 600), flat: band(3, 900) } }),
+      item({ chargeId: '33333333-3333-4333-8333-333333333333', totalCostKrw: null,
+        touBands: { light: band(9, 9), mid: band(0, 0), peak: band(0, 0), flat: band(0, 0) } }),
+    );
+    const summary = await new ChargeHistoryService(store, entitlementsFor('FOUNDERS')).monthlySummary(TEST_USER_ID, VEHICLE_ID, '2026-03');
+    expect(summary.touBands).toEqual({ light: band(8, 1600), mid: band(2, 500), peak: band(1.5, 600), flat: band(3, 900) });
+    expect(summary.gasSavingsKrw).toBe(15000);
+    expect(summary.shareCard).toMatchObject({ month: '2026-03', sessions: 3, gasSavingsKrw: 15000 });
   });
 });
 

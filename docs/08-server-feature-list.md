@@ -19,6 +19,7 @@ API 경로는 모두 `/api/v1` 아래에 있습니다. 예외는 Tesla 공개 �
 | 소셜 로그인 | `POST /auth/apple`, `/auth/google`, `/auth/kakao` (@Public) | ID 토큰을 JWKS로 검증합니다(aud, iss, exp, nonce). Apple은 nonce가 필수이고, Apple·Google ID 토큰은 한 번만 세션으로 바꿀 수 있습니다. 성공하면 액세스 토큰과 리프레시 토큰을 발급합니다. |
 | 토큰 갱신 · 로그아웃 | `POST /auth/refresh` (@Public), `POST /auth/logout` | 리프레시 토큰은 쓸 때마다 교체됩니다. |
 | 내 계정 | `GET /me`, `DELETE /me` | 탈퇴하면 구독, 세션, Tesla 계정, 차량 데이터, 장소가 함께 삭제됩니다. |
+| 데이터 백업 (Pro) | `GET /me/export` | 내 계정 데이터를 JSON 파일(`voltflow-backup.json`)로 내려받습니다. 프로필, 차량(판 차는 `retired: true`), 주행 요약(경로 제외), 충전, 장소, 자동화 규칙, 임시 키 정보, 알림, 알림 설정이 들어 있습니다. Tesla 토큰, 리프레시 토큰, 푸시 토큰, 임시 키 토큰, 게스트 사용 기록(IP)은 넣지 않습니다. 항목마다 최대 건수가 있고, 넘으면 최신 건만 넣고 `truncated`에 항목 이름을 적습니다. |
 | 구독 상태 | `GET /me/subscription` | 플랜은 FREE, PRO, FOUNDERS 중 하나입니다. |
 | 인앱 결제 검증 | `POST /me/subscription/apple`, `/google` | Apple JWS 인증서 체인과 Google Play subscriptionsv2로 검증합니다. 구매는 사용자 UUID에 묶입니다. |
 | Tesla 계정 연결 | `GET /auth/tesla/authorize` → `GET·POST /auth/tesla/callback` (@Public) | OAuth 2.0과 PKCE를 쓰고, 1회용 state는 Redis에 둡니다. 토큰은 AES-256-GCM으로 암호화해 저장합니다. |
@@ -44,7 +45,8 @@ API 경로는 모두 `/api/v1` 아래에 있습니다. 예외는 Tesla 공개 �
 | 기능 | API | 비고 |
 |---|---|---|
 | 충전 이력 | `GET /vehicles/:vehicleId/charges` | 최신순으로, keyset 페이지네이션을 씁니다. |
-| 월별 충전 요약 | `GET /vehicles/:vehicleId/charges/monthly-summary?month=` | 전력량, 비용, 장소별 집계를 돌려줍니다. |
+| 월간 충전 리포트 (Pro) | `GET /vehicles/:vehicleId/charges/monthly-summary?month=` | 전력량, 비용, AC/DC, 충전사별 집계에 더해 시간대별 요금 구간(`touBands`: 경부하 light, 중간부하 mid, 최대부하 peak, 단일 요금 flat의 kWh와 비용), 휘발유 대비 절감액, 공유 카드(`shareCard`)를 돌려줍니다. |
+| 충전 CSV 내보내기 (Pro) | `GET /vehicles/:vehicleId/charges/export.csv?from=&to=` | 아래 CSV 규칙을 따릅니다. |
 | 요금 수동 보정 | `PATCH /charges/:chargeId/tariff` | 서비스 계층에서 소유권을 확인합니다. 직접 입력한 단가나 충전사 요금으로 다시 계산하고, 장소 프리셋으로 저장할 수 있습니다. |
 | 국내 충전사 · 요금 | `GET /kr-charging/providers` | 파워큐브, 한전, 환경부, 차지비, 에버온, 슈퍼차저의 현재 요금표입니다. 공식 출처에서 확인한 회원가입니다(2026-12-08, 파워큐브 급속 제외). |
 | 충전 비용 시뮬레이션 | `POST /charging/simulate-cost` | |
@@ -58,20 +60,28 @@ API 경로는 모두 `/api/v1` 아래에 있습니다. 예외는 Tesla 공개 �
 | 주행 기록 | `GET /vehicles/:vehicleId/drives?from=&to=&limit=&cursor=` | |
 | 주행 요약 | `GET /vehicles/:vehicleId/drives/summary` | |
 | 주행 경로 | `GET /vehicles/:vehicleId/drives/:driveId/path` | Google polyline으로 인코딩합니다. |
+| 주행 CSV 내보내기 (Pro) | `GET /vehicles/:vehicleId/drives/export.csv?from=&to=` | 아래 CSV 규칙을 따릅니다. |
 | 배터리 SOH | `GET /vehicles/:vehicleId/battery-health?days=` | 현재 SOH, 추세, 같은 모델 대비 백분위를 돌려줍니다. |
 | SOH 스냅샷 | 워커 | KST 기준 하루 1번 실행하며, 같은 날 다시 돌아도 결과가 같습니다. |
+
+CSV 내보내기 규칙 (주행·충전 공통):
+
+- `text/csv; charset=utf-8`에 BOM을 붙이고 첨부 파일로 내려줍니다. 엑셀에서 한글이 깨지지 않습니다.
+- RFC 4180 따옴표 규칙과 CRLF 줄바꿈을 씁니다. `= + - @`(탭, CR 포함)로 시작하는 글자 값은 앞에 `'`를 붙여 수식으로 실행되지 않게 합니다. 숫자는 그대로 둡니다.
+- 기간은 최대 366일입니다. `to`가 없으면 지금, `from`이 없으면 `to`의 366일 전입니다. 한 번에 최대 20,000행입니다.
 
 ## 5. 알림 · 푸시
 
 | 기능 | API | 비고 |
 |---|---|---|
-| 알림함 | `GET /vehicles/:vehicleId/alerts?unread=&type=&limit=&cursor=` | Tesla 경고 코드 20종에 한국어 안내가 붙습니다. |
+| 알림함 | `GET /vehicles/:vehicleId/alerts?unread=&type=&limit=&cursor=` | Tesla 경고 코드 20종에 한국어 안내가 붙습니다. 플랜과 관계없이 모든 알림이 이력으로 남습니다. |
+| 안전 알림 분석 (Pro) | `GET /vehicles/:vehicleId/alerts/analysis?days=90` | 최대 365일입니다. 유형별 KST 월별 건수(`monthly`), 유형별 합계(`totals`), 방전 통계(`phantomDrain`: 건수, 평균·최대 시간당 감소율 %/h, 총 감소 %), 미충전 리마인더 건수, 유형별 마지막 알림 시각(`lastByType`)을 돌려줍니다. |
 | 읽음 처리 | `POST /vehicles/:vehicleId/alerts/read` | |
 | 안 읽은 개수 | `GET /alerts/unread-count` | |
 | 기기 등록 · 해제 | `POST /devices`, `DELETE /devices/:deviceId` | FCM 또는 APNs 토큰을 등록합니다. 만료된 토큰은 자동으로 지웁니다. |
-| 알림 설정 | `GET·PUT /notification-preferences` | 유형별로 끌 수 있고, 방해 금지 시간을 정할 수 있습니다(CRITICAL은 예외). |
+| 알림 설정 | `GET·PUT /notification-preferences` | 유형별로 끌 수 있고, 방해 금지 시간을 정할 수 있습니다(CRITICAL은 예외). FREE가 안전 알림 2종(방전, 미충전 리마인더)을 모두 `true`로 보내면 402입니다. |
 | 안전 알림 | 워커 (60초) | 다음 세 가지를 감지합니다. 같은 알림은 `dedupe_key`로 한 번만 만듭니다. |
-| 푸시 전송 | 워커 (10초) | FCM v1과 APNs HTTP/2로 보냅니다. 발송 전에 claim을 먼저 커밋해 같은 알림을 두 번 보내지 않습니다. 생성 후 6시간이 지난 알림은 알림함에만 남깁니다. |
+| 푸시 전송 | 워커 (10초) | FCM v1과 APNs HTTP/2로 보냅니다. 발송 전에 claim을 먼저 커밋해 같은 알림을 두 번 보내지 않습니다. 생성 후 6시간이 지난 알림은 알림함에만 남깁니다. FREE는 안전 알림 1종만 푸시합니다(아래 §8). |
 
 안전 알림 워커가 감지하는 항목:
 
@@ -107,11 +117,16 @@ API 경로는 모두 `/api/v1` 아래에 있습니다. 예외는 Tesla 공개 �
 |---|---|
 | 자동화 규칙 생성 | 402 `{error:'plan_limit', feature:'automationRules', limit:1}`. 계정 전체 기준이고, 동시 요청도 계정 잠금으로 막습니다. 판 차의 규칙은 세지 않습니다. |
 | 임시 키 생성 | 402 `{error:'plan_limit', feature:'temporaryKeysPerMonth', limit:1}`. KST 월 기준이며, 회수해도 횟수는 돌아오지 않습니다. |
-| 주행·충전 목록과 요약 | 시작 시각을 최근 7일로 당기고 `historyLimitedToDays: 7`을 붙입니다. |
+| 주행 목록·요약, 충전 목록 | 시작 시각을 최근 7일로 당기고 `historyLimitedToDays: 7`을 붙입니다. |
 | 7일 지난 주행 경로 | 402 `{error:'plan_limit', feature:'driveHistoryDays', limit:7}` |
 | 배터리 SOH | 최신 값만 주고(`series: null`, 백분위 없음) `upgradeRequired: true`를 붙입니다. |
 | 알림함 | 경고 코드 안내(`guide`)를 빼고 보냅니다. |
 | 서비스 모드 이동 감지 | 안전 알림 워커가 유료 플랜 차량만 검사합니다. FREE 차량에는 알림을 만들지 않습니다. |
+| 안전 알림 푸시 | 방전(`PHANTOM_DRAIN`)과 미충전 리마인더(`UNPLUGGED_REMINDER`) 중 1종만 보냅니다. 기본은 방전이고, 알림 설정에서 방전을 끄면 미충전 리마인더를 보냅니다. 나머지 1종은 푸시 워커가 `suppressed`로 끝내고 알림함에는 남깁니다. 두 종류를 모두 켜는 `PUT /notification-preferences`는 402 `{error:'plan_limit', feature:'safetyAlertTypes', limit:1}`입니다. |
+| 안전 알림 분석 | 402 `{error:'plan_limit', feature:'safetyAlertAnalysis', limit:0}` |
+| 월간 충전 리포트 | 402 `{error:'plan_limit', feature:'monthlyChargeReport', limit:0}`. 충전 목록은 위 7일 규칙대로 열려 있습니다. |
+| CSV 내보내기 | 402 `{error:'plan_limit', feature:'csvExport', limit:0}` |
+| 데이터 백업 | 402 `{error:'plan_limit', feature:'dataBackup', limit:0}` |
 
 | 항목 | FREE | PRO / FOUNDERS | 서버 적용 |
 |---|---|---|---|
@@ -121,9 +136,11 @@ API 경로는 모두 `/api/v1` 아래에 있습니다. 예외는 Tesla 공개 �
 | SOH | 현재 값만 | 추세와 백분위 포함 | 적용 |
 | 경고 코드 해설 | — | 제공 | 적용 |
 | 서비스 모드 감지 | — | 제공 | 적용 |
-| 안전 알림 유형 | 1종 | 전체 | **미적용**: FREE에 어떤 1종을 줄지 제품 결정이 필요합니다 |
-| 안전 알림 분석 | — | 제공 | **미구현**: 분석 API가 없습니다 |
-| 월간 리포트(공유 카드), CSV 내보내기, 데이터 백업 | — | 제공 | **미구현**: 월별 요약 API만 있고 모두에게 열려 있습니다 |
+| 안전 알림 유형 | 1종 (방전, 방전을 끄면 미충전 리마인더) | 전체 | 적용 |
+| 안전 알림 분석 | — | 제공 | 적용 |
+| 월간 리포트(공유 카드) | — | 제공 | 적용 |
+| CSV 내보내기 (주행·충전) | — | 제공 | 적용 |
+| 데이터 백업 | — | 제공 | 적용 |
 | BLE 위젯, 워치 앱, 얼리 액세스 | 앱 쪽 기능 | | 서버 할 일 없음. 앱은 `GET /me/subscription`의 플랜으로 판단합니다 |
 
 ## 9. 백그라운드 워커

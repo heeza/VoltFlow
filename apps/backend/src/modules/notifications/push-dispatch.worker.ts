@@ -2,6 +2,8 @@ import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@ne
 import { NOTIFICATIONS, PUSH_SENDERS, type NotificationStore, type Outcome, type PendingAlert,
   type Platform, type Preferences } from './notification.store';
 import type { PushSender } from './push-senders';
+import { EntitlementService } from '../subscriptions/entitlement.service';
+import { withinFreeSafetyLimit } from './free-safety-alert';
 
 export function mayPush(prefs: Preferences, type: string, severity: string, at: Date): boolean {
   if (prefs.types[type] === false) return false;
@@ -16,7 +18,8 @@ export class PushDispatchWorker implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
   private running = false;
   constructor(@Inject(NOTIFICATIONS) private readonly db: NotificationStore,
-    @Inject(PUSH_SENDERS) private readonly senders: Record<Platform, PushSender>) {}
+    @Inject(PUSH_SENDERS) private readonly senders: Record<Platform, PushSender>,
+    private readonly entitlements: EntitlementService) {}
 
   onModuleInit() {
     if (process.env.PUSH_ENABLED !== 'true' || process.env.PUSH_WORKER_ENABLED !== 'true') return;
@@ -46,6 +49,10 @@ export class PushDispatchWorker implements OnModuleInit, OnModuleDestroy {
   private async dispatch(alert: PendingAlert): Promise<Outcome> {
     const prefs = await this.db.preferences(alert.userId);
     if (!mayPush(prefs, alert.type, alert.severity, new Date())) return 'suppressed';
+    // The inbox keeps every alert; Free only limits which safety type reaches the lock screen.
+    if (!withinFreeSafetyLimit(prefs, alert.type) && !await this.entitlements.can(alert.userId, 'unlimitedSafetyAlerts')) {
+      return 'suppressed';
+    }
     const devices = await this.db.devices(alert.userId);
     if (!devices.length) return 'no_devices';
     let sent = 0;

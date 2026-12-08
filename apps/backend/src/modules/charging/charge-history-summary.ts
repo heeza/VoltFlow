@@ -4,7 +4,9 @@ import type {
   ChargeSplit,
   MonthlyChargeSummary,
   ProviderChargeSplit,
+  TouBandSplit,
 } from './charge-history.types';
+import { emptyTouBands } from './charge-history.repository';
 
 const KRW_FORMAT = new Intl.NumberFormat('ko-KR');
 
@@ -48,6 +50,18 @@ function providerSplits(items: ChargeHistoryItem[]): ProviderChargeSplit[] {
   return [...byProvider.values()]
     .map((split) => ({ ...finish(split), providerId: split.providerId, providerCode: split.providerCode, providerNameKo: split.providerNameKo }))
     .sort((a, b) => b.costKrw - a.costKrw || (a.providerCode ?? '').localeCompare(b.providerCode ?? ''));
+}
+
+function touSplit(items: ChargeHistoryItem[]): TouBandSplit {
+  const sum = emptyTouBands();
+  for (const item of items) {
+    if (!item.touBands || item.totalCostKrw === null) continue;
+    for (const key of Object.keys(sum) as Array<keyof TouBandSplit>) {
+      sum[key] = { billedKwh: sum[key].billedKwh + item.touBands[key].billedKwh, costKrw: sum[key].costKrw + item.touBands[key].costKrw };
+    }
+  }
+  const done = (band: TouBandSplit['light']) => ({ billedKwh: round(band.billedKwh, 3), costKrw: Math.round(band.costKrw) });
+  return { light: done(sum.light), mid: done(sum.mid), peak: done(sum.peak), flat: done(sum.flat) };
 }
 
 function shareCard(
@@ -107,6 +121,7 @@ export function summarizeMonth(
     gasSavingsKrw: Math.round(gasSavingsKrw),
     averageUnitPriceKrw,
     acDc: { ac: finish(ac), dc: finish(dc) },
+    touBands: touSplit(items),
     providers,
     shareCard: shareCard(month, total, Math.round(gasSavingsKrw), averageUnitPriceKrw, providers),
   };

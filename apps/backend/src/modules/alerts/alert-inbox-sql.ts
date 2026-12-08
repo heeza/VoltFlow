@@ -11,3 +11,15 @@ WHERE e.vehicle_id = $1 AND ($2::boolean IS NULL OR e.is_read <> $2)
   AND ($3::text IS NULL OR e.alert_type = $3)
   AND ($4::timestamptz IS NULL OR (e.created_at,e.id) < ($4::timestamptz,$5::uuid))
 ORDER BY e.created_at DESC, e.id DESC LIMIT $6`;
+
+/** Alerts of one vehicle since $2 for the Pro analysis; drain figures only from PHANTOM_DRAIN metadata. */
+export const ANALYSIS_ROWS_SQL = `
+SELECT e.alert_type AS type,
+       to_char(e.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "createdAt",
+       CASE WHEN e.alert_type = 'PHANTOM_DRAIN' AND jsonb_typeof(e.metadata->'rate_pct_per_hour') = 'number'
+            THEN (e.metadata->>'rate_pct_per_hour')::float8 END AS "ratePctPerHour",
+       CASE WHEN e.alert_type = 'PHANTOM_DRAIN' AND jsonb_typeof(e.metadata->'drop_pct') = 'number'
+            THEN (e.metadata->>'drop_pct')::float8 END AS "dropPct"
+FROM alert_events e
+WHERE e.vehicle_id = $1 AND e.created_at >= $2
+ORDER BY e.created_at DESC, e.id DESC LIMIT $3`;

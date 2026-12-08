@@ -51,7 +51,8 @@ LIMIT $6
 
 /** Every finished session in [$2, $3) for the monthly summary. */
 export const LIST_CHARGES_IN_RANGE_SQL = `
-SELECT ${CHARGE_COLUMNS}
+SELECT ${CHARGE_COLUMNS},
+  c.cost_breakdown->'bands' AS tou_bands
 ${COMPLETED_CHARGES_FROM}
   AND c.ended_at >= $2
   AND c.ended_at < $3

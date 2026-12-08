@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { expect, it, vi } from 'vitest';
+import { entitlementsFor } from './entitlement.fixture';
+import { describe, expect, it, vi } from 'vitest';
 import { NotificationsController } from '../src/modules/notifications/notifications.controller';
 import { InMemoryNotificationStore } from '../src/modules/notifications/notification.store';
 import { PushDispatchWorker, mayPush } from '../src/modules/notifications/push-dispatch.worker';
 
 it('moves a registered token to its new owner and forbids deletion by the old owner', async () => {
-  const api = new NotificationsController(new InMemoryNotificationStore());
+  const api = new NotificationsController(new InMemoryNotificationStore(), entitlementsFor('FREE'));
   const user = randomUUID(), other = randomUUID();
   const input = { platform: 'ios', pushToken: 'test-token' };
   const first = await api.register(user, input);
@@ -17,7 +18,7 @@ it('moves a registered token to its new owner and forbids deletion by the old ow
 });
 
 it('validates user ids, device fields, per-type switches and KST hours', () => {
-  const api = new NotificationsController(new InMemoryNotificationStore());
+  const api = new NotificationsController(new InMemoryNotificationStore(), entitlementsFor('FREE'));
   const user = randomUUID();
   expect(() => api.get('non-uuid')).toThrow();
   for (const body of [null, { platform: 'web', pushToken: 'token' }, { platform: 'ios', pushToken: '\n' }]) {
@@ -48,7 +49,7 @@ it('dispatches a claimed alert once, clears invalid registrations and isolates f
     if (token === 'broken') throw new Error('failure');
     return token === 'stale' ? 'invalid' as const : 'sent' as const;
   });
-  const worker = new PushDispatchWorker(db, { ios: { send }, android: { send } });
+  const worker = new PushDispatchWorker(db, { ios: { send }, android: { send } }, entitlementsFor('FREE'));
   vi.stubEnv('PUSH_ENABLED', 'true');
   try {
     await Promise.all([worker.tick(), worker.tick()]);
@@ -69,7 +70,7 @@ it('leaves the queue alone while push is disabled, then honors preferences and a
   await db.register(userId, { platform: 'android', pushToken: 'registered' });
   await db.put(userId, { types: { PHANTOM_DRAIN: false }, quietHours: null });
   const send = vi.fn();
-  const worker = new PushDispatchWorker(db, { android: { send }, ios: { send } });
+  const worker = new PushDispatchWorker(db, { android: { send }, ios: { send } }, entitlementsFor('FREE'));
   try {
     vi.stubEnv('PUSH_ENABLED', 'false');
     await worker.tick();
@@ -79,4 +80,46 @@ it('leaves the queue alone while push is disabled, then honors preferences and a
     expect([...db.outcomes.values()]).toEqual(['suppressed', 'no_devices']);
     expect(send).not.toHaveBeenCalled();
   } finally { vi.unstubAllEnvs(); }
+});
+
+describe('Free plan safety alert limit (one type)', () => {
+  async function run(plan: 'FREE' | 'PRO', types: Record<string, boolean>) {
+    const db = new InMemoryNotificationStore();
+    const userId = randomUUID();
+    await db.register(userId, { platform: 'ios', pushToken: 'device' });
+    await db.put(userId, { types, quietHours: null });
+    const alert = (type: string) => ({ id: type, userId, vehicleId: randomUUID(), type, severity: 'WARNING', title: 't', body: 'b' });
+    db.pending.push(alert('PHANTOM_DRAIN'), alert('UNPLUGGED_REMINDER'), alert('SERVICE_MODE_MOVE'));
+    const send = vi.fn(async () => 'sent' as const);
+    vi.stubEnv('PUSH_ENABLED', 'true');
+    try { await new PushDispatchWorker(db, { ios: { send }, android: { send } }, entitlementsFor(plan)).tick(); }
+    finally { vi.unstubAllEnvs(); }
+    return Object.fromEntries(db.outcomes);
+  }
+
+  it('pushes only PHANTOM_DRAIN to a Free user by default', async () => {
+    expect(await run('FREE', {})).toEqual({ PHANTOM_DRAIN: 'sent', UNPLUGGED_REMINDER: 'suppressed', SERVICE_MODE_MOVE: 'sent' });
+  });
+
+  it('switches a Free user to UNPLUGGED_REMINDER when PHANTOM_DRAIN is turned off', async () => {
+    expect(await run('FREE', { PHANTOM_DRAIN: false, UNPLUGGED_REMINDER: true }))
+      .toEqual({ PHANTOM_DRAIN: 'suppressed', UNPLUGGED_REMINDER: 'sent', SERVICE_MODE_MOVE: 'sent' });
+  });
+
+  it('keeps a downgraded user with both switches on at one type, and leaves Pro unaffected', async () => {
+    expect(await run('FREE', { PHANTOM_DRAIN: true, UNPLUGGED_REMINDER: true }))
+      .toMatchObject({ PHANTOM_DRAIN: 'sent', UNPLUGGED_REMINDER: 'suppressed' });
+    expect(await run('PRO', {})).toEqual({ PHANTOM_DRAIN: 'sent', UNPLUGGED_REMINDER: 'sent', SERVICE_MODE_MOVE: 'sent' });
+  });
+
+  it('answers 402 when a Free user enables both safety types and saves the same body for Pro', async () => {
+    const body = { types: { PHANTOM_DRAIN: true, UNPLUGGED_REMINDER: true } };
+    const user = randomUUID();
+    await expect(new NotificationsController(new InMemoryNotificationStore(), entitlementsFor('FREE')).put(user, body))
+      .rejects.toMatchObject({ status: 402, response: { error: 'plan_limit', feature: 'safetyAlertTypes', limit: 1 } });
+    await expect(new NotificationsController(new InMemoryNotificationStore(), entitlementsFor('FREE'))
+      .put(user, { types: { PHANTOM_DRAIN: false, UNPLUGGED_REMINDER: true } })).resolves.toBeTruthy();
+    await expect(new NotificationsController(new InMemoryNotificationStore(), entitlementsFor('PRO')).put(user, body))
+      .resolves.toEqual({ types: body.types, quietHours: null });
+  });
 });

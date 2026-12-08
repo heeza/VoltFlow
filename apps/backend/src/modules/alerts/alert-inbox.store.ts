@@ -1,5 +1,7 @@
 import type { Pool } from 'pg';
-import { INBOX_SQL } from './alert-inbox-sql';
+import { ANALYSIS_ROWS_SQL, INBOX_SQL } from './alert-inbox-sql';
+import { MAX_ANALYSIS_ROWS, type AlertAnalysisRow } from './alert-analysis';
+import { PHANTOM_DRAIN_ALERT_TYPE } from './safety-alerts';
 
 export const ALERT_INBOX = Symbol('ALERT_INBOX');
 
@@ -25,6 +27,8 @@ export interface AlertInbox {
   list(vehicle: string, query: InboxQuery): Promise<AlertItem[]>;
   read(vehicle: string, ids: string[] | null): Promise<number>;
   count(user: string): Promise<number>;
+  /** Newest first, at most MAX_ANALYSIS_ROWS. */
+  analysisRows(vehicle: string, fromIso: string): Promise<AlertAnalysisRow[]>;
 }
 
 export class PostgresAlertInbox implements AlertInbox {
@@ -44,6 +48,9 @@ export class PostgresAlertInbox implements AlertInbox {
       JOIN vehicles v ON v.id = e.vehicle_id JOIN tesla_accounts a ON a.id = v.tesla_account_id
       WHERE a.user_id = $1 AND NOT e.is_read`, [user]);
     return Number(rows[0].n);
+  }
+  async analysisRows(vehicle: string, fromIso: string) {
+    return (await this.db.query<AlertAnalysisRow>(ANALYSIS_ROWS_SQL, [vehicle, fromIso, MAX_ANALYSIS_ROWS])).rows;
   }
 }
 
@@ -66,5 +73,16 @@ export class InMemoryAlertInbox implements AlertInbox {
 
   async count(user: string) {
     return this.items.filter(i => !i.isRead && this.owners.get(i.vehicleId) === user).length;
+  }
+
+  async analysisRows(vehicle: string, fromIso: string) {
+    const drain = (i: AlertItem, key: string) => {
+      const value = i.type === PHANTOM_DRAIN_ALERT_TYPE ? i.metadata?.[key] : null;
+      return typeof value === 'number' ? value : null;
+    };
+    return this.items.filter(i => i.vehicleId === vehicle && i.createdAt >= fromIso)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, MAX_ANALYSIS_ROWS)
+      .map(i => ({ type: i.type, createdAt: i.createdAt,
+        ratePctPerHour: drain(i, 'rate_pct_per_hour'), dropPct: drain(i, 'drop_pct') }));
   }
 }

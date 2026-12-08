@@ -1,4 +1,5 @@
 import { HttpException, Inject, Injectable } from '@nestjs/common';
+import { MAX_EXPORT_ROWS, toCsv } from '../common/csv';
 import { planLimitError } from '../subscriptions/plan-limit.error';
 import { EntitlementService } from '../subscriptions/entitlement.service';
 import { toDriveItem, toDriveSummary, type DriveItem, type DriveSummary } from './drives-mapper';
@@ -67,7 +68,22 @@ export class DrivesService {
     const points = await this.store.loadPathPoints(vehicleId, driveId, MAX_PATH_POINTS);
     return { driveId, points: toTuplePoints(points), polyline: encodePolyline(points.map((p) => [p.lat, p.lng])) };
   }
+
+  /** Pro only. `range` comes from parseExportRange, so both ends are set and at most 366 days apart. */
+  async exportCsv(userId: string, vehicleId: string, range: { from: string; to: string }): Promise<string> {
+    if (!(await this.entitlements.can(userId, 'csvExport'))) throw planLimitError('csvExport', 0);
+    const rows = await this.store.listDrives({ vehicleId, ...range, cursor: null, limit: MAX_EXPORT_ROWS });
+    return toCsv(DRIVE_CSV_HEADER, rows.map(toDriveItem).map((d) => [
+      d.startedAt, d.endedAt, d.durationMin, d.distanceKm, d.startSoc, d.endSoc, d.socUsed,
+      d.energyUsedKwh, d.efficiencyWhPerKm, d.avgOutsideTempC, d.startLat, d.startLng, d.endLat, d.endLng,
+    ]));
+  }
 }
+
+const DRIVE_CSV_HEADER = [
+  '시작 시각', '종료 시각', '주행 시간(분)', '거리(km)', '시작 SOC(%)', '종료 SOC(%)', '사용 SOC(%)',
+  '사용 전력(kWh)', '전비(Wh/km)', '평균 외기온(°C)', '출발 위도', '출발 경도', '도착 위도', '도착 경도',
+];
 
 function toTuplePoints(points: PathPoint[]): Array<[number, number, string]> {
   return points.map((point) => [point.lat, point.lng, point.ts]);
