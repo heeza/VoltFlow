@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ChargeCostService, TariffBand } from '../src/modules/charging/charge-cost.service';
-import { NavBridgeService } from '../src/modules/nav-bridge/nav-bridge.service';
+import { parseSharedInput } from '../src/modules/nav-bridge/share-text.parser';
 import { AutomationEvaluatorService } from '../src/modules/automation/automation-evaluator.service';
 
 describe('ChargeCostService (한국형 TOU 충전비 자동 정산)', () => {
@@ -32,10 +32,8 @@ describe('ChargeCostService (한국형 TOU 충전비 자동 정산)', () => {
 });
 
 describe('NavBridgeService (국내 내비게이션 링크 파서)', () => {
-  const service = new NavBridgeService();
-
   it('티맵 공유 URL에서 목표 좌표와 장소명을 추출한다', () => {
-    const res = service.parseSharedInput(
+    const res = parseSharedInput(
       'https://s.tmap.co.kr/route?goalX=127.0276&goalY=37.4979&goalName=강남역',
     );
     expect(res.source).toBe('TMAP');
@@ -45,14 +43,14 @@ describe('NavBridgeService (국내 내비게이션 링크 파서)', () => {
   });
 
   it('카카오맵 공유 URL을 인식한다', () => {
-    const res = service.parseSharedInput('https://map.kakao.com/?q=판교역&lat=37.3947&lng=127.1112');
+    const res = parseSharedInput('https://map.kakao.com/?q=판교역&lat=37.3947&lng=127.1112');
     expect(res.source).toBe('KAKAO');
     expect(res.lat).toBe(37.3947);
     expect(res.lng).toBe(127.1112);
   });
 
   it('직접 입력된 위경도 문자열을 파싱한다', () => {
-    const res = service.parseSharedInput('37.5665, 126.9780');
+    const res = parseSharedInput('37.5665, 126.9780');
     expect(res.source).toBe('COORDINATES');
     expect(res.lat).toBe(37.5665);
     expect(res.lng).toBe(126.978);
