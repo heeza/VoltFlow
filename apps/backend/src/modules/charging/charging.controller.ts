@@ -10,6 +10,7 @@ import {
 export class ChargingController {
   constructor(private readonly chargeCostService: ChargeCostService) {}
 
+  /** Legacy presets. Current tariff rows are available at GET /kr-charging/providers. */
   @Get('kr-providers')
   getKoreanProviders() {
     return [
