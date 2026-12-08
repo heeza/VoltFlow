@@ -12,10 +12,11 @@ import { NavBridgeService } from './modules/nav-bridge/nav-bridge.service';
 import { TempKeysModule } from './modules/temp-keys/temp-keys.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { TeslaModule } from './modules/tesla/tesla.module';
+import { UsersModule } from './modules/users/users.module';
 import { VehiclesModule } from './modules/vehicles/vehicles.module';
 
 @Module({
-  imports: [AuthModule, DatabaseModule, ChargingModule, TeslaModule, AlertsModule, VehiclesModule, DrivesModule, BatteryHealthModule, TempKeysModule, AutomationModule, NotificationsModule],
+  imports: [AuthModule, DatabaseModule, ChargingModule, TeslaModule, AlertsModule, VehiclesModule, DrivesModule, BatteryHealthModule, TempKeysModule, AutomationModule, NotificationsModule, UsersModule],
   controllers: [HealthController, NavBridgeController],
   providers: [NavBridgeService],
 })
