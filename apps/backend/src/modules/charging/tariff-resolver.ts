@@ -8,10 +8,11 @@ const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
  * Supercharger tariff matches. Every settlement that uses them is flagged
  * `needsReview` and is meant to be replaced by the 공공데이터 sync.
  */
+// 환경부 public member price (ev.or.kr, checked 2026-12-08) and Tesla Korea Supercharger (339).
 export const FALLBACK_PRICE_KRW: Record<'AC_SLOW' | 'DC_FAST' | 'SUPERCHARGER', number> = {
-  AC_SLOW: 240,
-  DC_FAST: 350,
-  SUPERCHARGER: 375,
+  AC_SLOW: 295,
+  DC_FAST: 348.4,
+  SUPERCHARGER: 339,
 };
 
 /** KST hour (0-23) of an ISO timestamp, or null when the timestamp is unusable. */

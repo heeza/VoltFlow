@@ -220,7 +220,6 @@ describe('API authentication over HTTP', () => {
       '/api/v1/vehicles/demo-1/state',
       '/api/v1/vehicles/demo-1/virtual-key',
       '/api/v1/auth/tesla/authorize',
-      '/api/v1/charging/kr-providers',
       '/api/v1/kr-charging/providers',
       '/api/v1/locations',
       '/api/v1/vehicles/demo-1/charges',
@@ -258,9 +257,6 @@ describe('API authentication over HTTP', () => {
     expect(locations.status).toBe(200);
     expect(await locations.json()).toEqual([]);
 
-    const presets = await fetch(`${base}/api/v1/charging/kr-providers`, { headers });
-    expect(presets.status).toBe(200);
-    expect(await presets.json()).toContainEqual({ code: 'KEPCO', nameKo: '한국전력(KEPCO)', defaultAcOffPeakKrw: 215 });
   });
 
   it('accepts a valid token and keeps health, OAuth callback and the public key open', async () => {

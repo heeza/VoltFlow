@@ -125,7 +125,7 @@ describe('Charge settlement', () => {
 
     expect(outcome.tariff.source).toBe('DEFAULT');
     expect(outcome.tariff.needsReview).toBe(true);
-    expect(outcome.totalCostKrw).toBe(15 * 240);
+    expect(outcome.totalCostKrw).toBe(15 * 295);
   });
 
   it('falls back to a single slice when no energy samples exist', async () => {
@@ -135,7 +135,7 @@ describe('Charge settlement', () => {
 
     expect(outcome.flags).toContain('no_hourly_samples');
     expect(outcome.slices).toEqual([{ hourKst: 21, energyAddedKwh: 13.5 }]);
-    expect(outcome.totalCostKrw).toBe(15 * 240);
+    expect(outcome.totalCostKrw).toBe(15 * 295);
   });
 
   it('scales the hourly split when telemetry missed part of the session', async () => {

@@ -51,7 +51,7 @@ npm run start:dev
 - 인증: `.env`의 `VOLTFLOW_AUTH_SECRET`(32자 이상)을 채우고 `npm run build && npm run auth:issue-token -- demo-user`로 Bearer 토큰을 발급한다. 자세한 내용은 [docs/05](docs/05-tesla-live-integration-runbook.md) 3절.
 - 헬스 체크(공개): `GET http://localhost:3000/api/v1/health`
 - 내 차량 목록 (토큰 필요): `GET http://localhost:3000/api/v1/vehicles` → 차량 상태(Sleep Guard): `GET /api/v1/vehicles/{vehicleId}/state`
-- 한국 충전 사업자 프리셋 (토큰 필요): `GET http://localhost:3000/api/v1/charging/kr-providers`
+- 한국 충전 사업자와 현재 요금표 (토큰 필요): `GET http://localhost:3000/api/v1/kr-charging/providers`
 
 ## 4. Tesla live integration scaffolding
 
