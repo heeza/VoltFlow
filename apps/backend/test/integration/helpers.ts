@@ -61,3 +61,11 @@ export function requireOrSkip(name: string, reachable: boolean): void {
     throw new Error(`${name} is not reachable but INTEGRATION_REQUIRED=1 (start it with: cd infra && docker compose up -d)`);
   }
 }
+
+/** Plan limits are enforced per user; tests of non-quota behaviour run as an active PRO subscriber. */
+export async function grantPro(pool: Pool, userId: string): Promise<void> {
+  await pool.query(
+    `INSERT INTO subscriptions (user_id, plan_code, expires_at) VALUES ($1, 'pro_monthly', now() + interval '1 day')`,
+    [userId],
+  );
+}

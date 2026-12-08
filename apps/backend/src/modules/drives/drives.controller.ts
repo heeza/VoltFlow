@@ -1,4 +1,5 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
+import { CurrentUserId } from '../auth/current-user.decorator';
 import { decodeCursor, parseDateRange, parseDriveId, parseLimit, parseVehicleId } from './drives-query';
 import { DrivesService } from './drives.service';
 
@@ -8,6 +9,7 @@ export class DrivesController {
 
   @Get(':vehicleId/drives')
   async list(
+    @CurrentUserId() userId: string,
     @Param('vehicleId') vehicleId: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
@@ -15,6 +17,7 @@ export class DrivesController {
     @Query('cursor') cursor?: string,
   ) {
     return this.drives.list(
+      userId,
       parseVehicleId(vehicleId),
       parseDateRange(from, to),
       parseLimit(limit),
@@ -24,15 +27,20 @@ export class DrivesController {
 
   @Get(':vehicleId/drives/summary')
   async summary(
+    @CurrentUserId() userId: string,
     @Param('vehicleId') vehicleId: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
   ) {
-    return this.drives.summarize(parseVehicleId(vehicleId), parseDateRange(from, to));
+    return this.drives.summarize(userId, parseVehicleId(vehicleId), parseDateRange(from, to));
   }
 
   @Get(':vehicleId/drives/:driveId/path')
-  async path(@Param('vehicleId') vehicleId: string, @Param('driveId') driveId: string) {
-    return this.drives.path(parseVehicleId(vehicleId), parseDriveId(driveId));
+  async path(
+    @CurrentUserId() userId: string,
+    @Param('vehicleId') vehicleId: string,
+    @Param('driveId') driveId: string,
+  ) {
+    return this.drives.path(userId, parseVehicleId(vehicleId), parseDriveId(driveId));
   }
 }

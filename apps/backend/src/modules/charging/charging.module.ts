@@ -1,8 +1,9 @@
-import { PublicDataModule } from '../public-data/public-data.module';
 import { Module } from '@nestjs/common';
+import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 import type { Pool } from 'pg';
 import { POSTGRES_POOL } from '../../database/database.tokens';
 import { LocationsModule } from '../locations/locations.module';
+import { PublicDataModule } from '../public-data/public-data.module';
 import { ChargeCostService } from './charge-cost.service';
 import { ChargeSettlementWorker } from './charge-settlement.worker';
 import { InMemoryChargeSettlementStore, PostgresChargeSettlementStore } from './charge-settlement.repository';
@@ -19,7 +20,7 @@ import { KrChargingProviderService } from './kr-charging-provider.service';
 @Module({
   // LocationsModule is imported (not only registered in AppModule) because the manual
   // tariff correction saves a location preset through LocationsService.
-  imports: [LocationsModule, PublicDataModule],
+  imports: [SubscriptionsModule, LocationsModule, PublicDataModule],
   controllers: [ChargingController, ChargeHistoryController, ChargeTariffController, KrChargingController],
   providers: [
     ChargeCostService,

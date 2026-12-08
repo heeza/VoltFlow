@@ -1,4 +1,7 @@
 import { createHash, randomBytes } from 'crypto';
+import { planLimitError } from '../subscriptions/plan-limit.error';
+import { ENTITLEMENTS } from '../subscriptions/entitlements';
+import { EntitlementService } from '../subscriptions/entitlement.service';
 import { HttpException } from '@nestjs/common';
 import { TeslaCommandService } from '../tesla/commands/tesla-command.service';
 import { TempKeyRateLimiter } from './temp-key-rate-limiter';
@@ -28,11 +31,15 @@ export class TempKeysService {
     private readonly tesla: TeslaCommandService,
     private readonly limiter: TempKeyRateLimiter,
     private readonly publicBaseUrl: string,
+    private readonly entitlements: EntitlementService,
   ) {}
 
   async create(userId: string, vehicleId: string, input: CreateTempKey) {
+    const repository = this.repository;
+    const limit = ENTITLEMENTS[await this.entitlements.planFor(userId)].temporaryKeysPerMonth;
     const token = randomBytes(32).toString('base64url');
-    const created = await this.repository.create(userId, vehicleId, hashToken(token), input);
+    const created = await repository.create(userId, vehicleId, hashToken(token), input, limit);
+    if (created === 'plan_limit') throw planLimitError('temporaryKeysPerMonth', limit);
     if (!created) throw new HttpException({ error: 'vehicle_not_found' }, 404);
     if (created === 'limit') throw new HttpException({ error: 'temp_key_limit_reached' }, 409);
     return { ...created, token, shareUrl: `${this.publicBaseUrl}/k/${token}` };

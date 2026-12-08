@@ -1,3 +1,4 @@
+import { entitlementsFor, TEST_USER_ID } from '../entitlement.fixture';
 import { randomUUID } from 'crypto';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -58,7 +59,7 @@ describe.skipIf(!reachable)('Drives against Postgres/PostGIS', () => {
 
   beforeAll(async () => {
     pool = new Pool({ connectionString: DATABASE_URL, max: 4, application_name: 'voltflow-itest' });
-    service = new DrivesService(new PostgresDrivesStore(pool));
+    service = new DrivesService(new PostgresDrivesStore(pool), entitlementsFor('PRO'));
     await pool.query('INSERT INTO users (id, email, auth_provider) VALUES ($1, $2, $3)', [
       userId,
       `${testId('itest-')}@example.invalid`,
@@ -104,7 +105,7 @@ describe.skipIf(!reachable)('Drives against Postgres/PostGIS', () => {
   });
 
   it('lists completed drives newest first with derived energy and efficiency', async () => {
-    const page = await service.list(vehicleId, { from: null, to: null }, 20, null);
+    const page = await service.list(TEST_USER_ID, vehicleId, { from: null, to: null }, 20, null);
     expect(page.items.map((item) => item.startedAt)).toEqual([at(240), at(120), at(0)]);
     expect(page.items[0]).toMatchObject({
       distanceKm: 50,
@@ -122,8 +123,8 @@ describe.skipIf(!reachable)('Drives against Postgres/PostGIS', () => {
   });
 
   it('pages with a keyset cursor without repeating or skipping a drive', async () => {
-    const first = await service.list(vehicleId, { from: null, to: null }, 2, null);
-    const second = await service.list(vehicleId, { from: null, to: null }, 2, decodeCursor(first.nextCursor!));
+    const first = await service.list(TEST_USER_ID, vehicleId, { from: null, to: null }, 2, null);
+    const second = await service.list(TEST_USER_ID, vehicleId, { from: null, to: null }, 2, decodeCursor(first.nextCursor!));
     expect(first.items).toHaveLength(2);
     expect(second.items.map((item) => item.startedAt)).toEqual([at(0)]);
     expect(second.nextCursor).toBeNull();
@@ -131,15 +132,15 @@ describe.skipIf(!reachable)('Drives against Postgres/PostGIS', () => {
 
   it('filters by date range and summarises the same rows', async () => {
     const range = parseDateRange(at(100), at(250));
-    const page = await service.list(vehicleId, range, 20, null);
+    const page = await service.list(TEST_USER_ID, vehicleId, range, 20, null);
     expect(page.items.map((item) => item.startedAt)).toEqual([at(240), at(120)]);
 
-    const summary = await service.summarize(vehicleId, range);
+    const summary = await service.summarize(TEST_USER_ID, vehicleId, range);
     expect(summary).toEqual({ driveCount: 2, totalDistanceKm: 100, totalEnergyKwh: 30, avgEfficiencyWhPerKm: 300 });
   });
 
   it('returns a downsampled path with timestamps and a polyline', async () => {
-    const path = await service.path(vehicleId, driveIds[0]);
+    const path = await service.path(TEST_USER_ID, vehicleId, driveIds[0]);
     expect(path.points.length).toBeGreaterThan(1);
     expect(path.points.length).toBeLessThanOrEqual(500);
     expect(path.points[0]).toEqual([37.5, 127, at(0)]);
@@ -148,7 +149,7 @@ describe.skipIf(!reachable)('Drives against Postgres/PostGIS', () => {
   });
 
   it('answers 404 for a drive of another vehicle', async () => {
-    await expect(service.path(vehicleId, OTHER_DRIVE_ID)).rejects.toMatchObject({
+    await expect(service.path(TEST_USER_ID, vehicleId, OTHER_DRIVE_ID)).rejects.toMatchObject({
       response: { error: 'drive_not_found' },
       status: 404,
     });

@@ -12,7 +12,7 @@ import { PostgresAutomationStore } from '../../src/modules/automation/automation
 import { TeslaCommandService } from '../../src/modules/tesla/commands/tesla-command.service';
 import type { HttpTransport } from '../../src/modules/tesla/http/http-transport';
 import { loadTeslaConfig } from '../../src/modules/tesla/tesla.config';
-import { probePostgres, requireOrSkip, testId } from './helpers';
+import { grantPro, probePostgres, requireOrSkip, testId } from './helpers';
 
 const databaseUrl = process.env.INTEGRATION_DATABASE_URL;
 const reachable = await probePostgres(databaseUrl);
@@ -36,6 +36,7 @@ class TestAutomationStore extends PostgresAutomationStore {
 describe.skipIf(!reachable)('automation against Nest and Postgres/PostGIS', () => {
   const user = randomUUID();
   const otherUser = randomUUID();
+  const freeUser = randomUUID();
   const secret = randomBytes(32).toString('hex');
   let vehicleId: string;
   let otherVehicleId: string;
@@ -113,6 +114,8 @@ describe.skipIf(!reachable)('automation against Nest and Postgres/PostGIS', () =
     pool = new Pool({ connectionString: databaseUrl });
     vehicleId = await createVehicle(await createAccount(user));
     otherVehicleId = await createVehicle(await createAccount(otherUser));
+    await grantPro(pool, user);
+    await grantPro(pool, otherUser);
     app = await NestFactory.create(TestModule, { logger: false, abortOnError: false });
     app.setGlobalPrefix('api/v1');
     await app.listen(0, '127.0.0.1');
@@ -122,7 +125,7 @@ describe.skipIf(!reachable)('automation against Nest and Postgres/PostGIS', () =
   afterAll(async () => {
     try {
       await app?.close();
-      if (pool) await pool.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [[user, otherUser]]);
+      if (pool) await pool.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [[user, otherUser, freeUser]]);
     } finally {
       await pool?.end();
       vi.unstubAllEnvs();
@@ -149,6 +152,22 @@ describe.skipIf(!reachable)('automation against Nest and Postgres/PostGIS', () =
       request('POST', '', schedule, otherUser, otherVehicleId),
     ));
     expect(responses.map(({ status }) => status).sort()).toEqual([...Array(20).fill(201), 409]);
+  });
+
+  it('limits a Free account to one rule across its vehicles, even under concurrent creates', async () => {
+    const account = await createAccount(freeUser);
+    const [first, second] = [await createVehicle(account), await createVehicle(account)];
+    const responses = await Promise.all([first, second].map((vehicle) =>
+      request('POST', '', schedule, freeUser, vehicle),
+    ));
+    expect(responses.map(({ status }) => status).sort()).toEqual([201, 402]);
+    const blocked = responses.find(({ status }) => status === 402)!;
+    expect(await blocked.json()).toEqual({ error: 'plan_limit', feature: 'automationRules', limit: 1 });
+    expect((await request('POST', '', schedule, freeUser, first)).status).toBe(402);
+    const { rows: [{ count }] } = await pool.query(
+      'SELECT count(*)::int AS count FROM automation_rules WHERE vehicle_id = ANY($1::uuid[])', [[first, second]],
+    );
+    expect(count).toBe(1);
   });
 
   it('evaluates GPS transitions across partial samples and successive worker instances', async () => {

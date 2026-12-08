@@ -12,13 +12,21 @@ export class ChargeHistoryController {
   constructor(private readonly history: ChargeHistoryService) {}
 
   @Get(':vehicleId/charges')
-  listCharges(@Param('vehicleId') vehicleId: string, @Query() query: Record<string, unknown>) {
-    return this.history.listCharges(vehicleId, query);
+  listCharges(
+    @CurrentUserId() userId: string,
+    @Param('vehicleId') vehicleId: string,
+    @Query() query: Record<string, unknown>,
+  ) {
+    return this.history.listCharges(userId, vehicleId, query);
   }
 
   @Get(':vehicleId/charges/monthly-summary')
-  monthlySummary(@Param('vehicleId') vehicleId: string, @Query('month') month: unknown) {
-    return this.history.monthlySummary(vehicleId, month);
+  monthlySummary(
+    @CurrentUserId() userId: string,
+    @Param('vehicleId') vehicleId: string,
+    @Query('month') month: unknown,
+  ) {
+    return this.history.monthlySummary(userId, vehicleId, month);
   }
 }
 

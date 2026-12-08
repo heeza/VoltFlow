@@ -1,3 +1,4 @@
+import { entitlementsFor } from '../entitlement.fixture';
 import { randomUUID } from 'node:crypto';
 import { Pool, type PoolClient } from 'pg';
 import { afterAll, beforeAll, expect, it } from 'vitest';
@@ -17,7 +18,7 @@ const pool = new Pool({ connectionString: url });
 const user = randomUUID(), other = randomUUID();
 const vehicle = randomUUID(), second = randomUUID(), foreign = randomUUID();
 const queueVehicle = randomUUID(), serviceVehicle = randomUUID();
-const inbox = new AlertInboxController(new PostgresAlertInbox(pool));
+const inbox = new AlertInboxController(new PostgresAlertInbox(pool), entitlementsFor('PRO'));
 const notifications = new PostgresNotificationStore(pool);
 
 async function makeUser(id: string, cars: string[]) {
@@ -54,8 +55,8 @@ integration('pages timestamp ties at microsecond precision and scopes dictionary
   await insertAlert(second, 'OTHER', ts);
   const someoneElse = await insertAlert(foreign, 'OTHER', ts);
   expect(await inbox.count(user)).toEqual({ count: 4 });
-  const first = await inbox.list(vehicle, { limit: '1', unread: 'true' });
-  const next = await inbox.list(vehicle, { cursor: first.nextCursor, limit: '2' });
+  const first = await inbox.list(user, vehicle, { limit: '1', unread: 'true' });
+  const next = await inbox.list(user, vehicle, { cursor: first.nextCursor, limit: '2' });
   const items = [...first.items, ...next.items];
   expect(items.map(i => i.id)).toEqual([...([known, unknown].sort().reverse()), older]);
   expect(next.nextCursor).toBeNull();
@@ -63,7 +64,7 @@ integration('pages timestamp ties at microsecond precision and scopes dictionary
   expect(items.find(i => i.id === unknown)).toMatchObject({ severity: 'INFO', guide: null });
   expect(items[2]).toMatchObject({ title: 'original title', guide: null });
   expect(await inbox.read(vehicle, { ids: [known, someoneElse] })).toEqual({ updated: 1 });
-  expect((await inbox.list(vehicle, { type: 'VEHICLE_ALERT_CODE', unread: 'false' })).items.map(i => i.id)).toEqual([known]);
+  expect((await inbox.list(user, vehicle, { type: 'VEHICLE_ALERT_CODE', unread: 'false' })).items.map(i => i.id)).toEqual([known]);
   expect(await inbox.read(vehicle, { all: true })).toEqual({ updated: 2 });
   expect(await inbox.count(user)).toEqual({ count: 1 });
   expect(await inbox.count(other)).toEqual({ count: 1 });

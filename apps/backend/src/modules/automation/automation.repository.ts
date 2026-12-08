@@ -2,7 +2,8 @@ import { randomUUID } from 'crypto';
 import type { Pool, PoolClient } from 'pg';
 import { LOAD_VEHICLE_STATE_SQL } from '../tesla/telemetry/telemetry-sql';
 import {
-  geofenceTransitionSql, insertRuleSql, notifySql, recordEvaluationSql, updateRuleSql, vehicleContextSql, vehicleEventSql,
+  geofenceTransitionSql, insertRuleSql, lockRuleOwnerSql, lockRuleVehicleSql, notifySql, recordEvaluationSql,
+  ruleOwnerCapReachedSql, updateRuleSql, vehicleContextSql, vehicleEventSql,
 } from './automation-sql';
 import type { ActionOutcome, AutomationRule, AutomationRun, RuleSpec, StoredVehicleContext } from './automation.types';
 
@@ -11,7 +12,7 @@ export const AUTOMATION_STORE = Symbol('AUTOMATION_STORE');
 export interface AutomationStore {
   list(vehicleId: string): Promise<AutomationRule[]>;
   find(ruleId: string, vehicleId?: string): Promise<AutomationRule | undefined>;
-  create(vehicleId: string, spec: RuleSpec): Promise<AutomationRule | undefined>;
+  create(userId: string, vehicleId: string, spec: RuleSpec, limit: number): Promise<AutomationRule | 'plan_limit' | undefined>;
   update(rule: AutomationRule, spec: RuleSpec): Promise<AutomationRule | undefined>;
   remove(vehicleId: string, ruleId: string): Promise<boolean>;
   ownsLocation(userId: string, locationId: string): Promise<boolean>;
@@ -55,12 +56,20 @@ export class PostgresAutomationStore implements AutomationStore {
     )).rows[0];
   }
 
-  async create(vehicleId: string, spec: RuleSpec): Promise<AutomationRule | undefined> {
+  async create(userId: string, vehicleId: string, spec: RuleSpec, limit: number): Promise<AutomationRule | 'plan_limit' | undefined> {
     const client = await this.pool.connect();
     let discard = false;
     try {
-      await client.query('BEGIN');
-      await client.query("SELECT pg_advisory_xact_lock(hashtextextended('automation-vehicle:' || $1::text, 0))", [vehicleId]);
+      await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+      await client.query(lockRuleOwnerSql, [userId]);
+      await client.query(lockRuleVehicleSql, [vehicleId]);
+      if (Number.isFinite(limit)) {
+        const { rows: [quota] } = await client.query<{ reached: boolean }>(ruleOwnerCapReachedSql, [userId, limit]);
+        if (quota.reached) {
+          await client.query('COMMIT');
+          return 'plan_limit';
+        }
+      }
       const result = await client.query<AutomationRule>(insertRuleSql, [vehicleId, ...ruleValues(spec)]);
       await client.query('COMMIT');
       return result.rows[0];
@@ -164,6 +173,7 @@ export class PostgresAutomationStore implements AutomationStore {
 
 export class InMemoryAutomationStore implements AutomationStore {
   private readonly rules = new Map<string, AutomationRule>();
+  private readonly owners = new Map<string, string>();
   private readonly runs = new Map<string, AutomationRun>();
   private readonly locks = new Set<string>();
   readonly notifications = new Map<string, string>();
@@ -177,13 +187,18 @@ export class InMemoryAutomationStore implements AutomationStore {
     if (vehicleId === undefined || rule?.vehicle_id === vehicleId) return rule;
   }
 
-  async create(vehicleId: string, spec: RuleSpec): Promise<AutomationRule | undefined> {
-    if ([...this.rules.values()].filter((rule) => rule.vehicle_id === vehicleId).length >= 20) return;
+  async create(userId: string, vehicleId: string, spec: RuleSpec, limit: number): Promise<AutomationRule | 'plan_limit' | undefined> {
+    const rules = [...this.rules.values()];
+    if (Number.isFinite(limit) && rules.filter((rule) => this.owners.get(rule.id) === userId).length >= limit) {
+      return 'plan_limit';
+    }
+    if (rules.filter((rule) => rule.vehicle_id === vehicleId).length >= 20) return;
     const rule = {
       ...spec, id: randomUUID(), vehicle_id: vehicleId, created_at: new Date(),
       last_evaluated_at: null, last_triggered_at: null,
     };
     this.rules.set(rule.id, rule);
+    this.owners.set(rule.id, userId);
     return rule;
   }
 
@@ -213,6 +228,7 @@ export class InMemoryAutomationStore implements AutomationStore {
     for (const [id, run] of this.runs) {
       if (run.rule_id === ruleId) this.runs.delete(id);
     }
+    this.owners.delete(ruleId);
     return this.rules.delete(ruleId);
   }
 

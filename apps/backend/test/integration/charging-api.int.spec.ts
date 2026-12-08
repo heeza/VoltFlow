@@ -1,3 +1,4 @@
+import { entitlementsFor, TEST_USER_ID } from '../entitlement.fixture';
 import { randomUUID } from 'crypto';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -59,7 +60,7 @@ describe.skipIf(!reachable)('Charging history, tariffs and saved locations again
   beforeAll(async () => {
     pool = new Pool({ connectionString: DATABASE_URL, max: 4, application_name: 'voltflow-itest' });
     historyStore = new PostgresChargeHistoryStore(pool);
-    history = new ChargeHistoryService(historyStore);
+    history = new ChargeHistoryService(historyStore, entitlementsFor('PRO'));
     locations = new LocationsService(new PostgresSavedLocationStore(pool));
     vehicleId = await createVehicle(ownerId);
     const strangerVehicleId = await createVehicle(strangerId);
@@ -97,27 +98,27 @@ describe.skipIf(!reachable)('Charging history, tariffs and saved locations again
   });
 
   it('lists only completed sessions for the vehicle and applies the KST day filter', async () => {
-    const page = await history.listCharges(vehicleId, {});
+    const page = await history.listCharges(TEST_USER_ID, vehicleId, {});
     expect(page.items.map((charge) => charge.chargeId)).toEqual([nextMonthId, dcId, acId, unsettledId, previousMonthId]);
     expect(page.items[2]).toMatchObject({ lat: 37.5665, lng: 126.978, providerCode: 'KEPCO', totalCostKrw: 2000 });
 
-    const filtered = await history.listCharges(vehicleId, { from: '2026-03-15', to: '2026-03-15' });
+    const filtered = await history.listCharges(TEST_USER_ID, vehicleId, { from: '2026-03-15', to: '2026-03-15' });
     expect(filtered.items.map((charge) => charge.chargeId)).toEqual([dcId, acId]);
   });
 
   it('continues across sessions sharing a microsecond-precision end time', async () => {
-    const first = await history.listCharges(vehicleId, { limit: '2' });
+    const first = await history.listCharges(TEST_USER_ID, vehicleId, { limit: '2' });
     expect(first.items.map((charge) => charge.chargeId)).toEqual([nextMonthId, dcId]);
     expect(first.nextCursor).toEqual(expect.any(String));
 
-    const second = await history.listCharges(vehicleId, { limit: '3', cursor: first.nextCursor });
+    const second = await history.listCharges(TEST_USER_ID, vehicleId, { limit: '3', cursor: first.nextCursor });
     expect(second.items.map((charge) => charge.chargeId)).toEqual([acId, unsettledId, previousMonthId]);
     expect(second.nextCursor).toEqual(expect.any(String));
-    await expect(history.listCharges(vehicleId, { cursor: second.nextCursor })).resolves.toEqual({ items: [], nextCursor: null });
+    await expect(history.listCharges(TEST_USER_ID, vehicleId, { cursor: second.nextCursor })).resolves.toEqual({ items: [], nextCursor: null });
   });
 
   it('summarizes completed sessions in the half-open KST month', async () => {
-    const summary = await history.monthlySummary(vehicleId, '2026-03');
+    const summary = await history.monthlySummary(TEST_USER_ID, vehicleId, '2026-03');
     expect(summary).toMatchObject({
       from: MONTH_START,
       to: NEXT_MONTH,
