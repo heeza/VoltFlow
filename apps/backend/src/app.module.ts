@@ -3,7 +3,7 @@ import { DatabaseModule } from './database/database.module';
 import { AlertsModule } from './modules/alerts/alerts.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { BatteryHealthModule } from './modules/battery-health/battery-health.module';
-import { AutomationEvaluatorService } from './modules/automation/automation-evaluator.service';
+import { AutomationModule } from './modules/automation/automation.module';
 import { ChargingModule } from './modules/charging/charging.module';
 import { DrivesModule } from './modules/drives/drives.module';
 import { HealthController } from './modules/health/health.controller';
@@ -14,8 +14,8 @@ import { TeslaModule } from './modules/tesla/tesla.module';
 import { VehiclesModule } from './modules/vehicles/vehicles.module';
 
 @Module({
-  imports: [AuthModule, DatabaseModule, ChargingModule, TeslaModule, AlertsModule, VehiclesModule, DrivesModule, BatteryHealthModule, TempKeysModule],
+  imports: [AuthModule, DatabaseModule, ChargingModule, TeslaModule, AlertsModule, VehiclesModule, DrivesModule, BatteryHealthModule, TempKeysModule, AutomationModule],
   controllers: [HealthController, NavBridgeController],
-  providers: [NavBridgeService, AutomationEvaluatorService],
+  providers: [NavBridgeService],
 })
 export class AppModule {}
