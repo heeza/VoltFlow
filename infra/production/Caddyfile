@@ -1,0 +1,31 @@
+{
+	email {$ACME_EMAIL}
+	# Every log line goes through this filter, access and proxy errors alike: a temporary key link is the
+	# key itself, and query strings carry OAuth codes.
+	log default {
+		format filter {
+			request>uri regexp (?i)(/k/|/public/temp-keys/)[^/?]+|(\?).* ${1}${2}[redacted]
+		}
+	}
+}
+
+{$API_DOMAIN} {
+	log
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	header -Server
+	header -X-Powered-By
+	request_body {
+		max_size 1MB
+	}
+	reverse_proxy api:3000
+}
+
+# Only here so that Caddy obtains and renews the certificate the telemetry server presents to cars.
+# Cars connect to fleet-telemetry directly (TELEMETRY_PORT); Caddy must not terminate their mTLS.
+{$TELEMETRY_DOMAIN} {
+	tls {
+		issuer acme
+	}
+	respond 404
+}

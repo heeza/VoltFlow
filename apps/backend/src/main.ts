@@ -6,8 +6,11 @@ import { loadDotEnvFile } from './config/load-dot-env';
 
 async function bootstrap() {
   loadDotEnvFile();
-  const app = await NestFactory.create(AppModule);
+  // Open live-status streams must not hold up a restart.
+  const app = await NestFactory.create(AppModule, { forceCloseConnections: true });
   configureApp(app);
+  // Containers stop with SIGTERM: finish worker shutdown and close the pools before exiting.
+  app.enableShutdownHooks();
 
   const port = Number(process.env.PORT ?? 3000);
   await app.listen(port);

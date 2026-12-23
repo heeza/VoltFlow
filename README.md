@@ -17,6 +17,7 @@ VoltFlow는 **Tesla Fleet Telemetry(실시간 스트리밍)**와 **BLE(저전력
 | [04. API 명세 및 핵심 도메인 엔진 설계](docs/04-api-and-core-workflows.md) | REST/SSE API, **한국형 충전비 TOU 자동 정산 엔진**, SOH 열화·백분위, TMAP/카카오내비 브릿지, 복합 자동화 & 이상 징후 감지 |
 | [05. Tesla live integration 런북](docs/05-tesla-live-integration-runbook.md) | 공개 키·OAuth·Virtual Key·Fleet Telemetry 실연동 절차와 출시 체크리스트 |
 | [08. 서버 기능 목록](docs/08-server-feature-list.md) | 전체 API, 워커, 환경 변수, Free/Pro 제한, 마이그레이션 |
+| [09. 배포](docs/09-deployment.md) | 서버 한 대에 HTTPS로 띄우기, 업데이트, 백업과 복원, Tesla 연동 켜기 |
 | 다이어그램 (`.archify/`) | 시스템 구성도, 시퀀스(클라우드 명령, OAuth·차량 동기화, 텔레메트리→알림→푸시) |
 
 ---

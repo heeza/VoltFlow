@@ -159,6 +159,8 @@ TELEMETRY_WORKER_ENABLED=true TESLA_PERSISTENCE=postgres npm run start:telemetry
 
 ## 8. 출시 체크리스트
 
+서버를 띄우는 명령은 [09. 배포](09-deployment.md)에 있다. 그 구성을 쓰면 아래 1·2·7·9·10번의 서버 쪽 설정은 자동으로 된다.
+
 1. 도메인과 TLS (API 호스트, telemetry 호스트)를 준비한다.
 2. `.well-known` 공개 키가 차량과 Tesla 등록 서버에서 열린다.
 3. Developer Portal Redirect URI, 클라이언트 ID/시크릿, `TOKEN_ENCRYPTION_KEY`, `VOLTFLOW_AUTH_SECRET`을 시크릿 매니저에 둔다. `NODE_ENV=production` (시크릿이 없으면 기동하지 않는다).

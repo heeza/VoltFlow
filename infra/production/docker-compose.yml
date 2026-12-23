@@ -1,0 +1,156 @@
+# One-server production stack. See docs/09-deployment.md.
+#   ./setup.sh <api domain> <telemetry domain> <email>
+#   docker compose up -d --build                    API, HTTPS, Postgres, Redis
+#   docker compose --profile tesla up -d            adds the Tesla command proxy and telemetry server
+name: voltflow-prod
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?run setup.sh first}
+      TELEMETRY_DOMAIN: ${TELEMETRY_DOMAIN:?run setup.sh first}
+      ACME_EMAIL: ${ACME_EMAIL:?run setup.sh first}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api: { condition: service_healthy }
+    logging: *logging
+
+  api:
+    build: ../../apps/backend
+    image: voltflow-backend
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATABASE_URL: postgresql://voltflow:${POSTGRES_PASSWORD:?run setup.sh first}@postgres:5432/voltflow
+      REDIS_URL: redis://redis:6379
+      TESLA_PERSISTENCE: postgres
+      TESLA_OAUTH_STATE_STORE: redis
+      TRUST_PROXY_HOPS: "1"
+      TEMP_KEY_PUBLIC_BASE_URL: https://${API_DOMAIN}
+      TESLA_DOMAIN: ${API_DOMAIN}
+      TESLA_REDIRECT_URI: https://${API_DOMAIN}/api/v1/auth/tesla/callback
+      TESLA_PUBLIC_KEY_PATH: /run/tesla/public-key.pem
+      TESLA_COMMAND_PROXY_URL: https://command-proxy:4444
+      TESLA_TELEMETRY_HOST: ${TELEMETRY_DOMAIN}
+      TESLA_TELEMETRY_PORT: ${TELEMETRY_PORT:-8443}
+      # The command proxy uses a private certificate made by setup.sh.
+      NODE_EXTRA_CA_CERTS: /run/tesla/command-proxy.pem
+    volumes:
+      - { type: bind, source: ./tesla/tesla-public-key.pem, target: /run/tesla/public-key.pem, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: ./tesla/tls-cert.pem, target: /run/tesla/command-proxy.pem, read_only: true, bind: { create_host_path: false } }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/v1/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 20s
+    logging: *logging
+
+  # Applies infra/db/init in order on every start: new database and update take the same path.
+  migrate:
+    image: timescale/timescaledb-ha:pg16
+    restart: "no"
+    environment: { PGHOST: postgres, PGUSER: voltflow, PGDATABASE: voltflow, PGPASSWORD: "${POSTGRES_PASSWORD}", PGOPTIONS: -c client_min_messages=warning }
+    entrypoint: ["sh", "-ec", "for file in /migrations/*.sql; do echo \"$$file\"; psql -v ON_ERROR_STOP=1 -q -o /dev/null -f \"$$file\"; done"]
+    volumes: ["../db/init:/migrations:ro"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    logging: *logging
+
+  postgres:
+    image: timescale/timescaledb-ha:pg16
+    restart: unless-stopped
+    environment: { POSTGRES_DB: voltflow, POSTGRES_USER: voltflow, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}" }
+    volumes: ["pg_data:/home/postgres/pgdata/data"]
+    healthcheck:
+      # Over TCP: while a new volume is being initialized Postgres answers on its socket only.
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "voltflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes: ["redis_data:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+
+  # Signs vehicle commands with the private key. Reachable from the other containers only.
+  command-proxy:
+    image: tesla/vehicle-command:latest
+    profiles: [tesla]
+    restart: unless-stopped
+    command: [-tls-key=/certs/tls-key.pem, -cert=/certs/tls-cert.pem, -key-file=/certs/tesla-private-key.pem, -host=0.0.0.0, -port=4444]
+    # The image's own user cannot read key files with mode 600, so root with this one capability reads them.
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [DAC_READ_SEARCH]
+    security_opt: ["no-new-privileges:true"]
+    volumes: ["./tesla:/certs:ro"]
+    logging: *logging
+
+  # Cars connect here with mTLS.
+  fleet-telemetry:
+    image: tesla/fleet-telemetry:latest
+    profiles: [tesla]
+    restart: unless-stopped
+    ports: ["${TELEMETRY_PORT:-8443}:8443"]
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [DAC_READ_SEARCH]
+    security_opt: ["no-new-privileges:true"]
+    configs:
+      - { source: fleet_telemetry, target: /etc/fleet-telemetry/config.json }
+    volumes: ["caddy_data:/caddy:ro"]
+    depends_on:
+      redis: { condition: service_healthy }
+    logging: *logging
+
+configs:
+  fleet_telemetry:
+    content: |
+      {
+        "host": "0.0.0.0",
+        "port": 8443,
+        "log_level": "info",
+        "json_log_enable": true,
+        "namespace": "voltflow",
+        "reliable_ack_sources": { "V": "redis", "alerts": "redis", "errors": "redis" },
+        "transmit_decoded_records": true,
+        "records": { "V": ["redis"], "alerts": ["redis"], "errors": ["redis"], "connectivity": ["redis"] },
+        "redis": { "addrs": ["redis:6379"], "db": 0, "publish_vin_topics": true },
+        "tls": {
+          "server_cert": "/caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/${TELEMETRY_DOMAIN}/${TELEMETRY_DOMAIN}.crt",
+          "server_key": "/caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/${TELEMETRY_DOMAIN}/${TELEMETRY_DOMAIN}.key"
+        }
+      }
+
+volumes:
+  caddy_data:
+  caddy_config:
+  pg_data:
+  redis_data:
