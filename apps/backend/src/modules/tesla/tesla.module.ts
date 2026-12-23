@@ -9,7 +9,9 @@ import {
   PostgresTeslaAccountRepository,
   type TeslaAccountRepository,
 } from './oauth/tesla-account.repository';
+import { TeslaIdTokenVerifier } from './oauth/tesla-id-token.verifier';
 import { TeslaOAuthService } from './oauth/tesla-oauth.service';
+import { ProviderFetchHttpTransport } from '../users/provider-http';
 import { TeslaPublicKeyService } from './public-key/tesla-public-key.service';
 import { loadTeslaConfig, type TeslaConfig } from './tesla.config';
 import { TeslaCommandService } from './commands/tesla-command.service';
@@ -67,6 +69,11 @@ import { VirtualKeyService } from './virtual-key/virtual-key.service';
     { provide: VEHICLE_CREDENTIAL_LOOKUP, useClass: NestVehicleCredentialLookup },
     { provide: VEHICLE_FLAG_STORE, useClass: NestVehicleFlagStore },
     FleetTelemetryClient,
+    {
+      provide: TeslaIdTokenVerifier,
+      inject: [TESLA_CONFIG],
+      useFactory: (config: TeslaConfig) => new TeslaIdTokenVerifier(config, new ProviderFetchHttpTransport()),
+    },
     TeslaOAuthService,
     VirtualKeyService,
     TeslaPublicKeyService,

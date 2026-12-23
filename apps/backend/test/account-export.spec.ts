@@ -28,6 +28,7 @@ it('reads every section, keeps the newest rows under the cap and flags truncatio
     profile: { id: TEST_USER_ID }, notificationPreferences: null, truncated: ['drives'] });
   expect(backup!.drives).toHaveLength(EXPORT_CAPS.drives);
   expect(backup!.charges).toHaveLength(1);
+  expect(backup!.batteryHealth).toHaveLength(1);
   expect(await readAccountExport(async () => ({ rows: [] }), TEST_USER_ID)).toBeNull();
 });
 

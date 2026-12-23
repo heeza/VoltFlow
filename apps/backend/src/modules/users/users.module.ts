@@ -7,8 +7,9 @@ import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 import { AccountController } from './account.controller';
 import { ACCOUNT_EXPORT_STORE, PostgresAccountExportStore } from './account-export.store';
 import { PROVIDER_HTTP, ProviderFetchHttpTransport } from './provider-http';
-import { SocialAuthController, SocialRateLimiter } from './social-auth.controller';
+import { SocialAuthController } from './social-auth.controller';
 import { SocialIdentityService } from './social-identity.service';
+import { SocialRateLimiter } from './social-rate-limiter';
 import { loadSocialConfig, SOCIAL_CONFIG } from './social.config';
 import { SocialSessionService } from './social-session.service';
 import { PostgresUsersStore, USERS_STORE } from './users.store';
@@ -25,7 +26,7 @@ import { PostgresUsersStore, USERS_STORE } from './users.store';
       useFactory: (pool: Pool | null) => new PostgresAccountExportStore(pool),
     },
     SocialIdentityService,
-    SocialRateLimiter,
+    { provide: SocialRateLimiter, useFactory: () => new SocialRateLimiter(process.env.REDIS_URL?.trim()) },
     SocialSessionService,
   ],
 })

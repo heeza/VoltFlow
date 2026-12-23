@@ -1,14 +1,20 @@
 import { HttpException } from '@nestjs/common';
 import type { Pool } from 'pg';
-import type { DeviceInput, NotificationStore, Outcome, PendingAlert, Preferences, RegisteredDevice } from './notification.store';
-import { CLAIM_ALERT_SQL, REGISTER_DEVICE_SQL } from './notifications-sql';
+import { pushTokenInUse, type DeviceInput, type NotificationStore, type Outcome, type PendingAlert,
+  type Preferences, type RegisteredDevice } from './notification.store';
+import { CLAIM_ALERT_SQL, PRUNE_DEVICES_SQL, REGISTER_DEVICE_SQL } from './notifications-sql';
 
 export class PostgresNotificationStore implements NotificationStore {
   constructor(private readonly db: Pick<Pool, 'query'>) {}
   async register(user: string, device: DeviceInput) {
     const { rows } = await this.db.query<{ id: string }>(REGISTER_DEVICE_SQL,
       [user, device.platform, device.pushToken, device.appVersion]);
-    if (!rows.length) throw new HttpException({ error: 'user_not_found' }, 404);
+    if (!rows.length) {
+      const known = await this.db.query('SELECT 1 FROM users WHERE id = $1', [user]);
+      throw known.rowCount ? pushTokenInUse() : new HttpException({ error: 'user_not_found' }, 404);
+    }
+    // Runs after the insert is visible, so concurrent registrations still end at the limit.
+    await this.db.query(PRUNE_DEVICES_SQL, [user]);
     return rows[0];
   }
   async remove(user: string, id: string, registration?: string) {

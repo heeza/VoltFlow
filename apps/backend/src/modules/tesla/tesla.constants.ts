@@ -16,6 +16,9 @@ export const TESLA_PARTNER_SCOPE_STRING =
 
 export const TESLA_AUTHORIZE_URL_DEFAULT = 'https://auth.tesla.com/oauth2/v3/authorize';
 export const TESLA_TOKEN_URL_DEFAULT = 'https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token';
+/** Third-party (user) OIDC discovery: fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/thirdparty/.well-known/openid-configuration */
+export const TESLA_ID_TOKEN_ISSUER_DEFAULT = 'https://auth.tesla.com/oauth2/v3/nts';
+export const TESLA_JWKS_URL_DEFAULT = 'https://auth.tesla.com/oauth2/v3/discovery/thirdparty/keys';
 export const TESLA_FLEET_API_BASE_DEFAULT = 'https://fleet-api.prd.na.vn.cloud.tesla.com';
 export const TESLA_DOMAIN_DEFAULT = 'api.voltflow.kr';
 export const TESLA_TELEMETRY_HOST_DEFAULT = 'telemetry.voltflow.kr';
@@ -42,6 +45,8 @@ export const TESLA_DOCUMENTED_ENV_KEYS = [
   'TESLA_PUBLIC_KEY_PEM',
   'TESLA_AUTHORIZE_URL',
   'TESLA_TOKEN_URL',
+  'TESLA_ID_TOKEN_ISSUER',
+  'TESLA_JWKS_URL',
   'TESLA_FLEET_API_BASE_URL',
   'TESLA_OAUTH_AUDIENCE',
   'TESLA_DEFAULT_REGION',

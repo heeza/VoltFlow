@@ -76,13 +76,41 @@ integration('persists owner preferences, upserts a token and protects renewed re
   const [stale] = await notifications.devices(user);
   expect(await notifications.register(user, device)).toEqual({ id });
   expect(await notifications.remove(user, id, stale.registration)).toBe(false);
-  await notifications.register(other, device);
-  expect(await notifications.remove(user, id)).toBe(false);
   const prefs = { types: { VEHICLE_ALERT_CODE: false }, quietHours: { start: '23:00', end: '06:00' } };
   await notifications.put(user, prefs);
   expect(await notifications.preferences(user)).toEqual(prefs);
   expect(await notifications.preferences(other)).toEqual({ types: {}, quietHours: null });
-  expect(await notifications.remove(other, id)).toBe(true);
+  expect(await notifications.remove(user, id)).toBe(true);
+});
+
+integration("does not let another account take over a signed-in owner's push token", async () => {
+  const device = { platform: 'android' as const, pushToken: randomUUID() };
+  const { id } = await notifications.register(user, device);
+  const family = randomUUID();
+  await pool.query('INSERT INTO user_refresh_families (id,user_id) VALUES ($1,$2)', [family, user]);
+  await pool.query("INSERT INTO user_refresh_tokens (token_hash,family_id,expires_at) VALUES ($1,$2,now() + interval '1 day')",
+    [testId('hash'), family]);
+
+  await expect(notifications.register(other, device)).rejects.toMatchObject({ status: 409, response: { error: 'push_token_in_use' } });
+  // The owner's alerts still reach the owner's device and nothing goes to the other account.
+  expect((await notifications.devices(user)).map(d => d.id)).toEqual([id]);
+  expect(await notifications.devices(other)).toEqual([]);
+
+  // Signed out everywhere: the phone may have a new user, so the old owner's alerts must stop there.
+  await pool.query('UPDATE user_refresh_families SET revoked_at = now() WHERE id = $1', [family]);
+  await notifications.register(other, device);
+  expect(await notifications.devices(user)).toEqual([]);
+  expect((await notifications.devices(other)).map(d => d.pushToken)).toEqual([device.pushToken]);
+  await pool.query('DELETE FROM user_devices WHERE user_id = $1', [other]);
+});
+
+integration('keeps the ten newest devices per user, also under concurrent registration', async () => {
+  const add = (pushToken: string) => notifications.register(other, { platform: 'ios', pushToken });
+  const tokens = Array.from({ length: 11 }, () => randomUUID());
+  for (const token of tokens) await add(token);
+  expect((await notifications.devices(other)).map(d => d.pushToken).sort()).toEqual(tokens.slice(1).sort());
+  await Promise.all(Array.from({ length: 8 }, () => add(randomUUID())));
+  expect(await notifications.devices(other)).toHaveLength(10);
 });
 
 integration('returns 404 for devices and preferences requested with a deleted user identity', async () => {

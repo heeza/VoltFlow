@@ -30,3 +30,37 @@ jobs:
 
       - name: Unit tests
         run: npm test
+
+  integration:
+    name: Backend integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/backend/package-lock.json
+
+      # A new volume runs infra/db/init in order, so this also checks the migrations.
+      - name: Start Postgres and Redis
+        working-directory: infra
+        run: docker compose up -d postgres redis
+
+      # During init Postgres listens on its socket only; a TCP answer means init has finished.
+      - name: Wait for Postgres
+        run: timeout 120 sh -c 'until pg_isready -q -h localhost -p 5432 -U voltflow; do sleep 1; done'
+
+      - name: Install dependencies
+        working-directory: apps/backend
+        run: npm ci
+
+      - name: Integration tests
+        working-directory: apps/backend
+        run: npm run test:integration
+
+      - name: Postgres log on failure
+        if: failure()
+        run: docker logs voltflow-postgres

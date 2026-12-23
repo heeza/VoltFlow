@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PublicTempKeysController, TempKeysController } from '../src/modules/temp-keys/temp-keys.controller';
 import { parseTempKeyToken, TempKeysService } from '../src/modules/temp-keys/temp-keys.service';
 import { TempKeyRateLimiter } from '../src/modules/temp-keys/temp-key-rate-limiter';
-import type { ActiveTempKey, TempKeyStore, TempKeyUsage } from '../src/modules/temp-keys/temp-keys.repository';
+import type { ActiveTempKey, TempKeyScope, TempKeyStore, TempKeyUsage } from '../src/modules/temp-keys/temp-keys.repository';
 import { TeslaCommandService } from '../src/modules/tesla/commands/tesla-command.service';
 import type { HttpRequest, HttpResponse } from '../src/modules/tesla/http/http-transport';
 import { loadTeslaConfig } from '../src/modules/tesla/tesla.config';
@@ -105,12 +105,12 @@ const ONLINE = { status: 200, body: '{"response":{"state":"online"}}' };
 const ACCEPTED = { status: 200, body: '{"response":{"result":true}}' };
 const ASLEEP = { status: 408, body: '' };
 
-function commandFixture(reply: (request: HttpRequest, index: number) => HttpResponse) {
+function commandFixture(reply: (request: HttpRequest, index: number) => HttpResponse, scope: TempKeyScope = 'frunk') {
   const token = randomBytes(32).toString('base64url');
   const validHash = parseTempKeyToken(token);
   const key: ActiveTempKey = {
     id: randomUUID(), vehicle_id: vehicle, label: '발렛', vehicle_display_name: 'Car',
-    scopes: ['frunk'], expires_at: new Date(Date.now() + 300_000),
+    scopes: [scope], expires_at: new Date(Date.now() + 300_000),
   };
   const usage: TempKeyUsage[] = [];
   const requests: HttpRequest[] = [];
@@ -133,7 +133,7 @@ function commandFixture(reply: (request: HttpRequest, index: number) => HttpResp
   });
   const controller = new PublicTempKeysController(new TempKeysService(store, tesla, new TempKeyRateLimiter(), 'https://voltflow.kr', entitlementsFor('PRO')));
   const command = (candidate = token, ip = '192.0.2.1') =>
-    controller.command(candidate, { command: 'frunk' }, { socket: { remoteAddress: ip } });
+    controller.command(candidate, { command: scope }, { socket: { remoteAddress: ip } });
   return { command, findActive, requests, usage };
 }
 
@@ -148,6 +148,20 @@ describe('Temporary key public commands', () => {
     ]);
     expect([requests[0].body, requests[2].body]).toEqual(['{"which_trunk":"front"}', '{"which_trunk":"front"}']);
     expect(usage).toEqual([{ time: expect.any(String), command: 'frunk', accepted: true, reason: null }]);
+  });
+
+  it.each(['honk', 'flash_lights'] as const)('never wakes a sleeping car for %s', async (scope) => {
+    const { command, requests, usage } = commandFixture(() => ASLEEP, scope);
+    expect(await command()).toEqual({ command: scope, accepted: false, reason: 'vehicle_asleep' });
+    expect(requests).toHaveLength(1);
+    expect(requests[0].url).not.toContain('wake_up');
+    expect(usage).toEqual([{ time: expect.any(String), command: scope, accepted: false, reason: 'vehicle_asleep' }]);
+  });
+
+  it.each(['unlock', 'lock', 'trunk'] as const)('wakes a sleeping car once for %s', async (scope) => {
+    const { command, requests } = commandFixture((_request, i) => [ASLEEP, ONLINE, ACCEPTED][i], scope);
+    expect(await command()).toMatchObject({ accepted: true });
+    expect(requests.filter(({ url }) => url.endsWith('/wake_up'))).toHaveLength(1);
   });
 
   it('stops after one wake and one retry even if the vehicle still reports sleep', async () => {

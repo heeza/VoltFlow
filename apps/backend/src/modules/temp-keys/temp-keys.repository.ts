@@ -13,6 +13,12 @@ import {
 export const TEMP_KEY_SCOPES = ['unlock', 'lock', 'trunk', 'frunk', 'flash_lights', 'honk'] as const;
 export type TempKeyScope = typeof TEMP_KEY_SCOPES[number];
 
+/**
+ * Commands a guest needs to get into, load or secure the car are worth waking it for.
+ * Honk and flash only help find a car, so they answer `vehicle_asleep` instead (Sleep Guard, docs/01 §5).
+ */
+export const WAKING_TEMP_KEY_SCOPES: ReadonlySet<TempKeyScope> = new Set<TempKeyScope>(['unlock', 'lock', 'trunk', 'frunk']);
+
 export interface CreateTempKey {
   label: string | null;
   scopes: TempKeyScope[];
