@@ -1,7 +1,7 @@
 import { HttpException } from '@nestjs/common';
 import type { Pool } from 'pg';
 import {
-  EXPORT_ALERTS_SQL, EXPORT_AUTOMATIONS_SQL, EXPORT_CHARGES_SQL, EXPORT_DRIVES_SQL, EXPORT_LOCATIONS_SQL,
+  EXPORT_ALERTS_SQL, EXPORT_AUTOMATIONS_SQL, EXPORT_BATTERY_HEALTH_SQL, EXPORT_CHARGES_SQL, EXPORT_DRIVES_SQL, EXPORT_LOCATIONS_SQL,
   EXPORT_PREFERENCES_SQL, EXPORT_PROFILE_SQL, EXPORT_TEMP_KEYS_SQL, EXPORT_VEHICLES_SQL,
 } from './account-export-sql';
 
@@ -9,7 +9,7 @@ export const ACCOUNT_EXPORT_STORE = Symbol('ACCOUNT_EXPORT_STORE');
 
 /** shortcut: the backup is one in-memory JSON document; stream it if accounts outgrow these caps. */
 export const EXPORT_CAPS = {
-  vehicles: 100, drives: 20_000, charges: 20_000, savedLocations: 1_000,
+  vehicles: 100, drives: 20_000, charges: 20_000, batteryHealth: 20_000, savedLocations: 1_000,
   automationRules: 1_000, temporaryKeys: 5_000, alertEvents: 20_000,
 } as const;
 
@@ -27,6 +27,8 @@ export interface AccountExport {
   vehicles: Row[];
   drives: Row[];
   charges: Row[];
+  /** One row per car per day. */
+  batteryHealth: Row[];
   savedLocations: Row[];
   automationRules: Row[];
   temporaryKeys: Row[];
@@ -40,6 +42,7 @@ export interface AccountExportStore {
 
 const SECTION_SQL: Record<ExportSection, string> = {
   vehicles: EXPORT_VEHICLES_SQL, drives: EXPORT_DRIVES_SQL, charges: EXPORT_CHARGES_SQL,
+  batteryHealth: EXPORT_BATTERY_HEALTH_SQL,
   savedLocations: EXPORT_LOCATIONS_SQL, automationRules: EXPORT_AUTOMATIONS_SQL,
   temporaryKeys: EXPORT_TEMP_KEYS_SQL, alertEvents: EXPORT_ALERTS_SQL,
 };

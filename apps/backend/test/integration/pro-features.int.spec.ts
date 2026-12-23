@@ -188,6 +188,10 @@ describe.skipIf(!reachable)('Pro features and the Free alert limit against Postg
       VALUES ($1, '집', 'HOME', ST_SetSRID(ST_MakePoint(127, 37.5), 4326)::geography)`, [proUser]);
     await pool.query(`INSERT INTO automation_rules (vehicle_id, name, trigger_type, trigger_config, conditions, actions)
       VALUES ($1, '밤 충전', 'SCHEDULE', '{}', '[]', '[]')`, [proVehicle]);
+    await pool.query(`INSERT INTO battery_health_snapshots
+      (vehicle_id, recorded_date, odometer_km, estimated_capacity_kwh, soh_percent, range_based_full_range_km)
+      VALUES ($1, '2026-03-10', 15000, 72.5, 96.7, 480), ($1, '2026-03-11', 15040, 72.4, 96.5, NULL),
+             ($2, '2026-03-11', 9000, 74, 98, NULL)`, [proVehicle, freeVehicle]);
     // A sold car stays in the seller's history with a retired VIN.
     const retired = await createVehicle(sellerFiller, testId('SOLD'));
     await pool.query(`UPDATE vehicles SET tesla_account_id = (SELECT tesla_account_id FROM vehicles WHERE id = $1),
@@ -208,6 +212,11 @@ describe.skipIf(!reachable)('Pro features and the Free alert limit against Postg
     expect(backup.automationRules).toHaveLength(1);
     expect(backup.alertEvents.length).toBeGreaterThanOrEqual(4);
     expect(backup.drives).toEqual([expect.objectContaining({ distanceKm: 40, startedAt: '2026-03-11T00:00:00.000Z' })]);
+    expect(backup.batteryHealth).toEqual([
+      { vehicleId: proVehicle, recordedDate: '2026-03-11', odometerKm: 15040, estimatedCapacityKwh: 72.4,
+        sohPercent: 96.5, peerPercentile: null, peerCohortSize: null, rangeBasedFullRangeKm: null },
+      expect.objectContaining({ recordedDate: '2026-03-10', sohPercent: 96.7, rangeBasedFullRangeKm: 480 }),
+    ]);
     expect(backup.charges).toEqual([expect.objectContaining({ totalCostKrw: 2200, energyBilledKwh: 10 })]);
   });
 

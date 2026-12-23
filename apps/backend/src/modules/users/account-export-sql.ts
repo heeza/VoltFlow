@@ -47,6 +47,14 @@ FROM charges c LEFT JOIN kr_charging_providers p ON p.id = c.matched_provider_id
 WHERE c.vehicle_id IN (${OWN_VEHICLES})
 ORDER BY c.started_at DESC, c.id DESC LIMIT $2`;
 
+export const EXPORT_BATTERY_HEALTH_SQL = `
+SELECT s.vehicle_id AS "vehicleId", to_char(s.recorded_date, 'YYYY-MM-DD') AS "recordedDate",
+       s.odometer_km::float8 AS "odometerKm", s.estimated_capacity_kwh::float8 AS "estimatedCapacityKwh",
+       s.soh_percent::float8 AS "sohPercent", s.peer_percentile::float8 AS "peerPercentile",
+       s.peer_cohort_size AS "peerCohortSize", s.range_based_full_range_km::float8 AS "rangeBasedFullRangeKm"
+FROM battery_health_snapshots s WHERE s.vehicle_id IN (${OWN_VEHICLES})
+ORDER BY s.recorded_date DESC, s.vehicle_id LIMIT $2`;
+
 export const EXPORT_LOCATIONS_SQL = `
 SELECT l.id, l.name, l.location_type AS "locationType", ST_Y(l.location::geometry) AS lat,
        ST_X(l.location::geometry) AS lng, l.radius_meters AS "radiusMeters", p.code AS "providerCode",
