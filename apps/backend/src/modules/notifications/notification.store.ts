@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { HttpException } from '@nestjs/common';
+import { MAX_DEVICES_PER_USER } from './notifications-sql';
 import type { PushMessage } from './push-senders';
 
 export const NOTIFICATIONS = Symbol('NOTIFICATIONS');
@@ -19,6 +21,10 @@ export interface NotificationStore {
   finish(id: string, outcome: Outcome): Promise<void>;
 }
 
+export function pushTokenInUse(): HttpException {
+  return new HttpException({ error: 'push_token_in_use' }, 409);
+}
+
 export class InMemoryNotificationStore implements NotificationStore {
   private readonly registrations = new Map<string, RegisteredDevice>();
   private readonly settings = new Map<string, Preferences>();
@@ -26,7 +32,13 @@ export class InMemoryNotificationStore implements NotificationStore {
   readonly outcomes = new Map<string, Outcome>();
 
   async register(user: string, device: DeviceInput) {
-    const id = this.registrations.get(device.pushToken)?.id ?? randomUUID();
+    const held = this.registrations.get(device.pushToken);
+    // No session store here, so another account's token is always refused.
+    if (held && held.userId !== user) throw pushTokenInUse();
+    const id = held?.id ?? randomUUID();
+    this.registrations.delete(device.pushToken); // re-insert as the newest
+    const mine = [...this.registrations.values()].filter(d => d.userId === user);
+    if (mine.length >= MAX_DEVICES_PER_USER) this.registrations.delete(mine[0].pushToken);
     this.registrations.set(device.pushToken, { ...device, id, userId: user, registration: randomUUID() });
     return { id };
   }

@@ -5,16 +5,26 @@ import { NotificationsController } from '../src/modules/notifications/notificati
 import { InMemoryNotificationStore } from '../src/modules/notifications/notification.store';
 import { PushDispatchWorker, mayPush } from '../src/modules/notifications/push-dispatch.worker';
 
-it('moves a registered token to its new owner and forbids deletion by the old owner', async () => {
+it("refuses another account's token and keeps it with its owner", async () => {
   const api = new NotificationsController(new InMemoryNotificationStore(), entitlementsFor('FREE'));
   const user = randomUUID(), other = randomUUID();
   const input = { platform: 'ios', pushToken: 'test-token' };
   const first = await api.register(user, input);
-  const second = await api.register(other, input);
-  expect(first.id).toBe(second.id);
   expect(first).not.toHaveProperty('pushToken');
-  await expect(api.remove(user, second.id)).rejects.toMatchObject({ status: 404 });
-  await api.remove(other, second.id);
+  await expect(api.register(other, input)).rejects.toMatchObject({ status: 409, response: { error: 'push_token_in_use' } });
+  await expect(api.remove(other, first.id)).rejects.toMatchObject({ status: 404 });
+  expect(await api.register(user, input)).toEqual(first);
+  await api.remove(user, first.id);
+  await expect(api.register(other, input)).resolves.toHaveProperty('id');
+});
+
+it('drops the oldest registration past ten devices', async () => {
+  const db = new InMemoryNotificationStore();
+  const user = randomUUID();
+  for (let i = 0; i < 10; i++) await db.register(user, { platform: 'ios', pushToken: `t${i}` });
+  await db.register(user, { platform: 'ios', pushToken: 't0' }); // renewed, so t1 is now the oldest
+  await db.register(user, { platform: 'ios', pushToken: 't10' });
+  expect((await db.devices(user)).map(d => d.pushToken)).toEqual(['t2','t3','t4','t5','t6','t7','t8','t9','t0','t10']);
 });
 
 it('validates user ids, device fields, per-type switches and KST hours', () => {

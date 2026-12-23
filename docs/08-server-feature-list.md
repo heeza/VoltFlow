@@ -9,7 +9,7 @@ API 경로는 모두 `/api/v1` 아래에 있습니다. 예외는 Tesla 공개 �
 - 공통 규칙
   - `@Public` 표시가 없는 경로는 모두 `Authorization: Bearer <JWT>`가 필요합니다. 토큰은 HS256이고 `sub`가 users.id입니다.
   - `:vehicleId`가 들어간 경로는 VehicleOwnerGuard가 소유권을 검사합니다. 남의 차량이면 404 `vehicle_not_found`를 돌려줍니다.
-  - Sleep Guard: 조회, 워커, 알림은 차를 깨우지 않습니다. 차를 깨우는 경우는 앱이 `wakeIfAsleep`로 요청했을 때와 임시 키로 명령할 때(1회)뿐입니다.
+  - Sleep Guard: 조회, 워커, 알림은 차를 깨우지 않습니다. 차를 깨우는 경우는 앱이 `wakeIfAsleep`로 요청했을 때와 임시 키로 문·트렁크를 조작할 때(1회)뿐입니다.
   - 실제 Tesla 호출은 `TESLA_FLEET_API_ENABLED=true`일 때만 일어납니다. 꺼져 있으면 `NOT_SENT` 또는 `live_tesla_api_disabled`를 돌려줍니다.
 
 ## 1. 계정 · 인증 · 구독
@@ -78,7 +78,7 @@ CSV 내보내기 규칙 (주행·충전 공통):
 | 안전 알림 분석 (Pro) | `GET /vehicles/:vehicleId/alerts/analysis?days=90` | 최대 365일입니다. 유형별 KST 월별 건수(`monthly`), 유형별 합계(`totals`), 방전 통계(`phantomDrain`: 건수, 평균·최대 시간당 감소율 %/h, 총 감소 %), 미충전 리마인더 건수, 유형별 마지막 알림 시각(`lastByType`)을 돌려줍니다. |
 | 읽음 처리 | `POST /vehicles/:vehicleId/alerts/read` | |
 | 안 읽은 개수 | `GET /alerts/unread-count` | |
-| 기기 등록 · 해제 | `POST /devices`, `DELETE /devices/:deviceId` | FCM 또는 APNs 토큰을 등록합니다. 만료된 토큰은 자동으로 지웁니다. |
+| 기기 등록 · 해제 | `POST /devices`, `DELETE /devices/:deviceId` | FCM 또는 APNs 토큰을 등록합니다. 만료된 토큰은 자동으로 지웁니다. 다른 계정이 쓰는 토큰은 그 계정이 어디서든 로그인 중이면 409 `push_token_in_use`로 거절합니다. 앱은 로그아웃하기 전에 `DELETE /devices/:deviceId`를 부르고, 409를 받으면 새 토큰을 발급받아 다시 등록해야 합니다. 계정당 기기는 10대까지이고, 넘으면 가장 오래전에 등록한 기기를 지웁니다. |
 | 알림 설정 | `GET·PUT /notification-preferences` | 유형별로 끌 수 있고, 방해 금지 시간을 정할 수 있습니다(CRITICAL은 예외). FREE가 안전 알림 2종(방전, 미충전 리마인더)을 모두 `true`로 보내면 402입니다. |
 | 안전 알림 | 워커 (60초) | 다음 세 가지를 감지합니다. 같은 알림은 `dedupe_key`로 한 번만 만듭니다. |
 | 푸시 전송 | 워커 (10초) | FCM v1과 APNs HTTP/2로 보냅니다. 발송 전에 claim을 먼저 커밋해 같은 알림을 두 번 보내지 않습니다. 생성 후 6시간이 지난 알림은 알림함에만 남깁니다. FREE는 안전 알림 1종만 푸시합니다(아래 §8). |
@@ -98,7 +98,7 @@ CSV 내보내기 규칙 (주행·충전 공통):
 | 자동화 엔진 | 워커 (60초) | |
 | 임시 스마트 키 발급 · 회수 | `POST·GET /vehicles/:vehicleId/temp-keys`, `DELETE …/:keyId` | 공유 링크를 만들고, 기간과 명령 범위를 제한합니다. |
 | 임시 키 사용 이력 | `GET …/temp-keys/:keyId/usage` | |
-| 임시 키 사용 (게스트) | `GET /public/temp-keys/:token`, `POST …/command` (@Public) | 토큰당 10회, IP당 분당 30회로 제한합니다. 필요하면 차를 1번 깨우고 1번 재시도합니다. |
+| 임시 키 사용 (게스트) | `GET /public/temp-keys/:token`, `POST …/command` (@Public) | 토큰당 10회, IP당 분당 30회로 제한합니다. 잠금 해제·잠금·트렁크·프렁크는 필요하면 차를 1번 깨우고 1번 재시도합니다. 경적과 라이트는 차를 깨우지 않고 `vehicle_asleep`을 돌려줍니다. |
 
 ## 7. 내비게이션 · 충전소
 
@@ -189,6 +189,7 @@ CSV 내보내기 규칙 (주행·충전 공통):
 | `07-public-data.sql` | 동기화 실행 기록, 유가 |
 | `09-alerts-push.sql` | 알림, 푸시, 경고 코드 사전 |
 | `10-users-subscriptions.sql` | 소셜 계정, 세션, 구독 |
+| `11-user-devices.sql` | 푸시 기기 등록 시각 (기기 수 제한용) |
 
 ## 12. 출시 전 확인할 점
 
@@ -197,6 +198,5 @@ CSV 내보내기 규칙 (주행·충전 공통):
 - 실제 Tesla 차량, 실제 단말 푸시, 실제 스토어 결제, Naver와 TMAP 링크 형식, 공공데이터·오피넷 API는 가짜 응답으로만 검증했습니다.
 - 환경부 충전기 타입 코드와 운영사(busiId) 매핑은 공공데이터포털 OpenAPI 활용가이드 v1.25(2026-07-01)로 2026-12-08에 확인했습니다. 한국전력은 KP, 차지비는 PI이고 환경부(ME)와 테슬라(TE)를 추가했습니다. 코드 09(NACS)의 충전 속도는 가이드에 없어 급속으로 보았습니다. 피드에서 빠진 충전소는 지우지 않습니다. 동기화 워커는 인스턴스 하나에서만 켜야 합니다.
 - 리버스 프록시 뒤에서는 `TRUST_PROXY_HOPS`를 실제 홉 수로 두고, 접근 로그에서 임시 키 토큰 경로를 마스킹해야 합니다.
-- 남겨 둔 보안 LOW 2건: 남의 푸시 토큰을 알면 자기 계정으로 옮길 수 있고 사용자당 기기 수 제한이 없습니다. 경적만 허용된 임시 키로도 잠든 차를 깨울 수 있습니다.
 - 소셜 로그인 IP 제한과 ID 토큰 재사용 방지는 프로세스 메모리에 있습니다. API 인스턴스를 여러 개 띄우면 Redis로 옮겨야 합니다.
 - SSE 실시간 상태는 2초 폴링 방식입니다. 차량 수가 늘면 Redis pub/sub으로 바꿉니다.

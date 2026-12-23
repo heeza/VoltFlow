@@ -19,9 +19,25 @@ SELECT e.id, e.vehicle_id AS "vehicleId", a.user_id AS "userId", e.alert_type AS
 FROM claimed e JOIN vehicles v ON v.id = e.vehicle_id JOIN tesla_accounts a ON a.id = v.tesla_account_id
 ${DICTIONARY_JOIN}`;
 
+/** Registering one more device than this drops the user's oldest registration. */
+export const MAX_DEVICES_PER_USER = 10;
+
+/**
+ * A token held by another account stays there while that account is signed in anywhere, so knowing
+ * a token is not enough to silence its owner. Once the owner has signed out everywhere, the phone
+ * may belong to a new user and the token moves. No row back = refused, or the user is gone.
+ */
 export const REGISTER_DEVICE_SQL = `
 INSERT INTO user_devices (user_id, platform, push_token, app_version)
 SELECT id,$2,$3,$4 FROM users WHERE id = $1 FOR KEY SHARE
 ON CONFLICT (push_token) DO UPDATE SET user_id = EXCLUDED.user_id, platform = EXCLUDED.platform,
-  app_version = EXCLUDED.app_version, registration = uuid_generate_v4()
+  app_version = EXCLUDED.app_version, registration = uuid_generate_v4(), registered_at = clock_timestamp()
+WHERE user_devices.user_id = EXCLUDED.user_id OR NOT EXISTS (
+  SELECT 1 FROM user_refresh_families f JOIN user_refresh_tokens t ON t.family_id = f.id
+  WHERE f.user_id = user_devices.user_id AND f.revoked_at IS NULL
+    AND t.used_at IS NULL AND t.expires_at > clock_timestamp())
 RETURNING id`;
+
+export const PRUNE_DEVICES_SQL = `
+DELETE FROM user_devices WHERE id IN (
+  SELECT id FROM user_devices WHERE user_id = $1 ORDER BY registered_at DESC, id OFFSET ${MAX_DEVICES_PER_USER})`;
