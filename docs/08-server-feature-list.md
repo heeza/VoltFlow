@@ -19,7 +19,7 @@ API 경로는 모두 `/api/v1` 아래에 있습니다. 예외는 Tesla 공개 �
 | 소셜 로그인 | `POST /auth/apple`, `/auth/google`, `/auth/kakao` (@Public) | ID 토큰을 JWKS로 검증합니다(aud, iss, exp, nonce). Apple은 nonce가 필수이고, Apple·Google ID 토큰은 한 번만 세션으로 바꿀 수 있습니다. 성공하면 액세스 토큰과 리프레시 토큰을 발급합니다. |
 | 토큰 갱신 · 로그아웃 | `POST /auth/refresh` (@Public), `POST /auth/logout` | 리프레시 토큰은 쓸 때마다 교체됩니다. |
 | 내 계정 | `GET /me`, `DELETE /me` | 탈퇴하면 구독, 세션, Tesla 계정, 차량 데이터, 장소가 함께 삭제됩니다. |
-| 데이터 백업 (Pro) | `GET /me/export` | 내 계정 데이터를 JSON 파일(`voltflow-backup.json`)로 내려받습니다. 프로필, 차량(판 차는 `retired: true`), 주행 요약(경로 제외), 충전, 장소, 자동화 규칙, 임시 키 정보, 알림, 알림 설정이 들어 있습니다. Tesla 토큰, 리프레시 토큰, 푸시 토큰, 임시 키 토큰, 게스트 사용 기록(IP)은 넣지 않습니다. 항목마다 최대 건수가 있고, 넘으면 최신 건만 넣고 `truncated`에 항목 이름을 적습니다. |
+| 데이터 백업 (Pro) | `GET /me/export` | 내 계정 데이터를 JSON 파일(`voltflow-backup.json`)로 내려받습니다. 프로필, 차량(판 차는 `retired: true`), 주행 요약(경로 제외), 충전, 배터리 건강도(하루 1건), 장소, 자동화 규칙, 임시 키 정보, 알림, 알림 설정이 들어 있습니다. Tesla 토큰, 리프레시 토큰, 푸시 토큰, 임시 키 토큰, 게스트 사용 기록(IP)은 넣지 않습니다. 항목마다 최대 건수가 있고, 넘으면 최신 건만 넣고 `truncated`에 항목 이름을 적습니다. |
 | 구독 상태 | `GET /me/subscription` | 플랜은 FREE, PRO, FOUNDERS 중 하나입니다. |
 | 인앱 결제 검증 | `POST /me/subscription/apple`, `/google` | Apple JWS 인증서 체인과 Google Play subscriptionsv2로 검증합니다. 구매는 사용자 UUID에 묶입니다. |
 | Tesla 계정 연결 | `GET /auth/tesla/authorize` → `GET·POST /auth/tesla/callback` (@Public) | OAuth 2.0과 PKCE를 쓰고, `id_token`을 Tesla JWKS로 검증합니다(서명, iss, aud, exp). 1회용 state는 Redis에 둡니다. 토큰은 AES-256-GCM으로 암호화해 저장합니다. |
@@ -198,5 +198,6 @@ CSV 내보내기 규칙 (주행·충전 공통):
 - 실제 Tesla 차량, 실제 단말 푸시, 실제 스토어 결제, Naver와 TMAP 링크 형식, 공공데이터·오피넷 API는 가짜 응답으로만 검증했습니다.
 - 환경부 충전기 타입 코드와 운영사(busiId) 매핑은 공공데이터포털 OpenAPI 활용가이드 v1.25(2026-07-01)로 2026-12-08에 확인했습니다. 한국전력은 KP, 차지비는 PI이고 환경부(ME)와 테슬라(TE)를 추가했습니다. 코드 09(NACS)의 충전 속도는 가이드에 없어 급속으로 보았습니다. 피드에서 빠진 충전소는 지우지 않습니다. 동기화 워커는 인스턴스 하나에서만 켜야 합니다.
 - 리버스 프록시 뒤에서는 `TRUST_PROXY_HOPS`를 실제 홉 수로 두고, 접근 로그에서 임시 키 토큰 경로를 마스킹해야 합니다.
-- 소셜 로그인 IP 제한과 ID 토큰 재사용 방지는 프로세스 메모리에 있습니다. API 인스턴스를 여러 개 띄우면 Redis로 옮겨야 합니다.
+- API 인스턴스를 여러 개 띄우려면 `REDIS_URL`과 `TESLA_OAUTH_STATE_STORE=redis`를 넣어야 합니다. 소셜 로그인 IP 제한, ID 토큰 재사용 방지, 임시 키 제한이 Redis로 공유됩니다. `REDIS_URL`이 없으면 프로세스 메모리를 씁니다. `REDIS_URL`을 넣었는데 Redis가 응답하지 않으면 로그인은 503 `sign_in_limiter_unavailable`로 닫힙니다.
+- Tesla `id_token` 검증은 만든 토큰으로만 확인했습니다. 첫 실제 계정 연결 때 401 `tesla_id_token_invalid`가 나오면 토큰의 `iss`와 `aud`를 먼저 확인합니다.
 - SSE 실시간 상태는 2초 폴링 방식입니다. 차량 수가 늘면 Redis pub/sub으로 바꿉니다.

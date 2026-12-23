@@ -63,7 +63,7 @@ npm run test:integration                        # compose 기본 접속값 사�
 - 테스트는 고유한 UUID/VIN 접두사(`ITEST...`)의 사용자를 만들고 끝나면 `DELETE FROM users`(CASCADE)로 지운다. 다른 행은 건드리지 않는다.
 - `localhost`가 아닌 호스트는 거절한다(`INTEGRATION_ALLOW_REMOTE=1`로만 해제, 버려도 되는 DB에만).
 - 기존 DB 볼륨에 `uq_alert_events_dedupe` 인덱스가 없으면 첫 테스트가 실패한다. 7절 마지막 문단의 `02-tesla-live.sql` 적용 방법을 본다.
-- CI(`.github/workflows/ci.yml`)는 아직 통합 테스트를 돌리지 않는다. service container를 붙이면 된다.
+- CI(`.github/workflows/ci.yml`)도 같은 compose 파일로 Postgres와 Redis를 띄워 통합 테스트를 돌린다.
 
 ### API 인증 토큰
 
@@ -76,7 +76,7 @@ npm run auth:issue-token -- demo-user 3600      # 1시간짜리 토큰을 stdout
 curl -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/v1/vehicles/demo-1/state
 ```
 
-토큰은 자격 증명이다. 티켓·채팅·git에 붙이지 않는다. 차량 소유권 검사와 실제 로그인(토큰 발급 서비스)은 아직 없다(`docs/04` 1.0절).
+토큰은 자격 증명이다. 티켓·채팅·git에 붙이지 않는다.
 
 ## 4. 공개 키와 파트너 등록
 
@@ -168,7 +168,7 @@ TELEMETRY_WORKER_ENABLED=true TESLA_PERSISTENCE=postgres npm run start:telemetry
 7. mTLS 서버 인증서와 CA를 `TESLA_TELEMETRY_CA_*` 및 `infra/fleet-telemetry/certs/`에 둔다. 개인 키 파일은 커밋하지 않는다.
 8. 워커 로그에 `telemetry_worker_retry`가 없고 `telemetry_samples`에 행이 쌓이는지 확인한다.
 9. `infra/db/init/03`–`11` SQL을 기존 볼륨에 순서대로 적용한다(모두 재실행 안전).
-10. 리버스 프록시 뒤라면 `TRUST_PROXY_HOPS`를 실제 홉 수로 두고, 접근 로그에서 `/public/temp-keys/<token>` 경로를 마스킹한다.
+10. 리버스 프록시 뒤라면 `TRUST_PROXY_HOPS`를 실제 홉 수로 둔다(틀리면 IP별 요청 제한이 모든 사용자를 한 IP로 묶거나 우회된다). 접근 로그에서는 `/api/v1/public/temp-keys/<token>`과 공유 링크 `/k/<token>`의 토큰을 마스킹한다. 토큰이 곧 키이기 때문이다.
 11. 소셜 로그인(Apple/Google/Kakao), 스토어 결제, FCM/APNs 자격 증명을 넣고 각 `*_ENABLED` 플래그를 켠다.
 12. `06-charging-api.sql`의 충전사 요금 시드(임시 값)를 운영사 공시 요금으로 바꾼다.
 
