@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import java.util.Properties
 
 plugins {
@@ -10,6 +11,24 @@ val keyProperties = Properties().apply {
     rootProject.file("key.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
+/**
+ * Firebase reads these resources at start. They come from the console's google-services.json (ignored by git).
+ * Without the file the app builds and runs, and push stays unavailable.
+ */
+val firebaseValues: Map<String, String> = file("google-services.json").takeIf { it.exists() }?.let { json ->
+    val root = JsonSlurper().parse(json) as Map<*, *>
+    val project = root["project_info"] as Map<*, *>
+    val client = (root["client"] as List<*>).map { it as Map<*, *> }.first {
+        ((it["client_info"] as Map<*, *>)["android_client_info"] as Map<*, *>)["package_name"] == "kr.voltflow.app"
+    }
+    mapOf(
+        "google_app_id" to (client["client_info"] as Map<*, *>)["mobilesdk_app_id"] as String,
+        "google_api_key" to ((client["api_key"] as List<*>).first() as Map<*, *>)["current_key"] as String,
+        "gcm_defaultSenderId" to project["project_number"] as String,
+        "project_id" to project["project_id"] as String,
+    )
+} ?: emptyMap()
+
 android {
     namespace = "kr.voltflow.app"
     compileSdk = flutter.compileSdkVersion
@@ -20,7 +39,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    buildFeatures {
+        resValues = true
+    }
+
     defaultConfig {
+        firebaseValues.forEach { (name, value) -> resValue("string", name, value) }
         applicationId = "kr.voltflow.app"
         // The Kakao SDK needs 24.
         minSdk = maxOf(24, flutter.minSdkVersion)
@@ -59,6 +83,11 @@ kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
+}
+
+dependencies {
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-messaging")
 }
 
 flutter {

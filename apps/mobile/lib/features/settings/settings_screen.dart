@@ -10,6 +10,8 @@ import '../../core/theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/icons.dart';
 import '../onboarding/connect_tesla_screen.dart';
+import '../push/push.dart';
+import '../push/push_row.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -34,6 +36,7 @@ class SettingsScreen extends ConsumerWidget {
         child: ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 32), children: [
           const Text('알림', style: Type.section),
           const SizedBox(height: 8),
+          const PushRow(),
           const _NotificationSettings(),
           const SizedBox(height: 28),
           const Text('장소', style: Type.section),
@@ -51,7 +54,10 @@ class SettingsScreen extends ConsumerWidget {
               ref.invalidate(vehiclesProvider);
             }),
           ),
-          InfoRow(title: '로그아웃', onTap: () => ref.read(sessionProvider.notifier).signOut()),
+          InfoRow(title: '로그아웃', onTap: () async {
+            await ref.read(pushProvider.notifier).leave();
+            await ref.read(sessionProvider.notifier).signOut();
+          }),
           InfoRow(
             title: '계정 지우기',
             detail: '충전과 주행 기록까지 모두 지워지고 되돌릴 수 없습니다',

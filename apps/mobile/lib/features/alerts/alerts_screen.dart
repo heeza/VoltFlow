@@ -11,6 +11,7 @@ import '../../core/theme.dart';
 import '../../widgets/bay.dart';
 import '../../widgets/common.dart';
 import '../car/commands.dart';
+import '../push/push_row.dart';
 import 'automation_sheets.dart';
 
 const _plainTitles = {
@@ -70,6 +71,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
         },
         child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.only(top: 22, bottom: 32), children: [
           const Padding(padding: EdgeInsets.symmetric(horizontal: 24), child: Text('알림', style: Type.title)),
+          _inset(const PushRow()),
           _inset(Loaded(alerts, onRetry: () => ref.invalidate(alertsProvider), builder: (_) => const SizedBox())),
           if (alerts.value case final page?) ..._alerts(page.items),
           Padding(

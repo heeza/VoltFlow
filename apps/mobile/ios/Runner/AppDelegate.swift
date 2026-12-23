@@ -1,16 +1,121 @@
 import Flutter
 import UIKit
+import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private let push = Push()
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // Set before launching ends, or the tap that opened the app is lost.
+    UNUserNotificationCenter.current().delegate = push
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    push.attach(engineBridge.applicationRegistrar.messenger())
+  }
+
+  override func application(
+    _ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+  ) {
+    push.registered(deviceToken.map { String(format: "%02x", $0) }.joined())
+    super.application(application, didRegisterForRemoteNotificationsWithDeviceToken: deviceToken)
+  }
+
+  override func application(
+    _ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error
+  ) {
+    push.registered(nil)
+    super.application(application, didFailToRegisterForRemoteNotificationsWithError: error)
+  }
+}
+
+/// The iOS side of lib/features/push/push_platform.dart. The server talks to APNs directly, so there is no Firebase here.
+/// Tokens are never logged.
+final class Push: NSObject, UNUserNotificationCenterDelegate {
+  private var channel: FlutterMethodChannel?
+  private var listening = false
+  private var waiting: [String: String]?
+  private var tokenRequests: [FlutterResult] = []
+
+  func attach(_ messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "kr.voltflow.app/push", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in self?.handle(call, result) }
+    self.channel = channel
+  }
+
+  private func handle(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
+    switch call.method {
+    case "status":
+      status(result)
+    case "ask":
+      UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { [weak self] _, _ in
+        self?.status(result)
+      }
+    case "token":
+      tokenRequests.append(result)
+      UIApplication.shared.registerForRemoteNotifications()
+    case "forget":
+      UIApplication.shared.unregisterForRemoteNotifications()
+      result(true)
+    case "openSettings":
+      if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+      result(nil)
+    case "listen":
+      listening = true
+      result(waiting)
+      waiting = nil
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func status(_ result: @escaping FlutterResult) {
+    UNUserNotificationCenter.current().getNotificationSettings { settings in
+      let status: String
+      switch settings.authorizationStatus {
+      case .notDetermined: status = "ask"
+      case .denied: status = "off"
+      default: status = "on"
+      }
+      DispatchQueue.main.async { result(status) }
+    }
+  }
+
+  /// nil when this build has no push permission from Apple, or Apple could not be reached.
+  func registered(_ token: String?) {
+    let requests = tokenRequests
+    tokenRequests = []
+    requests.forEach { $0(token) }
+    if requests.isEmpty, let token { channel?.invokeMethod("token", arguments: token) }
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    channel?.invokeMethod("received", arguments: nil)
+    if #available(iOS 14.0, *) {
+      completionHandler([.banner, .list, .sound])
+    } else {
+      completionHandler([.alert, .sound])
+    }
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    let info = response.notification.request.content.userInfo
+    if let alert = info["alertId"] as? String {
+      let data = ["alertId": alert, "vehicleId": info["vehicleId"] as? String ?? ""]
+      if listening { channel?.invokeMethod("opened", arguments: data) } else { waiting = data }
+    }
+    completionHandler()
   }
 }

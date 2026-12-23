@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +14,7 @@ import 'car/sheets.dart';
 import 'car/share_intent.dart';
 import 'charging/charging_screen.dart';
 import 'drives/drives_screen.dart';
+import 'push/push_platform.dart';
 
 /// The four tabs. On the car tab the lights go out while the car sleeps.
 class Shell extends ConsumerStatefulWidget {
@@ -23,6 +26,8 @@ class Shell extends ConsumerStatefulWidget {
 class _ShellState extends ConsumerState<Shell> {
   static const _tabs = [(VfIcon.car, '차'), (VfIcon.bolt, '충전'), (VfIcon.road, '주행'), (VfIcon.bell, '알림')];
   int _tab = 0;
+  late final StreamSubscription<String> _opened;
+  late final StreamSubscription<void> _received;
 
   @override
   void initState() {
@@ -31,12 +36,28 @@ class _ShellState extends ConsumerState<Shell> {
     ShareIntent.listen((text) {
       if (mounted) showGarageSheet<void>(context, (_) => NavSheet(initialText: text));
     });
+    final phone = ref.read(pushPlatformProvider);
+    _received = phone.received.listen((_) => _reloadAlerts());
+    _opened = phone.opened().listen((vehicleId) {
+      if (!mounted) return;
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      ref.read(selectedVehicleProvider.notifier).select(vehicleId);
+      _reloadAlerts();
+      setState(() => _tab = 3);
+    });
   }
 
   @override
   void dispose() {
     ShareIntent.stop();
+    _opened.cancel();
+    _received.cancel();
     super.dispose();
+  }
+
+  void _reloadAlerts() {
+    ref.invalidate(unreadCountProvider);
+    ref.invalidate(alertsProvider);
   }
 
   @override

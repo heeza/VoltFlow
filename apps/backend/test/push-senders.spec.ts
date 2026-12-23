@@ -41,7 +41,7 @@ it('sends raw ES256 signatures to the sandbox, reuses the JWT and distinguishes 
     expect(headers['apns-topic']).toBe('kr.example');
     const token = headers.authorization.slice(7);
     expect(verified(token, publicKey, 'ES256').iss).toBe('team');
-    expect(JSON.parse(payload).aps.alert.title).toBe(message.title);
+    expect(JSON.parse(payload).aps).toEqual({ alert: { title: message.title, body: message.body }, sound: 'default' });
     if (previous) { expect(token).toBe(previous); return { status: 500, reason: 'InternalServerError' }; }
     previous = token;
     return { status: 400, reason: 'BadDeviceToken' };

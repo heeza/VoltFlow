@@ -9,6 +9,7 @@ import 'package:voltflow/app.dart';
 import 'package:voltflow/core/api_client.dart';
 import 'package:voltflow/core/providers.dart';
 import 'package:voltflow/core/session.dart';
+import 'package:voltflow/features/push/push_platform.dart';
 
 /// 2026-12-23 18:00 in Korea.
 final now = DateTime.utc(2026, 12, 23, 9);
@@ -90,7 +91,7 @@ Future<void> loadAppFont() async {
 }
 
 /// Starts the whole app against [server], signed in unless [tokens] is replaced.
-Future<MemoryTokens> pumpApp(WidgetTester tester, FakeServer server, {MemoryTokens? tokens, Size size = const Size(390, 844)}) async {
+Future<MemoryTokens> pumpApp(WidgetTester tester, FakeServer server, {MemoryTokens? tokens, PushPlatform? phone, Size size = const Size(390, 844)}) async {
   tester.view
     ..physicalSize = size
     ..devicePixelRatio = 1;
@@ -99,6 +100,7 @@ Future<MemoryTokens> pumpApp(WidgetTester tester, FakeServer server, {MemoryToke
   await tester.pumpWidget(ProviderScope(
     overrides: [
       tokenStoreProvider.overrideWithValue(store),
+      if (phone != null) pushPlatformProvider.overrideWithValue(phone),
       clockProvider.overrideWithValue(() => now),
       apiProvider.overrideWith((ref) => ApiClient(origin: 'http://server', holder: ref.read(sessionProvider.notifier), client: server)),
     ],

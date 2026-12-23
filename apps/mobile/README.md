@@ -15,7 +15,7 @@ Flutter 3.50.4로 만든 iOS/Android 앱입니다. 서버는 `apps/backend`입�
 
 ## 아직 없는 것
 
-푸시 알림, 인앱 결제, BLE 직접 제어, 홈 화면 위젯과 워치, iOS 공유 메뉴에서 바로 보내기.
+인앱 결제, BLE 직접 제어, 홈 화면 위젯과 워치, iOS 공유 메뉴에서 바로 보내기.
 
 ## 로컬에서 실행하기
 
@@ -49,6 +49,24 @@ Flutter 3.50.4로 만든 iOS/Android 앱입니다. 서버는 `apps/backend`입�
 - 안드로이드: 빌드할 때 환경 변수 `KAKAO_NATIVE_APP_KEY`를 함께 넣습니다.
 - iOS: `ios/Flutter/Keys.xcconfig.example`을 `Keys.xcconfig`로 복사해 채웁니다.
 
+## 푸시 알림
+
+앱은 사용자가 알림 화면이나 설정에서 "켜기"를 눌렀을 때만 알림 허용을 묻습니다. 안드로이드는 Firebase로, iOS는 애플 서버(APNs)로 받습니다. iOS에는 Firebase가 필요 없습니다.
+
+안드로이드:
+
+1. Firebase 콘솔에서 프로젝트를 만들고 안드로이드 앱 `kr.voltflow.app`을 추가합니다.
+2. `google-services.json`을 받아 `android/app/`에 둡니다(git에 올라가지 않음). 없으면 앱은 켜지지만 푸시가 나오지 않고 "켜기"도 보이지 않습니다.
+3. Firebase 서비스 계정 키의 값을 서버의 `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL`, `FCM_PRIVATE_KEY`에 넣습니다.
+
+iOS:
+
+1. 애플 개발자 사이트에서 앱 ID `kr.voltflow.app`의 Push Notifications를 켭니다.
+2. Keys에서 APNs 키를 만들어 서버의 `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY`에 넣고, `APNS_BUNDLE_ID`는 `kr.voltflow.app`으로 둡니다.
+3. TestFlight와 App Store로 설치한 앱에는 서버의 `APNS_PRODUCTION=true`가 필요합니다. Xcode에서 바로 설치한 앱은 `false`일 때만 받습니다. 값이 맞지 않으면 서버가 그 폰의 등록을 지우고, 앱을 다시 열면 새로 등록합니다.
+
+서버에서 `PUSH_ENABLED=true`와 `PUSH_WORKER_ENABLED=true`를 켜면 보내기 시작합니다.
+
 ## 스토어에 올릴 빌드
 
 안드로이드는 업로드 키를 저장소 밖에 만들고 `android/key.properties`(git에 올라가지 않음)에 적습니다.
@@ -73,4 +91,4 @@ flutter analyze
 flutter test
 ```
 
-GitHub에서는 `.github/workflows/mobile.yml`이 같은 검사와 안드로이드 빌드를 실행합니다. iOS 빌드는 Actions 탭에서 직접 시작합니다.
+GitHub에서는 `.github/workflows/mobile.yml`이 같은 검사와 안드로이드, iOS 빌드를 실행합니다.

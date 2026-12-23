@@ -6,14 +6,17 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-/** Receives text shared from map apps and hands it to ShareIntent in Dart. */
+/** Receives text shared from map apps and hands it to ShareIntent in Dart. Push.kt does the same for a tapped notification. */
 class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     private var waiting: String? = null
+    private var push: Push? = null
+    private var fresh = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // A recreated activity still holds the old intent; it was handled before.
-        if (savedInstanceState == null) waiting = sharedText(intent)
+        fresh = savedInstanceState == null
+        if (fresh) waiting = sharedText(intent)
         super.onCreate(savedInstanceState)
     }
 
@@ -29,10 +32,23 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+        push = Push(this, flutterEngine.dartExecutor.binaryMessenger).also { if (fresh) it.opened(intent) }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        push?.close()
+        push = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        push?.onPermissionResult(requestCode, grantResults)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        push?.opened(intent)
         val text = sharedText(intent) ?: return
         channel?.invokeMethod("shared", text)
     }

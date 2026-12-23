@@ -76,7 +76,7 @@ export class ApnsSender implements PushSender {
     const result = await this.post(origin, {
       ':method': 'POST', ':path': '/3/device/' + encodeURIComponent(token), authorization: 'bearer ' + this.bearer(team, kid, key),
       'apns-topic': topic, 'apns-push-type': 'alert', 'content-type': 'application/json',
-    }, JSON.stringify({ aps: { alert: { title: m.title, body: m.body } }, alertId: m.id, vehicleId: m.vehicleId }));
+    }, JSON.stringify({ aps: { alert: { title: m.title, body: m.body }, sound: 'default' }, alertId: m.id, vehicleId: m.vehicleId }));
     if (result.status === 200) return 'sent';
     if (result.reason === 'ExpiredProviderToken') this.cached = undefined;
     return result.status === 410 || result.reason === 'BadDeviceToken' ? 'invalid' : 'failed';

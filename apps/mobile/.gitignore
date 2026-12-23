@@ -49,6 +49,7 @@ app.*.map.json
 
 # Keys of a build
 /android/key.properties
+/android/app/google-services.json
 /ios/Flutter/Keys.xcconfig
 /app_config.json
 *.iml

@@ -50,13 +50,15 @@ jobs:
         run: |
           git clone --depth 1 -b "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      # Made-up values, so the build also checks how google-services.json is read.
+      - name: Placeholder Firebase settings
+        run: |
+          echo '{"project_info":{"project_number":"1","project_id":"ci"},"client":[{"client_info":{"mobilesdk_app_id":"1:1:android:1","android_client_info":{"package_name":"kr.voltflow.app"}},"api_key":[{"current_key":"ci"}]}]}' > android/app/google-services.json
       # Signed with the debug key: it installs on a phone but cannot go to the store.
       - run: flutter build apk --release
 
-  # macOS minutes cost ten times as much, so this one starts by hand.
   ios:
     name: iOS build without signing
-    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 45
     defaults:
