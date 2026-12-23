@@ -5,7 +5,7 @@ import { EntitlementService } from '../subscriptions/entitlement.service';
 import { HttpException } from '@nestjs/common';
 import { TeslaCommandService } from '../tesla/commands/tesla-command.service';
 import { TempKeyRateLimiter } from './temp-key-rate-limiter';
-import type { ActiveTempKey, CreateTempKey, TempKeyScope, TempKeyStore } from './temp-keys.repository';
+import { WAKING_TEMP_KEY_SCOPES, type ActiveTempKey, type CreateTempKey, type TempKeyScope, type TempKeyStore } from './temp-keys.repository';
 
 const KNOWN_TESLA_FAILURES = new Set([
   'live_tesla_api_disabled', 'vehicle_ref_not_stored', 'tesla_token_expired',
@@ -97,7 +97,7 @@ export class TempKeysService {
 
   private async dispatch(vehicleId: string, tokenHash: string, command: TempKeyScope) {
     const result = await this.send(vehicleId, command);
-    if (result.reason !== 'vehicle_asleep') return result;
+    if (result.reason !== 'vehicle_asleep' || !WAKING_TEMP_KEY_SCOPES.has(command)) return result;
     if (!await this.repository.findActive(tokenHash)) return null;
 
     const wake = await this.tesla.wakeUp(vehicleId).catch(() => ({ accepted: false }));
