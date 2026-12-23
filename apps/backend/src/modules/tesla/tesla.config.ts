@@ -5,6 +5,8 @@ import {
   TESLA_CONSUMER_GROUP_DEFAULT,
   TESLA_DOMAIN_DEFAULT,
   TESLA_FLEET_API_BASE_DEFAULT,
+  TESLA_ID_TOKEN_ISSUER_DEFAULT,
+  TESLA_JWKS_URL_DEFAULT,
   TESLA_STREAM_KEY_DEFAULT,
   TESLA_TELEMETRY_HOST_DEFAULT,
   TESLA_TOKEN_URL_DEFAULT,
@@ -27,6 +29,8 @@ export interface TeslaConfig {
   publicKeyPem: string | null;
   authorizeUrl: string;
   tokenUrl: string;
+  idTokenIssuer: string;
+  jwksUrl: string;
   fleetApiBaseUrl: string;
   oauthAudience: string;
   defaultRegion: string;
@@ -101,6 +105,8 @@ export function loadTeslaConfig(env: NodeJS.ProcessEnv): TeslaConfig {
       'TESLA_AUTHORIZE_URL',
     ),
     tokenUrl: httpUrl(env.TESLA_TOKEN_URL?.trim() || TESLA_TOKEN_URL_DEFAULT, 'TESLA_TOKEN_URL'),
+    idTokenIssuer: httpUrl(env.TESLA_ID_TOKEN_ISSUER?.trim() || TESLA_ID_TOKEN_ISSUER_DEFAULT, 'TESLA_ID_TOKEN_ISSUER'),
+    jwksUrl: httpUrl(env.TESLA_JWKS_URL?.trim() || TESLA_JWKS_URL_DEFAULT, 'TESLA_JWKS_URL'),
     fleetApiBaseUrl,
     oauthAudience: httpUrl(env.TESLA_OAUTH_AUDIENCE?.trim() || fleetApiBaseUrl, 'TESLA_OAUTH_AUDIENCE'),
     defaultRegion: env.TESLA_DEFAULT_REGION?.trim() || 'na',

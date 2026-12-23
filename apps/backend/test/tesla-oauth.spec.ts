@@ -1,11 +1,11 @@
-import { createHash, randomBytes } from 'crypto';
+import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'crypto';
 import { describe, expect, it } from 'vitest';
-import { readJwtSub } from '../src/modules/tesla/crypto/jwt-sub';
 import { createPkcePair, pkceS256Challenge } from '../src/modules/tesla/crypto/pkce';
 import { decryptToken, encryptToken } from '../src/modules/tesla/crypto/token-cipher';
 import { escapeHtml, renderOauthCallbackHtml } from '../src/modules/tesla/oauth/oauth-callback-page';
 import { InMemoryKvStore, OAuthStateDirectory } from '../src/modules/tesla/oauth/oauth-state.store';
 import { InMemoryTeslaAccountRepository } from '../src/modules/tesla/oauth/tesla-account.repository';
+import { TeslaIdTokenVerifier } from '../src/modules/tesla/oauth/tesla-id-token.verifier';
 import { TeslaOAuthError, TeslaOAuthService } from '../src/modules/tesla/oauth/tesla-oauth.service';
 import { loadTeslaConfig } from '../src/modules/tesla/tesla.config';
 import { TESLA_USER_SCOPE_STRING } from '../src/modules/tesla/tesla.constants';
@@ -14,11 +14,29 @@ import type { HttpTransport } from '../src/modules/tesla/http/http-transport';
 const ACCESS = 'access-token-plain-value-0123456789';
 const REFRESH = 'refresh-token-plain-value-0123456789';
 
-function unsignedJwt(payload: object): string {
-  const header = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url');
-  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
-  return `${header}.${body}.x`;
+const ISSUER = 'https://auth.tesla.com/oauth2/v3/nts';
+const JWKS_URL = 'https://auth.tesla.com/oauth2/v3/discovery/thirdparty/keys';
+const teslaKey = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const strangerKey = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const JWKS = JSON.stringify({
+  keys: [{ ...teslaKey.publicKey.export({ format: 'jwk' }), kid: 'tesla-1', alg: 'RS256', use: 'sig' }],
+});
+const seconds = () => Math.floor(Date.now() / 1000);
+
+function idToken(claims: object = {}, header: object = {}, key: KeyObject = teslaKey.privateKey): string {
+  const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const input = `${part({ alg: 'RS256', kid: 'tesla-1', ...header })}.${part({
+    iss: ISSUER, aud: 'test-client-id', sub: 'tesla-subject-test', iat: seconds(), exp: seconds() + 300, ...claims,
+  })}`;
+  return `${input}.${sign('RSA-SHA256', Buffer.from(input), key).toString('base64url')}`;
 }
+
+const teslaKeys: HttpTransport = {
+  request: async (input) => {
+    expect(input.url).toBe(JWKS_URL);
+    return { status: 200, body: JWKS };
+  },
+};
 
 function testConfig(overrides: NodeJS.ProcessEnv = {}) {
   return loadTeslaConfig({
@@ -33,10 +51,10 @@ function testConfig(overrides: NodeJS.ProcessEnv = {}) {
   });
 }
 
-function serviceWith(transport: HttpTransport, config = testConfig()) {
+function serviceWith(transport: HttpTransport, config = testConfig(), keys = teslaKeys) {
   const kv = new InMemoryKvStore();
   const accounts = new InMemoryTeslaAccountRepository();
-  const oauth = new TeslaOAuthService(config, new OAuthStateDirectory(kv), accounts, transport);
+  const oauth = new TeslaOAuthService(config, new OAuthStateDirectory(kv), accounts, transport, new TeslaIdTokenVerifier(config, keys));
   return { oauth, kv, accounts, config };
 }
 
@@ -79,7 +97,7 @@ describe('Tesla OAuth PKCE and token encryption', () => {
             access_token: ACCESS,
             refresh_token: REFRESH,
             expires_in: 3600,
-            id_token: unsignedJwt({ sub: 'tesla-subject-test' }),
+            id_token: idToken(),
           }),
         };
       },
@@ -159,9 +177,39 @@ describe('Tesla OAuth PKCE and token encryption', () => {
     ).toThrowError(/placeholder/);
   });
 
-  it('reads a subject without calling a network JWKS', () => {
-    expect(readJwtSub(unsignedJwt({ sub: 'tesla-subject-test' }))).toBe('tesla-subject-test');
-    expect(readJwtSub('not-a-jwt')).toBeNull();
+  function connectWith(token: unknown, keys?: HttpTransport) {
+    const fixture = serviceWith({
+      request: async () => ({
+        status: 200,
+        body: JSON.stringify({ access_token: ACCESS, refresh_token: REFRESH, expires_in: 3600, id_token: token }),
+      }),
+    }, undefined, keys);
+    const connect = async () => {
+      const { state } = await fixture.oauth.beginAuthorization({ userId: 'user-test-1' });
+      return fixture.oauth.completeAuthorization({ code: 'auth-code-from-test', state });
+    };
+    return { ...fixture, connect };
+  }
+
+  it.each([
+    ['a signature from another key', () => idToken({}, {}, strangerKey.privateKey)],
+    ['a token for another app', () => idToken({ aud: 'other-client-id' })],
+    ['an expired token', () => idToken({ iat: seconds() - 600, exp: seconds() - 60 })],
+    ['another issuer', () => idToken({ iss: 'https://auth.tesla.com/oauth2/v3' })],
+    ['an unknown key id', () => idToken({}, { kid: 'unknown' })],
+    ['an unsigned token', () => idToken({}, { alg: 'none' })],
+    ['text that is not a JWT', () => 'not-a-jwt'],
+  ])('refuses the connection for %s and stores nothing', async (_reason, token) => {
+    const { connect, accounts } = connectWith(token());
+    await expect(connect()).rejects.toMatchObject({ code: 'tesla_id_token_invalid', httpStatus: 401 });
+    expect(accounts.accounts.size).toBe(0);
+  });
+
+  it('refuses the connection when the id_token is missing or the Tesla keys cannot be loaded', async () => {
+    await expect(connectWith(undefined).connect()).rejects.toMatchObject({ code: 'tesla_subject_missing' });
+    const { connect, accounts } = connectWith(idToken(), { request: async () => ({ status: 503, body: '' }) });
+    await expect(connect()).rejects.toMatchObject({ code: 'tesla_keys_unavailable', httpStatus: 502 });
+    expect(accounts.accounts.size).toBe(0);
   });
 
   it('escapes callback errors and does not render tokens', () => {

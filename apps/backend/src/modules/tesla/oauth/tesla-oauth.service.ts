@@ -1,7 +1,6 @@
 import type { VehicleSyncResult } from '../vehicles/tesla-vehicle-sync.service';
 import { Inject, Injectable } from '@nestjs/common';
 import { TESLA_USER_SCOPE_STRING, TESLA_USER_SCOPES } from '../tesla.constants';
-import { readJwtSub } from '../crypto/jwt-sub';
 import { createOauthState, createPkcePair } from '../crypto/pkce';
 import { decryptToken, encryptToken, TokenCipherError } from '../crypto/token-cipher';
 import type { HttpTransport } from '../http/http-transport';
@@ -9,6 +8,7 @@ import { buildVirtualKeyDeepLink } from '../virtual-key/virtual-key-link';
 import { HTTP_TRANSPORT, TESLA_ACCOUNT_REPOSITORY, TESLA_CONFIG, type TeslaConfig } from '../tesla.tokens';
 import { OAuthStateDirectory } from './oauth-state.store';
 import type { TeslaAccountRepository } from './tesla-account.repository';
+import { TeslaIdTokenVerifier } from './tesla-id-token.verifier';
 
 export class TeslaOAuthError extends Error {
   constructor(
@@ -58,6 +58,7 @@ export class TeslaOAuthService {
     private readonly states: OAuthStateDirectory,
     @Inject(TESLA_ACCOUNT_REPOSITORY) private readonly accounts: TeslaAccountRepository,
     @Inject(HTTP_TRANSPORT) private readonly transport: HttpTransport,
+    private readonly idTokens: TeslaIdTokenVerifier,
   ) {}
 
   async beginAuthorization(input: { userId: string }): Promise<AuthorizationStart> {
@@ -188,8 +189,7 @@ export class TeslaOAuthService {
     if (typeof token.refresh_token !== 'string' || !token.refresh_token) {
       throw new TeslaOAuthError('refresh_token_missing', 502);
     }
-    const sub = knownSub ?? (typeof token.id_token === 'string' ? readJwtSub(token.id_token) : null);
-    if (!sub) throw new TeslaOAuthError('tesla_subject_missing', 502);
+    const sub = knownSub ?? await this.verifiedSubject(token.id_token);
 
     const expiresIn = typeof token.expires_in === 'number' && token.expires_in > 0 ? token.expires_in : 28_800;
     const tokenExpiresAt = new Date(this.clock() + expiresIn * 1000);
@@ -224,6 +224,18 @@ export class TeslaOAuthService {
         approval: 'Owner must approve the virtual key in the Tesla app while near the car. No vehicle command is sent.',
       },
     };
+  }
+
+  private async verifiedSubject(idToken: unknown): Promise<string> {
+    if (typeof idToken !== 'string' || !idToken) throw new TeslaOAuthError('tesla_subject_missing', 502);
+    let sub: string | null;
+    try {
+      sub = await this.idTokens.subject(idToken);
+    } catch {
+      throw new TeslaOAuthError('tesla_keys_unavailable', 502);
+    }
+    if (!sub) throw new TeslaOAuthError('tesla_id_token_invalid', 401);
+    return sub;
   }
 
   private assertClientConfigured(): void {

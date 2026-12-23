@@ -22,7 +22,6 @@
 - 실제 차량과 Virtual Key를 페어링하지 않는다. 차량 명령(`wake_up`, `signed_command`, 문/트렁크/공조)을 보내지 않는다.
 - 실제 VIN으로 `fleet_telemetry_config`를 보내지 않는다. 응답 본문에도 vehicle ref와 access token을 넣지 않는다.
 - Fleet Telemetry mTLS 인증서를 발급하지 않았다. 차가 `telemetry.voltflow.kr:443`으로 접속하는 단계는 인증서와 공개 호스트가 생긴 뒤다.
-- OAuth `id_token` 서명을 Tesla JWKS로 검증하지 않는다. `sub`만 payload에서 읽는다.
 - 차량 목록 동기화(`GET /api/1/vehicles`)는 OAuth 연결 직후와 `POST /api/v1/vehicles/sync`에서 실행된다(라이브 플래그가 켜져 있을 때만). 다른 사용자 계정이 가진 VIN이 들어오면 중고 거래로 보고 이전 소유자의 행을 `VIN#retired:<id>`로 보관한다. 이때 규칙은 끄고 임시 키는 회수한다.
 - access token 자동 갱신은 `TeslaTokenRefreshWorker`가 한다(`TESLA_TOKEN_REFRESH_WORKER_ENABLED`, 기본 꺼짐). 만료 60분 전 계정을 갱신한다.
 - 한국형 요금 정산 워커(`ChargeSettlementWorker`)는 기본값이 꺼짐이다. `CHARGE_SETTLEMENT_WORKER_ENABLED=true`로 켜면 `CHARGE_SETTLEMENT_INTERVAL_MS`(기본 5000ms, 즉 5초)마다 `total_cost_krw`가 비어 있는 종료된 충전을 폴링해 정산한다. 세션 종료 이벤트에 반응하지 않고 폴링하므로 재시작·장애 중 끝난 충전도 다음 주기에 정산된다. 정산은 `TESLA_PERSISTENCE=postgres`일 때만 동작한다. 위치/요금표를 못 찾으면 전국 평균 placeholder 요금으로 계산하고 `needsReview`로 표시한다.
@@ -103,6 +102,8 @@ TESLA_PARTNER_REGISTER_CONFIRM=yes scripts/tesla/register-partner.sh --execute
 ## 5. OAuth
 
 앱은 `GET /api/v1/auth/tesla/authorize?userId=<voltflow-user-id>`로 받은 `authorizationUrl`을 연다. PKCE S256 verifier는 10분 동안 서버(기본 메모리, 다중 인스턴스는 `TESLA_OAUTH_STATE_STORE=redis`)에만 있다. 콜백은 state로 verifier를 찾고, 토큰 URL로만 교환한다.
+
+연결할 때 `id_token`의 RS256 서명(Tesla third-party JWKS), `iss`, `aud`(= `TESLA_CLIENT_ID`), `exp`를 검증한 뒤 `sub`를 쓴다. 검증에 실패하면 401 `tesla_id_token_invalid`, Tesla 공개 키를 받지 못하면 502 `tesla_keys_unavailable`로 끝나고 아무것도 저장하지 않는다. 발급자와 키 주소는 `TESLA_ID_TOKEN_ISSUER`, `TESLA_JWKS_URL`이며 기본값은 Tesla OIDC discovery 값이다.
 
 토큰 저장 형식은 `version(1) || iv(12) || tag(16) || ciphertext`이고 AAD는 `voltflow-tesla-token-v1`이다. `TESLA_PERSISTENCE=postgres`일 때 `tesla_accounts.access_token_enc` / `refresh_token_enc`에 암호문을 넣는다. 평문 토큰은 응답과 로그에 넣지 않는다.
 

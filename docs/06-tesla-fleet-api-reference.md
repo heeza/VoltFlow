@@ -29,8 +29,8 @@
 | `code_challenge_methods_supported` | `S256` |
 | `scopes_supported` | `email`, `profile`, `openid`, `offline_access`, `user_data`, `vehicle_device_data`, `vehicle_location`, `vehicle_cmds`, `vehicle_charging_cmds`, `energy_device_data`, `energy_cmds` |
 
-> [!WARNING]
-> 저장소 기본값 `TESLA_TOKEN_URL=https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token` 과 달리, 사용자(third-party) 흐름의 OIDC `token_endpoint` 은 `https://auth.tesla.com/oauth2/v3/token` 이다. `fleet-auth...` 는 파트너 토큰(`client_credentials`)용이다. 저장소 기본값이 사용자 토큰 교환에 잘못된 호스트인지 Tesla 문서로 확정하지 못했다 → `미검증`.
+> [!NOTE]
+> discovery의 `token_endpoint`는 `auth.tesla.com`이지만, Tesla 문서(third-party-tokens)는 `/token` 호출에 `fleet-auth.prd.vn.cloud.tesla.com`을 쓰라고 명시한다(2026-12-23 확인). 저장소 기본값 `TESLA_TOKEN_URL`이 이 값이다. third-party가 아닌 일반 discovery(`/oauth2/v3/.well-known/...`)는 `issuer`와 `jwks_uri`가 다르므로 쓰지 않는다.
 
 ### 1.2 스코프
 
@@ -58,7 +58,7 @@ VoltFlow가 요청하는 스코프는 `openid offline_access vehicle_device_data
 
 ### 1.4 id_token 검증
 
-`jwks_uri` 로 RS256 서명을 검증해야 한다. VoltFlow는 `sub` 만 읽고 서명을 검증하지 않는다(`apps/backend/src/modules/tesla/crypto/jwt-sub.ts`). 프로덕션 전 필수.
+`jwks_uri`의 키로 RS256 서명을, 이어서 `iss`, `aud`, `exp`, `iat`를 검증하고 `sub`를 쓴다(`apps/backend/src/modules/tesla/oauth/tesla-id-token.verifier.ts`). 실제 Tesla 계정의 `id_token`으로는 아직 확인하지 못했다 → `미검증`.
 
 ### 1.5 리전
 
@@ -236,7 +236,7 @@ Tesla가 제공하는 충전 이력·청구 금액·인보이스다. VoltFlow �
 
 | 영역 | 상태 | 위치 |
 | :--- | :--- | :--- |
-| OAuth authorize/callback (PKCE) | 구현. `id_token` 서명 미검증, `userId` 가 쿼리 파라미터 | `oauth/tesla-oauth.controller.ts`, `oauth/tesla-oauth.service.ts` |
+| OAuth authorize/callback (PKCE) | 구현. `id_token` 서명 검증, 사용자는 Bearer 토큰에서 결정 | `oauth/tesla-oauth.controller.ts`, `oauth/tesla-oauth.service.ts` |
 | 토큰 AES-256-GCM 저장 | 구현 | `crypto/token-cipher.ts`, `oauth/tesla-account.repository.ts` |
 | 토큰 갱신 | 서비스 메서드만, 라우트·스케줄러 없음 | `oauth/tesla-oauth.service.ts` |
 | 공개키 호스팅 | 구현 | `bootstrap.ts`, `public-key/tesla-public-key.service.ts` |
@@ -266,7 +266,6 @@ Tesla가 제공하는 충전 이력·청구 금액·인보이스다. VoltFlow �
 - 엔드포인트별 필수 스코프.
 - `vehicle_data_cached` 의 정확한 경로.
 - `dx/charging/*` 의 스코프와 응답 형태.
-- 사용자 토큰 교환 호스트(`fleet-auth...` vs `auth.tesla.com`).
 - 레이트 리밋이 계정·디바이스 중 무엇에 정확히 귀속되는지.
 
 ## 13. 변경 이력
@@ -274,3 +273,4 @@ Tesla가 제공하는 충전 이력·청구 금액·인보이스다. VoltFlow �
 | 날짜 | 내용 |
 | :--- | :--- |
 | 2026-12-08 | 최초 작성. `vehicle-command@main` 프록시 소스, Tesla OIDC discovery, developer.tesla.com 문서 추출본, context7 미러 기준 |
+| 2026-12-23 | `id_token` 검증 구현 반영, 사용자 토큰 교환 호스트를 Tesla 문서로 확정 |

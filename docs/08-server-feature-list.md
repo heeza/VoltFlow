@@ -22,7 +22,7 @@ API 경로는 모두 `/api/v1` 아래에 있습니다. 예외는 Tesla 공개 �
 | 데이터 백업 (Pro) | `GET /me/export` | 내 계정 데이터를 JSON 파일(`voltflow-backup.json`)로 내려받습니다. 프로필, 차량(판 차는 `retired: true`), 주행 요약(경로 제외), 충전, 장소, 자동화 규칙, 임시 키 정보, 알림, 알림 설정이 들어 있습니다. Tesla 토큰, 리프레시 토큰, 푸시 토큰, 임시 키 토큰, 게스트 사용 기록(IP)은 넣지 않습니다. 항목마다 최대 건수가 있고, 넘으면 최신 건만 넣고 `truncated`에 항목 이름을 적습니다. |
 | 구독 상태 | `GET /me/subscription` | 플랜은 FREE, PRO, FOUNDERS 중 하나입니다. |
 | 인앱 결제 검증 | `POST /me/subscription/apple`, `/google` | Apple JWS 인증서 체인과 Google Play subscriptionsv2로 검증합니다. 구매는 사용자 UUID에 묶입니다. |
-| Tesla 계정 연결 | `GET /auth/tesla/authorize` → `GET·POST /auth/tesla/callback` (@Public) | OAuth 2.0과 PKCE를 쓰고, 1회용 state는 Redis에 둡니다. 토큰은 AES-256-GCM으로 암호화해 저장합니다. |
+| Tesla 계정 연결 | `GET /auth/tesla/authorize` → `GET·POST /auth/tesla/callback` (@Public) | OAuth 2.0과 PKCE를 쓰고, `id_token`을 Tesla JWKS로 검증합니다(서명, iss, aud, exp). 1회용 state는 Redis에 둡니다. 토큰은 AES-256-GCM으로 암호화해 저장합니다. |
 | Tesla 토큰 자동 갱신 | 워커 | 만료까지 60분 남은 계정의 토큰을 갱신합니다. |
 
 ## 2. 차량 · 원격 제어
@@ -166,7 +166,7 @@ CSV 내보내기 규칙 (주행·충전 공통):
 | 영역 | 변수 |
 |---|---|
 | 공통 | `PORT`, `DATABASE_URL`, `REDIS_URL`, `TESLA_PERSISTENCE`, `VOLTFLOW_AUTH_SECRET`, `VOLTFLOW_AUTH_ISSUER`, `TOKEN_ENCRYPTION_KEY` |
-| Tesla | `TESLA_FLEET_API_ENABLED`, `TESLA_CLIENT_ID/SECRET`, `TESLA_REDIRECT_URI`, `TESLA_FLEET_API_BASE_URL`, `TESLA_COMMAND_PROXY_URL`, `TESLA_DOMAIN`, `TESLA_PUBLIC_KEY_*`, `TESLA_TELEMETRY_*`, `TELEMETRY_*` |
+| Tesla | `TESLA_FLEET_API_ENABLED`, `TESLA_CLIENT_ID/SECRET`, `TESLA_REDIRECT_URI`, `TESLA_ID_TOKEN_ISSUER`, `TESLA_JWKS_URL`, `TESLA_FLEET_API_BASE_URL`, `TESLA_COMMAND_PROXY_URL`, `TESLA_DOMAIN`, `TESLA_PUBLIC_KEY_*`, `TESLA_TELEMETRY_*`, `TELEMETRY_*` |
 | 소셜 로그인 | `SOCIAL_LOGIN_{APPLE,GOOGLE,KAKAO}_ENABLED`, `APPLE_CLIENT_IDS`, `GOOGLE_CLIENT_IDS`, `KAKAO_APP_ID` |
 | 결제 | `STORE_PURCHASE_{APPLE,GOOGLE}_ENABLED`, `APPLE_*`, `GOOGLE_PLAY_*` |
 | 푸시 | `PUSH_ENABLED`, `FCM_*`, `APNS_*` |
