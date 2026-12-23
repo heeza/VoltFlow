@@ -1,32 +1,20 @@
 import { createHash } from 'crypto';
 import { HttpException, type OnModuleDestroy } from '@nestjs/common';
-import { createClient } from 'redis';
+import { LazyRedis } from '../common/lazy-redis';
 
 const WINDOW_MS = 60_000;
 const LIMITS = { token: 10, ip: 30 } as const;
-const INCREMENT_WITH_EXPIRY = `
-local requests = redis.call('INCR', KEYS[1])
-if requests == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
-return requests
-`;
 
 type Window = { used: number; expiresAt: number };
 
 export class TempKeyRateLimiter implements OnModuleDestroy {
-  private readonly redis?: ReturnType<typeof createClient>;
-  private connecting?: Promise<unknown>;
+  private readonly redis?: LazyRedis;
   // shortcut: counters are local to one process, set REDIS_URL for multiple API instances.
   private readonly windows = new Map<string, Window>();
   private nextCleanupAt = 0;
 
   constructor(redisUrl?: string | null) {
-    if (!redisUrl) return;
-    this.redis = createClient({
-      url: redisUrl,
-      disableOfflineQueue: true,
-      socket: { connectTimeout: 2_000, reconnectStrategy: false },
-    });
-    this.redis.on('error', () => undefined);
+    if (redisUrl) this.redis = new LazyRedis(redisUrl);
   }
 
   async allow(bucket: keyof typeof LIMITS, identity: string): Promise<boolean> {
@@ -37,18 +25,12 @@ export class TempKeyRateLimiter implements OnModuleDestroy {
   }
 
   onModuleDestroy(): void {
-    if (this.redis?.isOpen) this.redis.destroy();
+    this.redis?.close();
   }
 
-  private async incrementRedis(key: string, client: ReturnType<typeof createClient>): Promise<number> {
+  private async incrementRedis(key: string, redis: LazyRedis): Promise<number> {
     try {
-      if (!client.isReady) {
-        this.connecting ??= client.connect().finally(() => { this.connecting = undefined; });
-        await this.connecting;
-      }
-      const count = await client.withCommandOptions({ timeout: 2_000, rejectInFlight: true })
-        .eval(INCREMENT_WITH_EXPIRY, { keys: [key], arguments: [String(WINDOW_MS)] });
-      return Number(count);
+      return await redis.increment(key, WINDOW_MS);
     } catch {
       // An outage in the shared limiter must not grant a fresh local quota.
       throw new HttpException({ error: 'temp_key_rate_limiter_unavailable' }, 503);

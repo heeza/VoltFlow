@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { InMemoryKvStore, OAuthStateDirectory, RedisKvStore } from '../../src/modules/tesla/oauth/oauth-state.store';
 import { loadTeslaConfig } from '../../src/modules/tesla/tesla.config';
+import { SocialRateLimiter } from '../../src/modules/users/social-rate-limiter';
 import { probeRedis, requireOrSkip, testId } from './helpers';
 
 const REDIS_URL = process.env.INTEGRATION_REDIS_URL;
@@ -65,5 +66,36 @@ describe.skipIf(!reachable)('Redis integration (docker-compose Redis)', () => {
     expect(taken?.userId).toBe('user-itest');
     expect(await first.consume(state, Date.now())).toBeNull();
     await (other as unknown as { client: { quit(): Promise<unknown> } | null }).client?.quit().catch(() => undefined);
+  });
+});
+
+describe.skipIf(!reachable)('Social sign-in limits shared by two API instances', () => {
+  let a: SocialRateLimiter;
+  let b: SocialRateLimiter;
+  beforeAll(() => {
+    a = new SocialRateLimiter(REDIS_URL);
+    b = new SocialRateLimiter(REDIS_URL);
+  });
+  afterAll(() => {
+    a?.onModuleDestroy();
+    b?.onModuleDestroy();
+  });
+
+  it('accepts an ID token on one instance only, until a failed sign-in gives it back', async () => {
+    const token = `itest.${testId('jwt')}.sig`;
+    const claims = await Promise.allSettled([a.claimIdToken(token), b.claimIdToken(token)]);
+    expect(claims.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
+    await expect(b.claimIdToken(token)).rejects.toMatchObject({ status: 401 });
+    await a.releaseIdToken(token);
+    await b.claimIdToken(token);
+    await expect(a.claimIdToken(token)).rejects.toMatchObject({ status: 401 });
+    await b.releaseIdToken(token);
+  });
+
+  it('counts one IP across instances', async () => {
+    const ip = `itest-${testId('ip')}`;
+    const results = await Promise.allSettled(Array.from({ length: 31 }, (_, i) => (i % 2 ? a : b).check(ip)));
+    expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(30);
+    await expect(a.check(ip)).rejects.toMatchObject({ status: 429 });
   });
 });
