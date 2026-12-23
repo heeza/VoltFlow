@@ -8,7 +8,7 @@
 
 전역 `AuthGuard`(`apps/backend/src/modules/auth/`)가 모든 라우트에 `Authorization: Bearer <JWT>`를 요구한다. 토큰은 HS256이며 서버 환경 변수 `VOLTFLOW_AUTH_SECRET`(32자 이상)으로 서명한다. 알고리즘은 서버가 HS256으로 고정하고 토큰 헤더 값을 따르지 않는다. 클레임은 `sub`(VoltFlow 사용자 ID, `[A-Za-z0-9_-]{1,64}`)와 `exp`(필수)이고, `VOLTFLOW_AUTH_ISSUER`를 설정하면 `iss`도 같아야 한다. 검증 실패는 이유를 구분하지 않고 `401 {"error":"unauthorized"}`로 답한다. 시크릿이 없으면 보호 라우트는 `503 {"error":"auth_not_configured"}`로 닫힌다(fail closed). `NODE_ENV=production`에서는 시크릿이 없으면 기동하지 않는다.
 
-공개 라우트: `GET /api/v1/health`, `GET`/`POST /api/v1/auth/tesla/callback`(Tesla가 브라우저를 되돌리는 경로이며 1회용 `state`로 보호), `POST /api/v1/auth/{apple,google,kakao,refresh}`(소셜 로그인), `GET /api/v1/public/temp-keys/:token`, `POST /api/v1/public/temp-keys/:token/command`(임시 키, 256비트 토큰과 속도 제한), `GET /.well-known/appspecific/com.tesla.3p.public-key.pem`. 라우트를 공개하려면 `@Public()`을 붙이고 이 목록을 갱신한다.
+공개 라우트: `GET /api/v1/health`, `GET /k/:token`(임시 키 웹 화면), `GET`/`POST /api/v1/auth/tesla/callback`(Tesla가 브라우저를 되돌리는 경로이며 1회용 `state`로 보호), `POST /api/v1/auth/{apple,google,kakao,refresh}`(소셜 로그인), `GET /api/v1/public/temp-keys/:token`, `POST /api/v1/public/temp-keys/:token/command`(임시 키, 256비트 토큰과 속도 제한), `GET /.well-known/appspecific/com.tesla.3p.public-key.pem`. 라우트를 공개하려면 `@Public()`을 붙이고 이 목록을 갱신한다.
 
 `GET /api/v1/auth/tesla/authorize`의 사용자 ID는 토큰의 `sub`에서만 가져온다. `userId` 쿼리는 무시한다. PostgreSQL 영속화(`TESLA_PERSISTENCE=postgres`)에서는 `tesla_accounts.user_id`가 UUID이므로 `sub`에 `users.id`(UUID)를 넣는다.
 

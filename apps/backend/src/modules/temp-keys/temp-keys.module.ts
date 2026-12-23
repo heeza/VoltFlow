@@ -7,7 +7,7 @@ import { TeslaCommandService } from '../tesla/commands/tesla-command.service';
 import { TeslaModule } from '../tesla/tesla.module';
 import { TESLA_CONFIG, type TeslaConfig } from '../tesla/tesla.tokens';
 import { TempKeyRateLimiter } from './temp-key-rate-limiter';
-import { PublicTempKeysController, TempKeysController } from './temp-keys.controller';
+import { PublicTempKeysController, TempKeyPageController, TempKeysController } from './temp-keys.controller';
 import { PostgresTempKeyStore } from './temp-keys.repository';
 import { TempKeysService } from './temp-keys.service';
 
@@ -25,7 +25,7 @@ function loadPublicBaseUrl(raw: string | undefined): string {
 
 @Module({
   imports: [SubscriptionsModule, TeslaModule],
-  controllers: [TempKeysController, PublicTempKeysController],
+  controllers: [TempKeysController, PublicTempKeysController, TempKeyPageController],
   providers: [
     {
       provide: TempKeyRateLimiter,

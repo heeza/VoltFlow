@@ -220,7 +220,7 @@ describe.skipIf(!reachable)('Pro features and the Free alert limit against Postg
     expect(backup.charges).toEqual([expect.objectContaining({ totalCostKrw: 2200, energyBilledKwh: 10 })]);
   });
 
-  it('serves the downloads over HTTP with attachment headers, a BOM and 402 for Free', async () => {
+  it('serves the key page and the downloads over HTTP with attachment headers, a BOM and 402 for Free', async () => {
     const secret = randomBytes(32).toString('hex');
     vi.stubEnv('VOLTFLOW_AUTH_SECRET', secret);
     vi.stubEnv('VOLTFLOW_AUTH_ISSUER', '');
@@ -244,6 +244,13 @@ describe.skipIf(!reachable)('Pro features and the Free alert limit against Postg
       expect((await charges.text()).split('\r\n')).toHaveLength(3);
       expect((await get(proUser, `/vehicles/${proVehicle}/charges/export.csv?from=2024-01-01&to=2026-01-01`)).status).toBe(400);
       expect((await get(proUser, `/vehicles/${freeVehicle}/drives/export.csv`)).status).toBe(404);
+
+      const page = await fetch(base.replace('/api/v1', '/k/any-token'));
+      expect(page.status).toBe(200);
+      expect(page.headers.get('content-type')).toBe('text/html; charset=utf-8');
+      expect(page.headers.get('referrer-policy')).toBe('no-referrer');
+      expect(page.headers.get('cache-control')).toBe('no-store');
+      expect(await page.text()).not.toContain('any-token');
 
       const backup = await get(proUser, '/me/export');
       expect(backup.status).toBe(200);

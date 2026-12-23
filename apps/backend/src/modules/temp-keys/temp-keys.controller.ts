@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Header, HttpCode, HttpException, Param, 
 import { CurrentUserId } from '../auth/current-user.decorator';
 import { Public } from '../auth/public.decorator';
 import { TEMP_KEY_SCOPES, type CreateTempKey, type TempKeyScope } from './temp-keys.repository';
+import { TEMP_KEY_PAGE_CSP, TEMP_KEY_PAGE_HTML } from './temp-key-page';
 import { parseTempKeyToken, TempKeysService } from './temp-keys.service';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -63,6 +64,22 @@ export class PublicTempKeysController {
     const value = asRecord(body)?.command;
     const command = isScope(value) ? value : null;
     return this.service.command(parseTempKeyToken(token), command, request.ip ?? request.socket.remoteAddress ?? '');
+  }
+}
+
+/** The page a guest opens from the shared link. Served outside /api/v1 (see bootstrap.ts). */
+@Public()
+@Controller('k')
+export class TempKeyPageController {
+  @Get(':token')
+  @Header('Content-Type', 'text/html; charset=utf-8')
+  @Header('Cache-Control', 'no-store')
+  @Header('Referrer-Policy', 'no-referrer')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Header('X-Robots-Tag', 'noindex, nofollow')
+  @Header('Content-Security-Policy', TEMP_KEY_PAGE_CSP)
+  page(): string {
+    return TEMP_KEY_PAGE_HTML;
   }
 }
 
