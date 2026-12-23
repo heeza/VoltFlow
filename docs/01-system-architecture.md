@@ -101,7 +101,7 @@ flowchart TB
 | **Tesla 전용 인프라** | **Tesla Official `fleet-telemetry` & `vehicle-command` HTTP Proxy (Go)** | 테슬라 공식 오픈소스 바이너리를 사이드카/컨테이너로 배포하여 mTLS Telemetry 수신 및 차량 명령 ECDSA 서명 프로토콜의 유지보수 리스크 제거 |
 | **메인 DB / 시계열** | **PostgreSQL 16 + TimescaleDB + PostGIS** | 관계형 도메인 데이터 + 시계열 텔레메트리(Hypertable) + GPS 지오펜싱/충전소 반경 매칭(PostGIS)을 단일 DB 클러스터로 통합 운영 |
 | **캐시 & 메시지 브로커** | **Redis 7 (Streams + Cache + BullMQ)** | 차량 최신 상태 캐싱(슬립 보호), Telemetry 이벤트 버퍼링, 자동화 예약 작업 및 알림 쿨다운 관리 |
-| **임시 스마트키 웹** | **Next.js (또는 경량 React SPA)** | 앱 설치 없이 대리운전/발렛 기사가 모바일 웹 링크로 제한된 차량 제어(잠금 해제, 트렁크) 수행 |
+| **임시 스마트키 웹** | **백엔드가 직접 내보내는 정적 HTML 한 장** (`/k/:token`) | 앱 설치 없이 대리운전/발렛 기사가 모바일 웹 링크로 제한된 차량 제어(잠금 해제, 트렁크) 수행 |
 | **인프라 / 배포** | **Docker + AWS ECS (또는 Kubernetes) + Cloudflare** | `/.well-known` 공개 키 정적 호스팅, mTLS 종단용 NLB(Network Load Balancer) 구성 |
 
 ---
@@ -132,7 +132,6 @@ VoltFlow/
 │   │   │   │   ├── nav-bridge/     # TMAP/카카오내비/카카오톡 URL 좌표 파싱 & 전송
 │   │   │   │   └── temp-keys/      # 시간제한 임시 스마트키
 │   │   │   └── prisma/ (or drizzle/) # DB 스키마 & 마이그레이션
-│   └── temp-key-web/               # 임시 스마트키 경량 웹 앱
 ├── infra/
 │   ├── fleet-telemetry/            # Tesla fleet-telemetry 설정 (config.json, mTLS 인증서 템플릿)
 │   ├── vehicle-command-proxy/      # Tesla vehicle-command HTTP Proxy 설정

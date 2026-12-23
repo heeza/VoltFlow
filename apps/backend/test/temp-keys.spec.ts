@@ -1,10 +1,11 @@
 import { entitlementsFor } from './entitlement.fixture';
-import { randomBytes, randomUUID } from 'crypto';
+import { createHash, randomBytes, randomUUID } from 'crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { PublicTempKeysController, TempKeysController } from '../src/modules/temp-keys/temp-keys.controller';
+import { TEMP_KEY_PAGE_CSP, TEMP_KEY_PAGE_HTML } from '../src/modules/temp-keys/temp-key-page';
 import { parseTempKeyToken, TempKeysService } from '../src/modules/temp-keys/temp-keys.service';
 import { TempKeyRateLimiter } from '../src/modules/temp-keys/temp-key-rate-limiter';
-import type { ActiveTempKey, TempKeyScope, TempKeyStore, TempKeyUsage } from '../src/modules/temp-keys/temp-keys.repository';
+import { TEMP_KEY_SCOPES, type ActiveTempKey, type TempKeyScope, type TempKeyStore, type TempKeyUsage } from '../src/modules/temp-keys/temp-keys.repository';
 import { TeslaCommandService } from '../src/modules/tesla/commands/tesla-command.service';
 import type { HttpRequest, HttpResponse } from '../src/modules/tesla/http/http-transport';
 import { loadTeslaConfig } from '../src/modules/tesla/tesla.config';
@@ -221,5 +222,26 @@ describe('Temporary key public commands', () => {
     expect(findActive).not.toHaveBeenCalled();
     expect(requests).toHaveLength(0);
     expect(await command(undefined, '192.0.2.2')).toMatchObject({ accepted: true });
+  });
+});
+
+describe('Temporary key page', () => {
+  const inline = (tag: string) => new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(TEMP_KEY_PAGE_HTML)![1];
+
+  it('allows exactly its own style and script and cannot be framed', () => {
+    for (const tag of ['style', 'script']) {
+      const digest = createHash('sha256').update(inline(tag)).digest('base64');
+      expect(TEMP_KEY_PAGE_CSP).toContain(`${tag}-src 'sha256-${digest}'`);
+    }
+    expect(TEMP_KEY_PAGE_CSP).toContain("default-src 'none'");
+    expect(TEMP_KEY_PAGE_CSP).toContain("frame-ancestors 'none'");
+    expect(TEMP_KEY_PAGE_CSP).not.toContain('unsafe');
+  });
+
+  it('has a button for every scope and never writes API values as HTML', () => {
+    const script = inline('script');
+    expect(() => new Function(script)).not.toThrow();
+    for (const scope of TEMP_KEY_SCOPES) expect(script).toContain(`id: '${scope}'`);
+    expect(script).not.toMatch(/innerHTML|insertAdjacentHTML|document\.write/);
   });
 });

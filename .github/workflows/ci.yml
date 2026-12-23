@@ -64,3 +64,27 @@ jobs:
       - name: Postgres log on failure
         if: failure()
         run: docker logs voltflow-postgres
+
+  production-stack:
+    name: Production image and configuration
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: infra/production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate throwaway settings
+        run: ./setup.sh api.example.com telemetry.example.com ops@example.com
+
+      - name: Check the Caddy configuration
+        run: docker compose run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile
+
+      # Everything but Caddy, which would ask Let's Encrypt for certificates.
+      - name: Build and start the API with its database
+        run: docker compose up -d --build --wait --wait-timeout 180 api
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs

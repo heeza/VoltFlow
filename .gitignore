@@ -36,3 +36,8 @@ infra/vehicle-command-proxy/certs/
 .archify/**/visual-check*/
 .archify/**/*.json
 !.archify/**/candidate.json
+
+# Production secrets and database dumps
+infra/production/tesla/
+infra/production/backups/
+*.dump

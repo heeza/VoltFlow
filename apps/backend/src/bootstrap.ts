@@ -22,7 +22,10 @@ export function handleTeslaPublicKey(service: TeslaPublicKeyService, res: Public
 
 export function configureApp(app: INestApplication): void {
   app.setGlobalPrefix('api/v1', {
-    exclude: [{ path: TESLA_PUBLIC_KEY_PATH.replace(/^\//, ''), method: RequestMethod.GET }],
+    exclude: [
+      { path: TESLA_PUBLIC_KEY_PATH.replace(/^\//, ''), method: RequestMethod.GET },
+      { path: 'k/:token', method: RequestMethod.GET },
+    ],
   });
   app.enableCors();
   const trustProxyHops = parseTrustProxyHops(process.env.TRUST_PROXY_HOPS);

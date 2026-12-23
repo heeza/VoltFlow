@@ -1,7 +1,7 @@
 # 08. 서버 기능 목록
 
 VoltFlow 백엔드(`apps/backend`, NestJS 11)의 기능, API, 워커, 환경 변수 전체 목록입니다.
-API 경로는 모두 `/api/v1` 아래에 있습니다. 예외는 Tesla 공개 키(`/.well-known/...`) 하나입니다.
+API 경로는 모두 `/api/v1` 아래에 있습니다. 예외는 Tesla 공개 키(`/.well-known/...`)와 임시 키 웹 화면(`/k/:token`)입니다.
 
 - 다이어그램
   - 구성도: `.archify/architecture-voltflow-backend-20261208-223221/voltflow-backend.html`
@@ -98,6 +98,7 @@ CSV 내보내기 규칙 (주행·충전 공통):
 | 자동화 엔진 | 워커 (60초) | |
 | 임시 스마트 키 발급 · 회수 | `POST·GET /vehicles/:vehicleId/temp-keys`, `DELETE …/:keyId` | 공유 링크를 만들고, 기간과 명령 범위를 제한합니다. |
 | 임시 키 사용 이력 | `GET …/temp-keys/:keyId/usage` | |
+| 임시 키 웹 화면 | `GET /k/:token` (@Public, `/api/v1` 밖) | 공유 링크를 연 사람이 보는 화면입니다. 허용된 기능만 버튼으로 나오고, 남은 시간과 실행 결과를 알려 줍니다. 앱 설치나 로그인이 필요 없습니다. |
 | 임시 키 사용 (게스트) | `GET /public/temp-keys/:token`, `POST …/command` (@Public) | 토큰당 10회, IP당 분당 30회로 제한합니다. 잠금 해제·잠금·트렁크·프렁크는 필요하면 차를 1번 깨우고 1번 재시도합니다. 경적과 라이트는 차를 깨우지 않고 `vehicle_asleep`을 돌려줍니다. |
 
 ## 7. 내비게이션 · 충전소
