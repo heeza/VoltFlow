@@ -101,7 +101,6 @@ export class VehicleStateService {
   }
 
   private fromCache(vehicle: Record<string, unknown>, cached: VehicleCacheSnapshot): VehicleStateView {
-    // The cache carries no range or temperatures: those stay null on the fast path.
     return {
       ...this.base(vehicle, cached.state, cached.seenAt, 'cache'),
       batteryLevel: cached.batteryLevel,
@@ -111,6 +110,10 @@ export class VehicleStateService {
       locked: cached.locked,
       sentryMode: cached.sentryMode,
       serviceMode: cached.serviceMode,
+      estRangeKm: cached.estRangeKm ?? null,
+      idealRangeKm: cached.idealRangeKm ?? null,
+      insideTempC: cached.insideTempC ?? null,
+      outsideTempC: cached.outsideTempC ?? null,
       location: cached.lat != null && cached.lng != null ? { lat: cached.lat, lng: cached.lng } : null,
     };
   }

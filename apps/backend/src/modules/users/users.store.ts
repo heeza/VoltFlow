@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { SocialIdentity } from './social-identity.service';
 import {
-  CREATE_FAMILY_SQL, CREATE_REFRESH_SQL, DELETE_USER_SQL, GET_REFRESH_SQL, GET_USER_SQL, LOCK_FAMILY_SQL,
+  CREATE_FAMILY_SQL, CREATE_REFRESH_SQL, DELETE_USER_CARS_SQL, DELETE_USER_SQL, GET_REFRESH_SQL, GET_USER_SQL, LOCK_FAMILY_SQL,
   LOGOUT_SQL, REVOKE_FAMILY_SQL, UPSERT_USER_SQL, USE_REFRESH_SQL,
 } from './users-sql';
 
@@ -73,8 +73,10 @@ export class PostgresUsersStore implements UsersStore {
   async delete(userId: string): Promise<boolean> {
     if (!UUID_PATTERN.test(userId)) return false;
     try {
-      const result = await this.database().query(DELETE_USER_SQL, [userId]);
-      return result.rowCount === 1;
+      return await this.transaction(async (client) => {
+        await client.query(DELETE_USER_CARS_SQL, [userId]);
+        return (await client.query(DELETE_USER_SQL, [userId])).rowCount === 1;
+      });
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === '23503') {
         throw new HttpException({ error: 'account_deletion_conflict' }, 409);

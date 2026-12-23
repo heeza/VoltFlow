@@ -111,6 +111,22 @@ describe.skipIf(!reachable)('users and subscriptions with Postgres', () => {
     expect((await call('POST', 'auth/refresh', { refreshToken: again.refreshToken })).status).toBe(401);
   });
 
+  it('deletes an account whose charges point at a saved place and whose car has a temporary key', async () => {
+    const { accessToken } = await login();
+    const { id } = await me(accessToken);
+    const place = (await pool.query(`INSERT INTO user_saved_locations (user_id, name, location_type, location)
+      VALUES ($1, '집', 'HOME', ST_SetSRID(ST_MakePoint(127, 37), 4326)) RETURNING id`, [id])).rows[0].id;
+    const account = (await pool.query(`INSERT INTO tesla_accounts (user_id, tesla_user_sub, access_token_enc, refresh_token_enc, token_expires_at)
+      VALUES ($1, $2, '\\x00', '\\x00', NOW()) RETURNING id`, [id, testId('sub')])).rows[0].id;
+    const vehicle = (await pool.query(`INSERT INTO vehicles (tesla_account_id, vin, tesla_vehicle_id)
+      VALUES ($1, $2, 1) RETURNING id`, [account, testId('vin')])).rows[0].id;
+    await pool.query('INSERT INTO charges (vehicle_id, started_at, matched_location_id) VALUES ($1, NOW(), $2)', [vehicle, place]);
+    await pool.query(`INSERT INTO temporary_keys (vehicle_id, created_by, access_token, allowed_scopes, expires_at)
+      VALUES ($1, $2, $3, '{lock}', NOW())`, [vehicle, id, testId('key')]);
+    expect((await call('DELETE', 'me', undefined, accessToken)).status).toBe(204);
+    expect((await pool.query('SELECT id FROM vehicles WHERE id = $1', [vehicle])).rows).toEqual([]);
+  });
+
   it('revokes a refresh family when two requests use the same token concurrently', async () => {
     const { refreshToken } = await login();
     const independent = await login(subjects.at(-1));

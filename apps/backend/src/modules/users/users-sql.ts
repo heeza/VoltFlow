@@ -10,6 +10,11 @@ export const GET_USER_SQL = `
   SELECT id, email, auth_provider AS provider, created_at FROM users WHERE id = $1
 `;
 
+/**
+ * Run before DELETE_USER_SQL: a charge points at a saved place and a temporary key at its creator without a cascade,
+ * so the cars and everything under them have to go first.
+ */
+export const DELETE_USER_CARS_SQL = 'DELETE FROM tesla_accounts WHERE user_id = $1';
 export const DELETE_USER_SQL = 'DELETE FROM users WHERE id = $1';
 
 export const CREATE_FAMILY_SQL = 'INSERT INTO user_refresh_families (id, user_id) VALUES ($1, $2)';

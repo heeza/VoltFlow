@@ -88,8 +88,11 @@ describe.skipIf(!reachable)('Vehicles against Postgres', () => {
       get: async () => ({
         vehicleId: 'vin', state: 'DRIVING', batteryLevel: 70, odometerKm: 1000, chargeState: null, gear: 'D',
         locked: true, sentryMode: false, serviceMode: false, lat: 37.5, lng: 127, seenAt: minutesAgo(0),
+        estRangeKm: 301, idealRangeKm: null, insideTempC: 21.5, outsideTempC: 3,
       }),
     });
-    expect(await service.stateOf(vehicleId)).toMatchObject({ source: 'cache', state: 'DRIVING', gear: 'D', batteryLevel: 70 });
+    expect(await service.stateOf(vehicleId)).toMatchObject({
+      source: 'cache', state: 'DRIVING', gear: 'D', batteryLevel: 70, estRangeKm: 301, insideTempC: 21.5, outsideTempC: 3,
+    });
   });
 });

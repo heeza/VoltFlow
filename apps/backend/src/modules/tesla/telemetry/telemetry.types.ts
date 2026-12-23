@@ -129,6 +129,11 @@ export interface VehicleCacheSnapshot {
   serviceMode: boolean | null;
   lat: number | null;
   lng: number | null;
+  /** Optional: snapshots cached before these were added do not carry them. */
+  estRangeKm?: number | null;
+  idealRangeKm?: number | null;
+  insideTempC?: number | null;
+  outsideTempC?: number | null;
   seenAt: string;
 }
 
@@ -156,6 +161,10 @@ export function mergeVehicleCache(
     serviceMode: update.serviceMode ?? previous.serviceMode,
     lat: hasLocation ? update.lat : previous.lat,
     lng: hasLocation ? update.lng : previous.lng,
+    estRangeKm: update.estRangeKm ?? previous.estRangeKm ?? null,
+    idealRangeKm: update.idealRangeKm ?? previous.idealRangeKm ?? null,
+    insideTempC: update.insideTempC ?? previous.insideTempC ?? null,
+    outsideTempC: update.outsideTempC ?? previous.outsideTempC ?? null,
   };
 }
 

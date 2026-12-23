@@ -210,6 +210,10 @@ export class TelemetryIngestionService {
             serviceMode: item.sample.serviceMode,
             lat: item.sample.lat,
             lng: item.sample.lng,
+            estRangeKm: item.sample.estRangeKm,
+            idealRangeKm: item.sample.idealRangeKm,
+            insideTempC: item.sample.insideTempC,
+            outsideTempC: item.sample.outsideTempC,
             seenAt: item.sample.ts,
           });
           outcomes[item.index] = 'stored';
@@ -279,6 +283,10 @@ export class TelemetryIngestionService {
           serviceMode: parsed.sample.serviceMode,
           lat: parsed.sample.lat,
           lng: parsed.sample.lng,
+          estRangeKm: parsed.sample.estRangeKm,
+          idealRangeKm: parsed.sample.idealRangeKm,
+          insideTempC: parsed.sample.insideTempC,
+          outsideTempC: parsed.sample.outsideTempC,
           seenAt: parsed.sample.ts,
         }),
       );
