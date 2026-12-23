@@ -22,11 +22,10 @@ VoltFlow는 **Tesla Fleet Telemetry(실시간 스트리밍)**와 **BLE(저전력
 
 ---
 
-## 2. 인터랙티브 UI/UX 프로토타입 확인
+## 2. 앱과 디자인 시안
 
-별도 빌드나 서버 없이 브라우저에서 바로 열어서 클릭·체험할 수 있습니다.
-- 파일 위치: [`prototype/index.html`](prototype/index.html)
-- 포함 화면: 홈/BLE 0.5초 제어 & 내비 브릿지, 한국형 충전비 정산 & SNS 공유 영수증, 배터리 SOH 백분위 & 주행 로그, 복합 자동화 빌더 & 안전 알림
+- 앱: [`apps/mobile`](apps/mobile/README.md) (Flutter, iOS/Android)
+- 디자인 시안: [`prototype/v2/index.html`](prototype/v2/index.html)을 브라우저에서 열면 됩니다. 이전 시안은 [`prototype/index.html`](prototype/index.html)입니다.
 
 ---
 

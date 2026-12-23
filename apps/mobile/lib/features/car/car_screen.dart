@@ -1,0 +1,336 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/format.dart';
+import '../../core/models.dart' hide Page;
+import '../../core/providers.dart';
+import '../../core/theme.dart';
+import '../../widgets/bay.dart';
+import '../../widgets/car.dart';
+import '../../widgets/common.dart';
+import '../../widgets/icons.dart';
+import 'commands.dart';
+import 'garage_sheet.dart';
+import 'sheets.dart';
+
+/// The parked car. Its hood, roof and trunk are the buttons.
+class CarScreen extends ConsumerWidget {
+  const CarScreen({super.key});
+
+  static const _minHeight = 540.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final g = context.garage;
+    ref.watch(minuteProvider);
+    final now = ref.watch(clockProvider)();
+    final vehicle = ref.watch(vehicleProvider)!;
+    final live = ref.watch(vehicleStateProvider);
+    final state = live.value;
+    final asleep = state?.asleepAt(now) ?? false;
+    return ColoredBox(
+      color: g.floor,
+      child: SafeArea(
+        bottom: false,
+        child: LayoutBuilder(
+          builder: (context, box) => SingleChildScrollView(
+            physics: box.maxHeight >= _minHeight ? const NeverScrollableScrollPhysics() : null,
+            child: SizedBox(
+              height: box.maxHeight < _minHeight ? _minHeight : box.maxHeight,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                _header(context, ref, vehicle, state, now),
+                if (state == null && live.hasError)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: Problem(live.error!, onRetry: () => ref.invalidate(vehicleStateProvider)),
+                  ),
+                Expanded(child: _Bay(state: state, asleep: asleep, now: now)),
+                if (!vehicle.virtualKeyPaired) _ApprovalNotice(vehicle),
+                const _Actions(),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context, WidgetRef ref, Vehicle vehicle, VehicleState? state, DateTime now) {
+    final g = context.garage;
+    final sub = Type.small.copyWith(color: g.sub);
+    final range = state?.rangeKm;
+    final level = state?.batteryLevel;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 4, 24, 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(
+            child: Semantics(
+              button: true,
+              label: '${vehicle.name}, 차와 설정 보기',
+              excludeSemantics: true,
+              child: InkWell(
+                onTap: () => showGarageSheet<void>(context, (_) => const GarageSheet()),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Row(children: [
+                    Flexible(child: Text(vehicle.name, style: Type.section, overflow: TextOverflow.ellipsis)),
+                    const SizedBox(width: 4),
+                    const VfIconView(VfIcon.down, size: 18),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+          if (state?.lastSeenAt case final seen?) Text('${ago(seen, now)} 기록', style: sub),
+        ]),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 342),
+            child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Semantics(
+                label: level == null ? '배터리 잔량을 아직 모릅니다' : '배터리 $level퍼센트',
+                excludeSemantics: true,
+                // Already far larger than any text setting asks for.
+                child: MediaQuery.withNoTextScaling(
+                  child: Text.rich(TextSpan(children: [
+                    TextSpan(text: level?.toString() ?? '--', style: Type.huge),
+                    TextSpan(text: ' %', style: Type.huge.copyWith(fontSize: 50, letterSpacing: -4, fontWeight: FontWeight.w800)),
+                  ])),
+                ),
+              ),
+              if (range != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 12, bottom: 14),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Text('갈 수 있는 거리', style: sub),
+                    Text('${range.round()} km', style: Type.figure.copyWith(fontSize: 26, fontWeight: FontWeight.w800)),
+                  ]),
+                ),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _Bay extends ConsumerWidget {
+  const _Bay({required this.state, required this.asleep, required this.now});
+  final VehicleState? state;
+  final bool asleep;
+  final DateTime now;
+
+  static const _column = 108.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: asleep || state == null ? 0 : 1),
+      duration: still ? Duration.zero : const Duration(milliseconds: 600),
+      builder: (context, lights, _) => Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SizedBox(width: _column, child: _facts(context)),
+        Expanded(
+          child: ClipRect(
+            child: OverflowBox(
+              alignment: Alignment.centerLeft,
+              maxWidth: MediaQuery.sizeOf(context).width - _column + 8,
+              child: ParkingBay(
+                level: state?.batteryLevel == null ? null : state!.batteryLevel! / 100,
+                lights: lights,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 4, 12, 4),
+                  child: Center(
+                    child: AspectRatio(
+                      aspectRatio: CarView.aspectRatio,
+                      child: Stack(fit: StackFit.expand, children: [
+                        CarView(lights: lights, charging: state?.charging ?? false),
+                        CarButtons(locked: state?.locked, dark: lights < .5),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _facts(BuildContext context) {
+    final g = context.garage;
+    final sub = Type.small.copyWith(color: g.sub);
+    Widget fact(String name, String value) => Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(name, style: sub),
+            Text(value, style: Type.section.copyWith(fontSize: 22)),
+          ]),
+        );
+    final s = state;
+    final seen = s?.lastSeenAt;
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.2,
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(24, 24, 4, 0),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (s == null) Text('차 상태를\n불러오는 중', style: sub),
+          if (s != null && asleep) ...[
+            Text('자는 중', style: Type.section.copyWith(fontSize: 22)),
+            const SizedBox(height: 4),
+            Text(seen == null ? '아직 받은\n기록이\n없습니다' : '깨우지 않고\n마지막 기록을\n보여줍니다', style: sub),
+          ],
+          if (s != null && !asleep) ...[
+            if (s.charging) fact('지금', '충전 중'),
+            if (s.driving) fact('지금', '주행 중'),
+            if (s.insideTempC != null) fact('실내', '${s.insideTempC!.round()}°'),
+            if (s.outsideTempC != null) fact('바깥', '${s.outsideTempC!.round()}°'),
+            if (s.sentryMode != null) fact('감시 모드', s.sentryMode! ? '켜짐' : '꺼짐'),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
+/// Buttons laid over the parts of [CarView] they work on.
+class CarButtons extends ConsumerWidget {
+  const CarButtons({super.key, required this.locked, required this.dark});
+  final bool? locked;
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final running = ref.watch(commandProvider);
+    final onBody = dark ? const Color(0xFFE6EEEA) : Garage.onYellow;
+    final isLocked = locked ?? false;
+    final lock = isLocked ? 'unlock' : 'lock';
+    return LayoutBuilder(builder: (context, box) {
+      final scale = box.maxWidth / 300;
+      // Coordinates of the drawing, whose origin sits 30, 10 inside the board.
+      Widget part(Rect at, String command, {required String label, String? hint, VfIcon? icon, required Color color, required VoidCallback onTap}) {
+        final busy = running?.name == command;
+        return Positioned.fromRect(
+          rect: Rect.fromLTRB((at.left + 30) * scale, (at.top + 10) * scale, (at.right + 30) * scale, (at.bottom + 10) * scale),
+          child: Semantics(
+            button: true,
+            enabled: running == null,
+            label: hint == null ? label : '$label, $hint',
+            excludeSemantics: true,
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(18 * scale),
+                onTap: running == null ? onTap : null,
+                child: Opacity(
+                  opacity: running != null && !busy ? .5 : 1,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: DefaultTextStyle.merge(
+                      style: TextStyle(color: color),
+                      textAlign: TextAlign.center,
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        if (icon != null) Padding(padding: const EdgeInsets.only(bottom: 6), child: VfIconView(icon, size: 34, color: color)),
+                        Text(busy ? running!.text : label, style: Type.strong.copyWith(fontSize: 15)),
+                        if (hint != null && !busy) Text(hint, style: Type.small.copyWith(fontSize: 12, color: color.withValues(alpha: .8))),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+
+      return MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.2,
+        child: Stack(children: [
+          part(const Rect.fromLTRB(62, 34, 178, 124), 'frunk', label: '앞 트렁크', hint: '열기', color: onBody, onTap: () async {
+            // The car cannot close it again by itself.
+            final sure = await confirm(context,
+                title: '앞 트렁크를 열까요?', body: '앞 트렁크는 앱으로 닫을 수 없습니다. 열고 나면 차에서 직접 눌러 닫아야 합니다.', action: '앞 트렁크 열기');
+            if (sure && context.mounted) {
+              await runCommand(context, 'frunk', action: '앞 트렁크 열기', done: '앞 트렁크를 열었습니다.');
+            }
+          }),
+          part(const Rect.fromLTRB(76, 210, 164, 364), lock,
+              icon: isLocked ? VfIcon.lock : VfIcon.unlock,
+              label: locked == null ? '문 잠그기' : (isLocked ? '잠겨 있음' : '열려 있음'),
+              hint: locked == null ? null : (isLocked ? '눌러서 열기' : '눌러서 잠그기'),
+              color: const Color(0xFFFFFFFF),
+              onTap: () => isLocked
+                  ? runCommand(context, 'unlock', action: '문 열기', done: '문 잠금을 풀었습니다.')
+                  : runCommand(context, 'lock', action: '문 잠그기', done: '문을 잠갔습니다.')),
+          part(const Rect.fromLTRB(66, 424, 174, 480), 'trunk',
+              label: '트렁크 여닫기', color: onBody, onTap: () => runCommand(context, 'trunk', action: '트렁크 여닫기', done: '트렁크를 작동했습니다.')),
+        ]),
+      );
+    });
+  }
+}
+
+class _ApprovalNotice extends ConsumerWidget {
+  const _ApprovalNotice(this.vehicle);
+  final Vehicle vehicle;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Material(
+        color: context.garage.panel,
+        child: InkWell(
+          onTap: () => showGarageSheet<void>(context, (_) => ApprovalSheet(vehicle)),
+          child: IntrinsicHeight(
+            child: Row(children: [
+              const HazardStripe(),
+              const SizedBox(width: 16),
+              const Expanded(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 14),
+                  child: Text('차를 조작하려면 테슬라 앱에서 승인이 필요합니다', style: Type.strong),
+                ),
+              ),
+              const VfIconView(VfIcon.next, size: 20),
+              const SizedBox(width: 20),
+            ]),
+          ),
+        ),
+      );
+}
+
+class _Actions extends ConsumerWidget {
+  const _Actions();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final g = context.garage;
+    final inside = ref.watch(vehicleStateProvider.select((s) => s.value?.insideTempC));
+    final busy = ref.watch(commandProvider);
+    final climateBusy = busy != null && const {'climate_on', 'climate_off', 'set_temps'}.contains(busy.name);
+    Widget action(VfIcon icon, String label, WidgetBuilder sheet) => Expanded(
+          child: InkWell(
+            onTap: () => showGarageSheet<void>(context, sheet),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 4),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                VfIconView(icon, size: 28, color: g.ink),
+                const SizedBox(height: 7),
+                Text(label, style: Type.strong.copyWith(fontSize: 14, fontWeight: FontWeight.w700), textAlign: TextAlign.center),
+              ]),
+            ),
+          ),
+        );
+    return Material(
+      color: g.wall,
+      child: Row(children: [
+        action(VfIcon.fan, climateBusy ? busy.text : (inside != null && inside >= 25 ? '에어컨 켜기' : '히터 켜기'), (_) => const ClimateSheet()),
+        action(VfIcon.nav, '길 보내기', (_) => const NavSheet()),
+        action(VfIcon.key, '키 빌려주기', (_) => const TempKeySheet()),
+      ]),
+    );
+  }
+}

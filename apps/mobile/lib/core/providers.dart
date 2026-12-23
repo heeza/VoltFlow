@@ -1,0 +1,198 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'api_client.dart';
+import 'format.dart';
+import 'models.dart' hide Page;
+import 'models.dart' as m show Page;
+import 'session.dart';
+
+final clockProvider = Provider<DateTime Function()>((_) => () => DateTime.now().toUtc());
+
+/// Everything here belongs to one account, so signing out or in rebuilds it.
+ApiClient _api(Ref ref) {
+  ref.watch(sessionProvider);
+  return ref.watch(apiProvider);
+}
+
+final vehiclesProvider = FutureProvider<List<Vehicle>>((ref) async {
+  final list = await _api(ref).get('/vehicles') as List;
+  return [for (final v in list) Vehicle.fromJson(v as Json)];
+}, retry: (_, _) => null);
+
+class SelectedVehicle extends Notifier<String?> {
+  @override
+  String? build() {
+    ref.watch(sessionProvider);
+    return null;
+  }
+
+  void select(String id) => state = id;
+}
+
+final selectedVehicleProvider = NotifierProvider<SelectedVehicle, String?>(SelectedVehicle.new);
+
+/// The car every tab shows. Screens below the tabs exist only when there is one.
+final vehicleProvider = Provider<Vehicle?>((ref) {
+  final all = ref.watch(vehiclesProvider).value ?? const [];
+  final id = ref.watch(selectedVehicleProvider);
+  return all.where((v) => v.id == id).firstOrNull ?? all.firstOrNull;
+});
+
+String _vehicleId(Ref ref) => ref.watch(vehicleProvider.select((v) => v?.id)) ?? (throw const ApiError('vehicle_not_found', status: 404));
+
+final planProvider = FutureProvider<String>((ref) async {
+  final json = await _api(ref).get('/me/subscription') as Json;
+  return (json['plan'] as String).toUpperCase();
+}, retry: (_, _) => null);
+
+/// True while the app is on screen. The live stream closes in the background.
+class Foreground extends Notifier<bool> with WidgetsBindingObserver {
+  @override
+  bool build() {
+    WidgetsBinding.instance.addObserver(this);
+    ref.onDispose(() => WidgetsBinding.instance.removeObserver(this));
+    return true;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) =>
+      this.state = state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
+}
+
+final foregroundProvider = NotifierProvider<Foreground, bool>(Foreground.new);
+
+/// Live state. Reading it never wakes the car. The last value stays on screen while the stream reconnects.
+final vehicleStateProvider = StreamProvider.autoDispose<VehicleState>((ref) async* {
+  final api = _api(ref);
+  final id = _vehicleId(ref);
+  if (!ref.watch(foregroundProvider) || ref.watch(sessionProvider) != SessionStatus.signedIn) return;
+  var alive = true;
+  ref.onDispose(() => alive = false);
+  try {
+    yield VehicleState.fromJson(await api.get('/vehicles/$id/state') as Json);
+  } on ApiError {
+    // Nobody is left to show it to once the screen is gone.
+    if (!alive) return;
+    rethrow;
+  }
+  var wait = 2;
+  while (alive) {
+    try {
+      await for (final json in api.events('/vehicles/$id/live')) {
+        wait = 2;
+        yield VehicleState.fromJson(json);
+      }
+    } on ApiError catch (error) {
+      if (error.status == 401 || error.status == 404) rethrow;
+    }
+    if (!alive) return;
+    await Future<void>.delayed(Duration(seconds: wait));
+    wait = wait >= 30 ? 30 : wait * 2;
+  }
+}, retry: (_, _) => null);
+
+/// Ticks so that '3분 전' and the sleep guess stay true without new data.
+final minuteProvider = StreamProvider.autoDispose<int>((ref) => Stream.periodic(const Duration(seconds: 30), (i) => i));
+
+class ShownMonth extends Notifier<Month> {
+  @override
+  Month build() => Month.of(ref.watch(clockProvider)());
+  void show(Month month) => state = month;
+}
+
+final shownMonthProvider = NotifierProvider<ShownMonth, Month>(ShownMonth.new);
+
+class ChargesView {
+  const ChargesView(this.totals, this.items, this.limitedToDays);
+  final ChargeTotals totals;
+  final List<Charge> items;
+  final int? limitedToDays;
+}
+
+final chargesProvider = FutureProvider.autoDispose<ChargesView>((ref) async {
+  final api = _api(ref), id = _vehicleId(ref), month = ref.watch(shownMonthProvider);
+  final free = await ref.watch(planProvider.future) == 'FREE';
+  final page = m.Page.fromJson(
+      await api.get('/vehicles/$id/charges', query: {
+        'limit': '100',
+        // The free plan sees the last days, whatever month they fall in.
+        if (!free) 'from': month.start.toIso8601String(),
+        if (!free) 'to': month.next.start.subtract(const Duration(milliseconds: 1)).toIso8601String(),
+      }) as Json,
+      Charge.fromJson);
+  if (free) return ChargesView(ChargeTotals.of(page.items), page.items, page.limitedToDays);
+  final summary = await api.get('/vehicles/$id/charges/monthly-summary', query: {'month': month.param}) as Json;
+  return ChargesView(ChargeTotals.fromJson(summary), page.items, null);
+}, retry: (_, _) => null);
+
+final chargingProvidersProvider = FutureProvider<List<ChargingProvider>>((ref) async => [
+      for (final p in await _api(ref).get('/kr-charging/providers') as List) ChargingProvider.fromJson(p as Json),
+    ], retry: (_, _) => null);
+
+final placesProvider = FutureProvider<List<Place>>((ref) async =>
+    [for (final p in await _api(ref).get('/locations') as List) Place.fromJson(p as Json)], retry: (_, _) => null);
+
+/// Newest first, one page more on each [loadMore].
+class Drives extends AsyncNotifier<m.Page<Drive>> {
+  bool _loading = false;
+
+  @override
+  Future<m.Page<Drive>> build() => _load(null);
+
+  Future<m.Page<Drive>> _load(String? cursor) async {
+    final id = _vehicleId(ref);
+    return m.Page.fromJson(await _api(ref).get('/vehicles/$id/drives', query: {'limit': '30', 'cursor': cursor}) as Json, Drive.fromJson);
+  }
+
+  Future<void> loadMore() async {
+    final current = state.value;
+    if (_loading || current?.nextCursor == null) return;
+    _loading = true;
+    try {
+      final id = ref.read(vehicleProvider)!.id;
+      final next = m.Page.fromJson(
+          await ref.read(apiProvider).get('/vehicles/$id/drives', query: {'limit': '30', 'cursor': current!.nextCursor}) as Json,
+          Drive.fromJson);
+      if (!ref.mounted || !identical(state.value, current)) return;
+      state = AsyncData(m.Page([...current.items, ...next.items], next.nextCursor, next.limitedToDays));
+    } finally {
+      _loading = false;
+    }
+  }
+}
+
+final drivesProvider = AsyncNotifierProvider.autoDispose<Drives, m.Page<Drive>>(Drives.new, retry: (_, _) => null);
+
+final drivePathProvider = FutureProvider.autoDispose.family<List<GeoPoint>, String>((ref, driveId) async {
+  final id = _vehicleId(ref);
+  return GeoPoint.path(await _api(ref).get('/vehicles/$id/drives/$driveId/path') as Json);
+}, retry: (_, _) => null);
+
+final batteryHealthProvider = FutureProvider.autoDispose<BatteryHealth>((ref) async {
+  final id = _vehicleId(ref);
+  return BatteryHealth.fromJson(await _api(ref).get('/vehicles/$id/battery-health', query: {'days': '730'}) as Json);
+}, retry: (_, _) => null);
+
+final unreadCountProvider = FutureProvider<int>((ref) async =>
+    ((await _api(ref).get('/alerts/unread-count') as Json)['count'] as num).toInt(), retry: (_, _) => null);
+
+final alertsProvider = FutureProvider.autoDispose<m.Page<AlertItem>>((ref) async {
+  final id = _vehicleId(ref);
+  return m.Page.fromJson(await _api(ref).get('/vehicles/$id/alerts', query: {'limit': '50'}) as Json, AlertItem.fromJson);
+}, retry: (_, _) => null);
+
+final automationsProvider = FutureProvider.autoDispose<List<AutomationRule>>((ref) async {
+  final id = _vehicleId(ref);
+  return [for (final r in await _api(ref).get('/vehicles/$id/automations') as List) AutomationRule.fromJson(r as Json)];
+}, retry: (_, _) => null);
+
+final tempKeysProvider = FutureProvider.autoDispose<List<TempKey>>((ref) async {
+  final id = _vehicleId(ref);
+  return [for (final k in await _api(ref).get('/vehicles/$id/temp-keys') as List) TempKey.fromJson(k as Json)];
+}, retry: (_, _) => null);
+
+final notificationPreferencesProvider = FutureProvider.autoDispose<NotificationPreferences>(
+    (ref) async => NotificationPreferences.fromJson(await _api(ref).get('/notification-preferences') as Json), retry: (_, _) => null);

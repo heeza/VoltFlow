@@ -1,0 +1,110 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../core/providers.dart';
+import '../core/theme.dart';
+import '../widgets/common.dart';
+import '../widgets/icons.dart';
+import 'alerts/alerts_screen.dart';
+import 'car/car_screen.dart';
+import 'car/sheets.dart';
+import 'car/share_intent.dart';
+import 'charging/charging_screen.dart';
+import 'drives/drives_screen.dart';
+
+/// The four tabs. On the car tab the lights go out while the car sleeps.
+class Shell extends ConsumerStatefulWidget {
+  const Shell({super.key});
+  @override
+  ConsumerState<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends ConsumerState<Shell> {
+  static const _tabs = [(VfIcon.car, '차'), (VfIcon.bolt, '충전'), (VfIcon.road, '주행'), (VfIcon.bell, '알림')];
+  int _tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Text shared from a map app opens the send sheet with that text.
+    ShareIntent.listen((text) {
+      if (mounted) showGarageSheet<void>(context, (_) => NavSheet(initialText: text));
+    });
+  }
+
+  @override
+  void dispose() {
+    ShareIntent.stop();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.watch(minuteProvider);
+    final now = ref.watch(clockProvider)();
+    final asleep = ref.watch(vehicleStateProvider.select((s) => s.value?.asleepAt(now) ?? false));
+    final dark = Theme.of(context).brightness == Brightness.dark || (_tab == 0 && asleep);
+    return AnimatedTheme(
+      data: garageTheme(dark ? Garage.dark : Garage.light),
+      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 600),
+      child: Builder(builder: (context) {
+        final g = context.garage;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+          child: Scaffold(
+            body: switch (_tab) {
+              0 => const CarScreen(),
+              1 => const ChargingScreen(),
+              2 => const DrivesScreen(),
+              _ => const AlertsScreen(),
+            },
+            bottomNavigationBar: Material(
+              color: g.wall,
+              child: SafeArea(
+                top: false,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(border: Border(top: BorderSide(color: g.line))),
+                  child: Row(children: [for (final (i, tab) in _tabs.indexed) _item(context, i, tab.$1, tab.$2)]),
+                ),
+              ),
+            ),
+          ),
+        );
+      }),
+    );
+  }
+
+  Widget _item(BuildContext context, int index, VfIcon icon, String label) {
+    final g = context.garage;
+    final on = index == _tab;
+    final unread = index == 3 ? ref.watch(unreadCountProvider).value ?? 0 : 0;
+    return Expanded(
+      child: Semantics(
+        selected: on,
+        button: true,
+        label: unread > 0 ? '$label, 안 읽은 알림 $unread개' : label,
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: () => setState(() => _tab = index),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(4, 9, 4, 8),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Stack(clipBehavior: Clip.none, children: [
+                VfIconView(icon, size: 26, color: on ? g.ink : g.sub, fill: on ? Garage.yellow : null),
+                if (unread > 0)
+                  Positioned(
+                    right: -3,
+                    top: -2,
+                    child: Container(width: 10, height: 10, decoration: BoxDecoration(color: const Color(0xFFD43D2A), shape: BoxShape.circle, border: Border.all(color: g.wall, width: 2))),
+                  ),
+              ]),
+              const SizedBox(height: 3),
+              Text(label, style: Type.small.copyWith(fontSize: 12, color: on ? g.ink : g.sub, fontWeight: on ? FontWeight.w800 : FontWeight.w600)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}

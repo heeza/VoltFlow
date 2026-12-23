@@ -1,0 +1,36 @@
+name: voltflow
+description: "테슬라 오너를 위한 VoltFlow 앱"
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  crypto: ^3.0.8
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.5.0
+  flutter_secure_storage: ^11.2.0
+  google_sign_in: ^7.2.0
+  http: ^1.7.0
+  kakao_flutter_sdk_user: ^2.1.0
+  material_ui: ^1.1.0
+  path_parsing: ^1.1.0
+  share_plus: ^13.3.1
+  sign_in_with_apple: ^8.2.0
+  url_launcher: ^6.3.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/fonts/OFL.txt
+  fonts:
+    - family: Wanted Sans
+      fonts:
+        - asset: assets/fonts/WantedSansVariable.ttf

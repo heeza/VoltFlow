@@ -1,0 +1,5 @@
+#include "Generated.xcconfig"
+// Social login keys of this build: copy Keys.xcconfig.example to Keys.xcconfig (ignored by git).
+KAKAO_NATIVE_APP_KEY =
+GOOGLE_REVERSED_CLIENT_ID = kr.voltflow.app
+#include? "Keys.xcconfig"

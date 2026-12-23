@@ -1,0 +1,339 @@
+import 'dart:math' as math;
+
+import 'api_client.dart';
+
+double? _num(dynamic v) => v is num ? v.toDouble() : null;
+int? _int(dynamic v) => v is num ? v.round() : null;
+DateTime? _time(dynamic v) => v is String ? DateTime.tryParse(v)?.toUtc() : null;
+List<T> _list<T>(dynamic v, T Function(Json) parse) => [for (final e in (v as List? ?? const [])) parse(e as Json)];
+
+class Page<T> {
+  const Page(this.items, this.nextCursor, this.limitedToDays);
+  final List<T> items;
+  final String? nextCursor;
+
+  /// Set when the free plan cuts the history short.
+  final int? limitedToDays;
+
+  static Page<T> fromJson<T>(Json json, T Function(Json) parse) =>
+      Page(_list(json['items'], parse), json['nextCursor'] as String?, _int(json['historyLimitedToDays']));
+}
+
+class Vehicle {
+  Vehicle.fromJson(Json j)
+      : id = j['id'] as String,
+        displayName = j['displayName'] as String?,
+        modelCode = j['modelCode'] as String?,
+        virtualKeyPaired = j['virtualKeyPaired'] == true,
+        telemetryEnabled = j['telemetryEnabled'] == true;
+
+  final String id;
+  final String? displayName;
+  final String? modelCode;
+  final bool virtualKeyPaired;
+  final bool telemetryEnabled;
+
+  String get name => displayName ?? modelCode ?? '내 차';
+}
+
+class VehicleState {
+  VehicleState.fromJson(Json j)
+      : state = j['state'] as String? ?? 'ASLEEP',
+        lastSeenAt = _time(j['lastSeenAt']),
+        batteryLevel = _int(j['batteryLevel']),
+        rangeKm = _num(j['estRangeKm']) ?? _num(j['idealRangeKm']),
+        chargeState = j['chargeState'] as String?,
+        locked = j['locked'] as bool?,
+        sentryMode = j['sentryMode'] as bool?,
+        insideTempC = _num(j['insideTempC']),
+        outsideTempC = _num(j['outsideTempC']),
+        location = GeoPoint.of((j['location'] as Json?)?['lat'], (j['location'] as Json?)?['lng']);
+
+  final String state;
+  final DateTime? lastSeenAt;
+  final int? batteryLevel;
+  final double? rangeKm;
+  final String? chargeState;
+  final bool? locked;
+  final bool? sentryMode;
+  final double? insideTempC;
+  final double? outsideTempC;
+  final GeoPoint? location;
+
+  static const _quietAfter = Duration(minutes: 15);
+
+  bool get driving => state == 'DRIVING';
+  bool get charging => state == 'CHARGING';
+
+  /// A sleeping car stops sending. The server keeps its last state, so silence while parked is read as sleep.
+  bool asleepAt(DateTime now) {
+    if (state == 'ASLEEP') return true;
+    final seen = lastSeenAt;
+    return state == 'ONLINE_IDLE' && seen != null && now.difference(seen) > _quietAfter;
+  }
+}
+
+/// Outcome of a remote command (`status` in the server's answer).
+class CommandResult {
+  CommandResult.fromJson(Json j)
+      : status = j['status'] as String? ?? 'NOT_SENT',
+        reason = j['reason'] as String?,
+        retryAfter = Duration(seconds: _int(j['retryAfterSec']) ?? 15);
+
+  final String status;
+  final String? reason;
+  final Duration retryAfter;
+
+  bool get done => status == 'EXECUTED';
+  bool get waking => status == 'WAKING';
+  bool get asleep => reason == 'vehicle_asleep';
+}
+
+class Charge {
+  Charge.fromJson(Json j)
+      : id = j['chargeId'] as String,
+        startedAt = _time(j['startedAt'])!,
+        endedAt = _time(j['endedAt']),
+        type = j['chargeType'] as String?,
+        energyKwh = _num(j['energyAddedKwh']),
+        unitPriceKrw = _num(j['unitPriceKrw']),
+        costKrw = _int(j['totalCostKrw']),
+        savingsKrw = _int(j['gasSavingsKrw']),
+        locationName = j['locationName'] as String?,
+        providerName = j['providerNameKo'] as String?,
+        needsReview = j['needsReview'] == true,
+        manual = j['isManualOverride'] == true;
+
+  final String id;
+  final DateTime startedAt;
+  final DateTime? endedAt;
+  final String? type;
+  final double? energyKwh;
+  final double? unitPriceKrw;
+  final int? costKrw;
+  final int? savingsKrw;
+  final String? locationName;
+  final String? providerName;
+  final bool needsReview;
+  final bool manual;
+
+  String get place => locationName ?? providerName ?? (type == 'AC_SLOW' ? '완속 충전' : '급속 충전');
+}
+
+/// Totals for the charging screen: a whole month from the server (Pro) or summed from the visible sessions (free).
+class ChargeTotals {
+  const ChargeTotals({required this.sessions, required this.energyKwh, required this.costKrw, required this.savingsKrw, this.unsettled = 0});
+
+  ChargeTotals.fromJson(Json j)
+      : sessions = _int(j['sessions'])!,
+        unsettled = _int(j['unsettledSessions']) ?? 0,
+        energyKwh = _num(j['totalEnergyKwh'])!,
+        costKrw = _int(j['totalCostKrw'])!,
+        savingsKrw = _int(j['gasSavingsKrw'])!;
+
+  factory ChargeTotals.of(List<Charge> items) => ChargeTotals(
+        sessions: items.length,
+        unsettled: items.where((c) => c.costKrw == null).length,
+        energyKwh: items.fold(0, (sum, c) => sum + (c.energyKwh ?? 0)),
+        costKrw: items.fold(0, (sum, c) => sum + (c.costKrw ?? 0)),
+        savingsKrw: items.fold(0, (sum, c) => sum + (c.savingsKrw ?? 0)),
+      );
+
+  final int sessions;
+  final int unsettled;
+  final double energyKwh;
+  final int costKrw;
+  final int savingsKrw;
+
+  int get gasolineKrw => costKrw + savingsKrw;
+}
+
+class ChargingProvider {
+  ChargingProvider.fromJson(Json j)
+      : id = j['id'] as String,
+        name = j['nameKo'] as String,
+        tariffs = _list(j['tariffs'], Tariff.fromJson);
+  final String id;
+  final String name;
+  final List<Tariff> tariffs;
+}
+
+class Tariff {
+  Tariff.fromJson(Json j)
+      : season = j['season'] as String,
+        band = j['touBand'] as String,
+        startHour = _int(j['startHour'])!,
+        endHour = _int(j['endHour'])!;
+  final String season;
+  final String band;
+  final int startHour;
+  final int endHour;
+}
+
+class Drive {
+  Drive.fromJson(Json j)
+      : id = j['id'] as String,
+        startedAt = _time(j['startedAt'])!,
+        distanceKm = _num(j['distanceKm']),
+        durationMin = _num(j['durationMin']),
+        whPerKm = _num(j['efficiencyWhPerKm']),
+        outsideTempC = _num(j['avgOutsideTempC']),
+        start = GeoPoint.of(j['startLat'], j['startLng']),
+        end = GeoPoint.of(j['endLat'], j['endLng']);
+
+  final String id;
+  final DateTime startedAt;
+  final double? distanceKm;
+  final double? durationMin;
+  final double? whPerKm;
+  final double? outsideTempC;
+  final GeoPoint? start;
+  final GeoPoint? end;
+
+  double? get kmPerKwh => whPerKm == null || whPerKm! <= 0 ? null : 1000 / whPerKm!;
+}
+
+class GeoPoint {
+  const GeoPoint(this.lat, this.lng);
+  final double lat;
+  final double lng;
+
+  static GeoPoint? of(dynamic lat, dynamic lng) {
+    final a = _num(lat), b = _num(lng);
+    return a == null || b == null ? null : GeoPoint(a, b);
+  }
+
+  static List<GeoPoint> path(Json j) =>
+      [for (final p in j['points'] as List) GeoPoint((p[0] as num).toDouble(), (p[1] as num).toDouble())];
+
+  double metersTo(GeoPoint other) {
+    const earth = 6371000.0, rad = math.pi / 180;
+    final dLat = (other.lat - lat) * rad, dLng = (other.lng - lng) * rad;
+    final h = math.pow(math.sin(dLat / 2), 2) +
+        math.cos(lat * rad) * math.cos(other.lat * rad) * math.pow(math.sin(dLng / 2), 2);
+    return 2 * earth * math.asin(math.sqrt(h));
+  }
+}
+
+class Place {
+  Place.fromJson(Json j)
+      : id = j['id'] as String,
+        name = j['name'] as String,
+        type = j['locationType'] as String,
+        point = GeoPoint.of(j['lat'], j['lng'])!,
+        radiusMeters = _int(j['radiusMeters']) ?? 150,
+        customPriceKrw = _num(j['customPriceKrw']);
+  final String id;
+  final String name;
+  final String type;
+  final GeoPoint point;
+  final int radiusMeters;
+  final double? customPriceKrw;
+}
+
+Place? placeAt(List<Place> places, GeoPoint? point) {
+  if (point == null) return null;
+  for (final place in places) {
+    if (place.point.metersTo(point) <= place.radiusMeters) return place;
+  }
+  return null;
+}
+
+class BatteryHealth {
+  BatteryHealth.fromJson(Json j)
+      : sohPercent = _num((j['latest'] as Json?)?['sohPercent']),
+        odometerKm = _num((j['latest'] as Json?)?['odometerKm']),
+        percentile = _num((j['latest'] as Json?)?['peerPercentile']),
+        trend = [
+          for (final p in (j['series'] as List? ?? const []))
+            (km: _num(p['odometerKm']) ?? 0, soh: _num(p['sohPercent']) ?? 0),
+        ];
+  final double? sohPercent;
+  final double? odometerKm;
+  final double? percentile;
+  final List<({double km, double soh})> trend;
+}
+
+class AlertItem {
+  AlertItem.fromJson(Json j)
+      : id = j['id'] as String,
+        type = j['type'] as String,
+        severity = j['severity'] as String,
+        title = j['title'] as String,
+        body = j['body'] as String,
+        guide = j['guide'] as String?,
+        isRead = j['isRead'] == true,
+        createdAt = _time(j['createdAt'])!;
+  final String id;
+  final String type;
+  final String severity;
+  final String title;
+  final String body;
+  final String? guide;
+  final bool isRead;
+  final DateTime createdAt;
+}
+
+class AutomationRule {
+  AutomationRule.fromJson(Json j)
+      : id = j['id'] as String,
+        name = j['name'] as String,
+        enabled = j['is_enabled'] == true,
+        triggerType = j['trigger_type'] as String,
+        trigger = (j['trigger_config'] as Map).cast<String, dynamic>(),
+        conditions = [for (final c in j['conditions'] as List) (c as Map).cast<String, dynamic>()];
+  final String id;
+  final String name;
+  final bool enabled;
+  final String triggerType;
+  final Json trigger;
+  final List<Json> conditions;
+}
+
+class TempKey {
+  TempKey.fromJson(Json j)
+      : id = j['id'] as String,
+        label = j['label'] as String?,
+        expiresAt = _time(j['expires_at'])!,
+        revoked = j['revoked_at'] != null,
+        shareUrl = j['shareUrl'] as String?;
+  final String id;
+  final String? label;
+  final DateTime expiresAt;
+  final bool revoked;
+
+  /// Only in the answer that created the key. The server keeps a hash, so it cannot be shown again.
+  final String? shareUrl;
+
+  bool activeAt(DateTime now) => !revoked && expiresAt.isAfter(now);
+}
+
+class NavTarget {
+  NavTarget.fromJson(Json j)
+      : name = (j['destination'] as Json)['name'] as String?,
+        address = (j['destination'] as Json)['address'] as String?,
+        accepted = (j['dispatch'] as Json?)?['accepted'] == true,
+        reason = (j['dispatch'] as Json?)?['reason'] as String?;
+  final String? name;
+  final String? address;
+  final bool accepted;
+  final String? reason;
+}
+
+class NotificationPreferences {
+  const NotificationPreferences(this.types, this.quietHours);
+  NotificationPreferences.fromJson(Json j)
+      : types = (j['types'] as Map? ?? const {}).cast<String, bool>(),
+        quietHours = j['quietHours'] == null
+            ? null
+            : (start: j['quietHours']['start'] as String, end: j['quietHours']['end'] as String);
+  final Map<String, bool> types;
+  final ({String start, String end})? quietHours;
+
+  bool wants(String type) => types[type] ?? true;
+
+  Json toJson() => {
+        'types': types,
+        'quietHours': quietHours == null ? null : {'start': quietHours!.start, 'end': quietHours!.end},
+      };
+}

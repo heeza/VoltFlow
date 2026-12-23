@@ -40,7 +40,7 @@ CI 워크플로의 새 작업은 같은 순서를 로컬에서 실행해 확인�
 
 - T1은 만든 토큰으로만 확인했다. 실제 Tesla `id_token`의 `iss`, `aud`는 첫 계정 연결 때 확인한다. 값이 다르면 `TESLA_ID_TOKEN_ISSUER`, `TESLA_JWKS_URL`로 바꿀 수 있다.
 - T2에서 원래 주인이 모든 기기에서 로그아웃한 상태면 토큰은 옮겨진다. 같은 폰을 다른 사람이 쓰게 된 경우를 위해서다.
-- 저장소에 없는 것: Flutter 앱(`apps/mobile`), (임시 키 웹 화면과 배포 설정은 이후에 만들었다. `docs/09-deployment.md`)
+- 이후에 만든 것: 임시 키 웹 화면과 배포 설정(`docs/09-deployment.md`), Flutter 앱(`apps/mobile/README.md`)
 
 ## 사용자에게 물을 것
 

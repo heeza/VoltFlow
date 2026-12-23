@@ -1,0 +1,56 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'core/providers.dart';
+import 'core/session.dart';
+import 'core/theme.dart';
+import 'features/auth/login_screen.dart';
+import 'features/onboarding/connect_tesla_screen.dart';
+import 'features/shell.dart';
+import 'widgets/common.dart';
+
+class VoltFlowApp extends StatelessWidget {
+  const VoltFlowApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        title: 'VoltFlow',
+        debugShowCheckedModeBanner: false,
+        locale: const Locale('ko'),
+        supportedLocales: const [Locale('ko')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: garageTheme(Garage.light),
+        darkTheme: garageTheme(Garage.dark),
+        home: const _Home(),
+      );
+}
+
+class _Home extends ConsumerWidget {
+  const _Home();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Sheets and pages above this one belong to the account that just left.
+    ref.listen(sessionProvider, (_, next) {
+      if (next == SessionStatus.signedOut) Navigator.of(context).popUntil((route) => route.isFirst);
+    });
+    return switch (ref.watch(sessionProvider)) {
+      SessionStatus.loading => const ColoredBox(color: Color(0xFF0D1513)),
+      SessionStatus.signedOut => const LoginScreen(),
+      SessionStatus.signedIn => _garage(context, ref),
+    };
+  }
+
+  Widget _garage(BuildContext context, WidgetRef ref) {
+    final vehicles = ref.watch(vehiclesProvider);
+    if (vehicles.value case final list?) return list.isEmpty ? const ConnectTeslaScreen() : const Shell();
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Loaded(vehicles, builder: (_) => const SizedBox(), onRetry: () => ref.invalidate(vehiclesProvider)),
+        ),
+      ),
+    );
+  }
+}
