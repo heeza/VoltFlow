@@ -57,8 +57,8 @@ services:
     container_name: voltflow-command-proxy
     profiles: ["tesla"]
     restart: unless-stopped
+    # The image already starts tesla-http-proxy; naming it here again would make it ignore every flag.
     command:
-      - tesla-http-proxy
       - -tls-key=/certs/tls-key.pem
       - -cert=/certs/tls-cert.pem
       - -key-file=/certs/tesla-private-key.pem
