@@ -52,10 +52,10 @@ void main() {
     await tap(tester, find.text('동의하고 위치 기록하기'));
     await tap(tester, find.text('내 차 확인하기'));
     expect(find.text('모델 Y'), findsOneWidget);
-    await tap(tester, find.textContaining('승인이 필요합니다'));
+    await tap(tester, find.textContaining(keepWords('승인이 필요합니다')));
     await tap(tester, find.text('테슬라 앱에서 승인하기'));
     await tap(tester, find.text('승인을 마쳤습니다'));
-    expect(find.textContaining('승인이 필요합니다'), findsNothing);
+    expect(find.textContaining(keepWords('승인이 필요합니다')), findsNothing);
   });
 
   testWidgets('the car answers, and a sleeping one has to be woken', (tester) async {

@@ -291,7 +291,7 @@ class _ApprovalNotice extends ConsumerWidget {
               const Expanded(
                 child: Padding(
                   padding: EdgeInsets.symmetric(vertical: 14),
-                  child: Text('차를 조작하려면 테슬라 앱에서 승인이 필요합니다', style: Type.strong),
+                  child: Prose('차를 조작하려면 테슬라 앱에서 승인이 필요합니다', style: Type.strong),
                 ),
               ),
               const VfIconView(VfIcon.next, size: 20),

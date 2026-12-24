@@ -72,8 +72,8 @@ class _LocationScreenState extends ConsumerState<LocationScreen> with SheetWork 
         child: ListView(padding: const EdgeInsets.only(bottom: 16), children: [
           Container(
             color: g.floor,
-            height: (MediaQuery.sizeOf(context).height * .14).clamp(112, 150),
-            child: ExcludeSemantics(child: CustomPaint(size: Size.infinite, painter: RoadPainter(_sample, '집', '회사', g, margin: const EdgeInsets.fromLTRB(56, 34, 56, 40)))),
+            height: (MediaQuery.sizeOf(context).height * .14).clamp(124, 150),
+            child: ExcludeSemantics(child: CustomPaint(size: Size.infinite, painter: RoadPainter(_sample, '집', '회사', g, margin: const EdgeInsets.fromLTRB(56, 44, 56, 40)))),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 22, 24, 0),

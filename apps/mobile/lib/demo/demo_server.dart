@@ -260,7 +260,7 @@ class DemoServer extends http.BaseClient {
         ('GET', ['charges']) => _ok({'items': _within(_charges, query), if (!_pro) 'historyLimitedToDays': 7}),
         ('GET', ['charges', 'monthly-summary']) => _ok(_month(query['month']!)),
         ('GET', ['drives']) => _ok(_drivePage(query)),
-        ('GET', ['drives', final id, 'path']) => _ok({'points': _routesErased ? const <Object>[] : _route(_drives.firstWhere((d) => d['id'] == id))}),
+        ('GET', ['drives', final id, 'path']) => _ok({'points': _noRoutes ? const <Object>[] : _route(_drives.firstWhere((d) => d['id'] == id))}),
         ('GET', ['battery-health']) => _ok(_health()),
         ('GET', ['alerts']) => _ok({'items': _alerts, 'nextCursor': null}),
         ('POST', ['alerts', 'read']) => _read(),
@@ -288,17 +288,13 @@ class DemoServer extends http.BaseClient {
   (int, Object?) _consentNow() => _ok({'status': _consent, 'changedAt': _consent == 'NONE' ? null : _iso(_consentAt)});
 
   (int, Object?) _setConsent(String status) {
-    // A new account answers for the first time; only a withdrawal has something to erase.
-    if (status == 'NONE') {
-      _routesErased = true;
-      for (final drive in _drives) {
-        drive.addAll({'startLat': null, 'startLng': null, 'endLat': null, 'endLng': null});
-      }
-    }
+    if (status == 'NONE') _routesErased = true;
     _consent = status;
     _consentAt = _clock();
     return _consentNow();
   }
+
+  bool get _noRoutes => _routesErased || _consent == 'NONE';
 
   List<Json> _uses() {
     final hour = _clock().subtract(const Duration(hours: 1));
@@ -389,7 +385,10 @@ class DemoServer extends http.BaseClient {
   Json _drivePage(Map<String, String> query) {
     final all = _within(_drives, const {}), from = int.parse(query['cursor'] ?? '0'), next = from + int.parse(query['limit'] ?? '30');
     return {
-      'items': all.skip(from).take(next - from).toList(),
+      'items': [
+        for (final drive in all.skip(from).take(next - from))
+          _noRoutes ? {...drive, 'startLat': null, 'startLng': null, 'endLat': null, 'endLng': null} : drive,
+      ],
       'nextCursor': next < all.length ? '$next' : null,
       if (!_pro) 'historyLimitedToDays': 7,
     };
