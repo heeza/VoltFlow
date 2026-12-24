@@ -6,6 +6,7 @@ import 'core/session.dart';
 import 'core/theme.dart';
 import 'features/auth/login_screen.dart';
 import 'features/onboarding/connect_tesla_screen.dart';
+import 'features/pro/pro.dart';
 import 'features/push/push.dart';
 import 'features/shell.dart';
 import 'widgets/common.dart';
@@ -37,6 +38,7 @@ class _Home extends ConsumerWidget {
     });
     // Registers this phone while signed in and withdraws it after signing out, whatever screen is open.
     ref.listen(pushProvider, (_, _) {});
+    ref.listen(proProvider, (_, _) {});
     return switch (ref.watch(sessionProvider)) {
       SessionStatus.loading => const ColoredBox(color: Color(0xFF0D1513)),
       SessionStatus.signedOut => const LoginScreen(),

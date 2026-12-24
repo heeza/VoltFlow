@@ -201,7 +201,9 @@ describe.skipIf(!reachable)('users and subscriptions with Postgres', () => {
         expect(await verified.json()).toEqual({ plan: 'PRO', expires_at: expiryTime });
       }
       expect((await call('POST', 'me/subscription/google', body, other.accessToken)).status).toBe(400);
-      expect((await call('GET', 'me/subscription', undefined, owner.accessToken)).status).toBe(200);
+      const current = await call('GET', 'me/subscription', undefined, owner.accessToken);
+      expect(current.status).toBe(200);
+      expect(await current.json()).toEqual({ plan: 'PRO', expires_at: expiryTime, stores: ['google'] });
       const saved = await pool.query('SELECT store_purchase_id FROM subscriptions WHERE user_id = $1', [userId]);
       expect(saved.rows).toHaveLength(1);
       expect(saved.rows[0].store_purchase_id).toMatch(/^[0-9a-f]{64}$/);

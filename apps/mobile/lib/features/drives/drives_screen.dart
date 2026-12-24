@@ -10,6 +10,7 @@ import '../../core/models.dart' hide Page;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../widgets/common.dart';
+import '../pro/pro_screen.dart';
 
 /// '오늘 아침 출근', '어제 저녁, 하남까지', '12월 14일 낮 주행'
 String driveTitle(Drive drive, List<Place> places, DateTime now) {
@@ -146,7 +147,13 @@ class _DrivesScreenState extends ConsumerState<DrivesScreen> {
             ),
           ),
       if (limitedToDays != null)
-        Padding(padding: const EdgeInsets.fromLTRB(24, 12, 24, 0), child: Prose(planMessage('driveHistoryDays'), style: Type.body.copyWith(color: g.sub))),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Prose(planMessage('driveHistoryDays'), style: Type.body.copyWith(color: g.sub)),
+            const ProLink(),
+          ]),
+        ),
       const SizedBox(height: 24),
     ];
   }

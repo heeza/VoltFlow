@@ -12,6 +12,7 @@ import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../widgets/common.dart';
 import '../onboarding/connect_tesla_screen.dart';
+import '../pro/pro_screen.dart';
 import 'commands.dart';
 
 String _degrees(double t) => '${t % 1 == 0 ? t.toInt() : t}°';
@@ -260,6 +261,7 @@ class _TempKeySheetState extends ConsumerState<TempKeySheet> with SheetWork {
       ]),
       const SizedBox(height: 20),
       SheetProblem(problem),
+      PlanLimitLink(problem),
       BigButton('링크 만들기', busy: busy, onPressed: _chosen.isEmpty ? null : _create),
     ]);
   }

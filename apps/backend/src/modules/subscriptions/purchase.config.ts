@@ -8,12 +8,15 @@ interface ProductConfig {
 }
 
 export interface PurchaseConfig {
+  /** Free test purchases: App Store sandbox (TestFlight, App Review) and Google Play license testers. */
+  testPurchases: boolean;
   apple: ProductConfig & { rootCaPem: string; bundleId: string; environment: 'Production' | 'Sandbox' };
   google: ProductConfig & { serviceAccountEmail: string; privateKey: string; packageName: string };
 }
 
 export function loadPurchaseConfig(env: NodeJS.ProcessEnv): PurchaseConfig {
   return {
+    testPurchases: env.STORE_TEST_PURCHASES_ENABLED === 'true',
     apple: {
       enabled: env.STORE_PURCHASE_APPLE_ENABLED === 'true',
       products: productPlans(env.APPLE_PRO_PRODUCT_IDS, env.APPLE_FOUNDERS_PRODUCT_IDS),

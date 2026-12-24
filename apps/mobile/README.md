@@ -15,7 +15,7 @@ Flutter 3.50.4로 만든 iOS/Android 앱입니다. 서버는 `apps/backend`입�
 
 ## 아직 없는 것
 
-인앱 결제, BLE 직접 제어, 홈 화면 위젯과 워치, iOS 공유 메뉴에서 바로 보내기.
+BLE 직접 제어, 홈 화면 위젯과 워치, iOS 공유 메뉴에서 바로 보내기.
 
 ## 로컬에서 실행하기
 
@@ -43,6 +43,7 @@ Flutter 3.50.4로 만든 iOS/Android 앱입니다. 서버는 `apps/backend`입�
 | `KAKAO_NATIVE_APP_KEY` | 카카오 개발자 콘솔의 네이티브 앱 키 |
 | `GOOGLE_SERVER_CLIENT_ID` | 구글 웹 클라이언트 ID. 서버의 허용 목록에도 넣습니다 |
 | `GOOGLE_IOS_CLIENT_ID` | 구글 iOS 클라이언트 ID |
+| `TERMS_URL`, `PRIVACY_URL` | 이용약관과 개인정보 처리방침 주소. 결제 화면에 나타납니다. 애플 심사에 둘 다 필요합니다 |
 
 카카오와 구글은 앱 설정에도 값이 필요합니다.
 
@@ -66,6 +67,27 @@ iOS:
 3. TestFlight와 App Store로 설치한 앱에는 서버의 `APNS_PRODUCTION=true`가 필요합니다. Xcode에서 바로 설치한 앱은 `false`일 때만 받습니다. 값이 맞지 않으면 서버가 그 폰의 등록을 지우고, 앱을 다시 열면 새로 등록합니다.
 
 서버에서 `PUSH_ENABLED=true`와 `PUSH_WORKER_ENABLED=true`를 켜면 보내기 시작합니다.
+
+## 인앱 결제 (Pro 구독)
+
+가격은 앱에 적혀 있지 않고 스토어에 등록한 값을 보여 줍니다. 상품 이름은 아래와 똑같이 만들어야 합니다.
+
+| 스토어 | 상품 | 서버 설정 |
+| :--- | :--- | :--- |
+| App Store | 같은 구독 그룹에 `voltflow_pro_yearly`, `voltflow_pro_monthly` | `APPLE_PRO_PRODUCT_IDS=voltflow_pro_yearly,voltflow_pro_monthly` |
+| Google Play | 구독 `voltflow_pro` 하나에 기본 요금제 `yearly`, `monthly` | `GOOGLE_PLAY_PRO_PRODUCT_IDS=voltflow_pro` |
+
+서버에는 다음도 넣습니다.
+
+- 애플: `STORE_PURCHASE_APPLE_ENABLED=true`, `APPLE_BUNDLE_ID=kr.voltflow.app`, `APPLE_ROOT_CA_PEM`(애플의 Apple Root CA - G3 인증서를 PEM으로 바꾼 값)
+- 구글: `STORE_PURCHASE_GOOGLE_ENABLED=true`, `GOOGLE_PLAY_PACKAGE_NAME=kr.voltflow.app`, `GOOGLE_PLAY_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_PLAY_PRIVATE_KEY`. 이 서비스 계정은 Play Console에서 구독을 볼 권한이 있어야 합니다.
+- 시험할 때와 애플 심사를 받을 때: `STORE_TEST_PURCHASES_ENABLED=true`. TestFlight, 애플 심사, 구글 라이선스 테스터의 결제는 돈이 나가지 않는 시험 결제라서, 이 값이 꺼져 있으면 서버가 거절합니다.
+
+스토어 설정이 꺼진 서버에서는 앱이 결제 버튼을 보여 주지 않습니다.
+
+무료 체험은 구글에서 기본 요금제의 혜택으로 만들면 앱에 "14일 무료로 시작하기"처럼 나타납니다. 애플의 무료 체험은 애플 결제 창에만 나타납니다. 무료 체험 말고 다른 할인 혜택은 앱이 아직 보여 주지 못해 팔지 않습니다.
+
+구독이 갱신된 사실은 앱이 켜질 때 서버로 전해집니다. 갱신된 뒤 앱을 한 번도 열지 않으면 그동안 서버는 무료로 봅니다.
 
 ## 스토어에 올릴 빌드
 
