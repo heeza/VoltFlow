@@ -41,7 +41,9 @@ export class SubscriptionsController {
     const { purchaseToken, productId } = purchaseBody(body, ['purchaseToken', 'productId']);
     const token = field(purchaseToken, 4096, PLAY_TOKEN);
     const product = field(productId, 128, PLAY_PRODUCT);
-    return this.save(userId, await this.verification.google(userId, token, product));
+    return this.save(userId, await this.verification.google(
+      userId, token, product, async (purchaseId) => await this.store.ownerOf('google', purchaseId) === userId,
+    ));
   }
 
   private async save(userId: string, purchase: VerifiedPurchase) {

@@ -1,13 +1,14 @@
 import { createPrivateKey, sign } from 'node:crypto';
-import { bearerGet, requestJson, type ProviderHttpTransport } from '../users/provider-http';
+import { bearerGet, record, requestJson, type ProviderHttpTransport } from '../users/provider-http';
 import type { PurchaseConfig } from './purchase.config';
 
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const GOOGLE_PLAY_SCOPE = 'https://www.googleapis.com/auth/androidpublisher';
 
+/** Null when Google no longer knows the purchase, which happens 60 days after it expired. */
 export async function googlePlayPurchase(
   config: PurchaseConfig['google'], http: ProviderHttpTransport, purchaseToken: string,
-): Promise<Record<string, unknown>> {
+): Promise<Record<string, unknown> | null> {
   if (!config.serviceAccountEmail || !config.privateKey || !config.packageName) {
     throw new Error('google_play_not_configured');
   }
@@ -22,11 +23,13 @@ export async function googlePlayPurchase(
   });
   if (typeof credential.access_token !== 'string' || !credential.access_token) throw new Error('invalid_google_access_token');
   const path = `applications/${encodeURIComponent(config.packageName)}/purchases/subscriptionsv2/tokens/`;
-  const { data } = await requestJson(http, bearerGet(
+  const response = await http.request(bearerGet(
     `https://androidpublisher.googleapis.com/androidpublisher/v3/${path}${encodeURIComponent(purchaseToken)}`,
     credential.access_token,
   ));
-  return data;
+  if (response.status === 404 || response.status === 410) return null;
+  if (response.status !== 200) throw new Error('google_play_request_failed');
+  return record(JSON.parse(response.body));
 }
 
 function oauthAssertion(config: PurchaseConfig['google']): string {
