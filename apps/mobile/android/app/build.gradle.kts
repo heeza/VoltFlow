@@ -1,4 +1,5 @@
 import groovy.json.JsonSlurper
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -11,11 +12,14 @@ val keyProperties = Properties().apply {
     rootProject.file("key.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
+/** `--dart-define=DEMO=true`: the trial build. Its own id lets it sit next to the real app, and nothing outside knows it. */
+val demo = (findProperty("dart-defines") as String?).orEmpty().split(",").any { String(Base64.getDecoder().decode(it)) == "DEMO=true" }
+
 /**
  * Firebase reads these resources at start. They come from the console's google-services.json (ignored by git).
  * Without the file the app builds and runs, and push stays unavailable.
  */
-val firebaseValues: Map<String, String> = file("google-services.json").takeIf { it.exists() }?.let { json ->
+val firebaseValues: Map<String, String> = file("google-services.json").takeIf { !demo && it.exists() }?.let { json ->
     val root = JsonSlurper().parse(json) as Map<*, *>
     val project = root["project_info"] as Map<*, *>
     val client = (root["client"] as List<*>).map { it as Map<*, *> }.first {
@@ -51,7 +55,8 @@ android {
 
     defaultConfig {
         firebaseValues.forEach { (name, value) -> resValue("string", name, value) }
-        applicationId = "kr.voltflow.app"
+        applicationId = if (demo) "kr.voltflow.app.demo" else "kr.voltflow.app"
+        manifestPlaceholders["appLabel"] = if (demo) "VoltFlow 체험판" else "VoltFlow"
         // The Kakao SDK needs 24.
         minSdk = maxOf(24, flutter.minSdkVersion)
         // The Kakao login comes back to kakao<native app key>://oauth. Not a secret; empty builds have no Kakao login.

@@ -7,6 +7,9 @@ abstract final class AppConfig {
   static const googleServerClientId = String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID');
   static const googleIosClientId = String.fromEnvironment('GOOGLE_IOS_CLIENT_ID');
 
+  /// The trial build: a made-up car and no server.
+  static const demo = bool.fromEnvironment('DEMO');
+
   /// The server has both pages; set these only to use another address.
   static const termsUrl = String.fromEnvironment('TERMS_URL', defaultValue: '$apiOrigin/terms');
   static const privacyUrl = String.fromEnvironment('PRIVACY_URL', defaultValue: '$apiOrigin/privacy');

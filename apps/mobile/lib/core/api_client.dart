@@ -86,13 +86,14 @@ class ApiClient {
   }
 
   /// Server-sent events. Completes when the server or the network closes the stream; the caller reconnects.
-  Stream<Json> events(String path) async* {
+  /// [abort] closes the connection at once. Only dropping the stream would keep it open until the next event.
+  Stream<Json> events(String path, {Future<void>? abort}) async* {
     var used = _requireTokens();
-    var response = await _open(path, used.access);
+    var response = await _open(path, used.access, abort);
     if (response.statusCode == 401) {
       await _refresh(used);
       used = _requireTokens();
-      response = await _open(path, used.access);
+      response = await _open(path, used.access, abort);
     }
     if (response.statusCode != 200) throw ApiError('http_${response.statusCode}', status: response.statusCode);
     final data = StringBuffer();
@@ -111,8 +112,8 @@ class ApiClient {
     }
   }
 
-  Future<http.StreamedResponse> _open(String path, String token) async {
-    final request = http.Request('GET', _uri(path))
+  Future<http.StreamedResponse> _open(String path, String token, Future<void>? abort) async {
+    final request = http.AbortableRequest('GET', _uri(path), abortTrigger: abort)
       ..headers.addAll({'Authorization': 'Bearer $token', 'Accept': 'text/event-stream'});
     try {
       return await _http.send(request).timeout(_timeout);

@@ -10,6 +10,7 @@ import '../../core/config.dart';
 import '../../core/messages.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
+import '../../demo/demo.dart';
 import '../../widgets/car.dart';
 import '../../widgets/common.dart';
 import 'social_sign_in.dart';
@@ -88,6 +89,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         padding: const EdgeInsets.only(bottom: 14),
                         child: Semantics(liveRegion: true, child: Text(_problem!, style: Type.body.copyWith(color: const Color(0xFFFF8A78)))),
                       ),
+                    if (ref.watch(demoProvider) != null)
+                      const Padding(padding: EdgeInsets.only(bottom: 14), child: Prose('체험판입니다. 어느 버튼을 눌러도 샘플 차로 들어갑니다.', style: Type.body)),
                     if (providers.isEmpty) const Prose('이 앱에는 아직 로그인 설정이 들어 있지 않습니다.', style: Type.body),
                     for (final provider in providers) ...[
                       if (provider != providers.first) const SizedBox(height: 10),

@@ -12,11 +12,13 @@ import 'features/shell.dart';
 import 'widgets/common.dart';
 
 class VoltFlowApp extends StatelessWidget {
-  const VoltFlowApp({super.key});
+  const VoltFlowApp({super.key, this.messenger});
+  final GlobalKey<ScaffoldMessengerState>? messenger;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
         title: 'VoltFlow',
+        scaffoldMessengerKey: messenger,
         debugShowCheckedModeBanner: false,
         locale: const Locale('ko'),
         supportedLocales: const [Locale('ko')],

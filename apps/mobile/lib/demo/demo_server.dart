@@ -1,0 +1,438 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:http/http.dart' as http;
+
+import '../core/api_client.dart';
+
+enum DemoCar { parked, charging, driving, asleep }
+
+/// Stands in for the VoltFlow server in the trial build: one made-up car, kept in memory only.
+/// Its answers have the shape of the real ones, so every screen runs its normal code.
+class DemoServer extends http.BaseClient {
+  DemoServer({DateTime Function()? clock}) : _clock = clock ?? (() => DateTime.now().toUtc()) {
+    _reset();
+  }
+
+  final DateTime Function() _clock;
+
+  // The account. A fresh start of a signed-in app finds the car already connected.
+  bool _connected = true;
+  bool _approved = true;
+  bool _pro = true;
+  String _consent = 'AGREED';
+  late DateTime _consentAt;
+
+  /// Withdrawing the consent erases where the car has been.
+  bool _routesErased = false;
+
+  // The car.
+  DemoCar _car = DemoCar.parked;
+  late DateTime _seenAt;
+  int _level = 72;
+  bool _locked = true;
+  bool _sentry = true;
+  double _inside = 21;
+
+  late List<Json> _charges, _drives, _places, _alerts, _rules, _keys;
+  Json _preferences = {'types': <String, dynamic>{}, 'quietHours': null};
+  int _nextId = 100;
+
+  final _live = <StreamController<List<int>>>{};
+
+  DemoCar get car => _car;
+  bool get pro => _pro;
+
+  void showCar(DemoCar car) {
+    _car = car;
+    _changed();
+  }
+
+  void endPro() => _pro = false;
+
+  /// Tesla's sign-in page has been "finished".
+  void connect() => _connected = true;
+
+  static const _home = (lat: 37.3000, lng: 127.0600), _work = (lat: 37.4020, lng: 127.1080);
+
+  void _reset() {
+    final now = _clock();
+    _car = DemoCar.parked;
+    _seenAt = now;
+    _level = 72;
+    _locked = _sentry = true;
+    _inside = 21;
+    _pro = true;
+    _routesErased = false;
+    _consentAt = now.subtract(const Duration(days: 40));
+    _preferences = {'types': <String, dynamic>{}, 'quietHours': null};
+    _keys = [];
+    _places = [
+      {'id': 'home', 'name': '우리 아파트', 'locationType': 'HOME', 'lat': _home.lat, 'lng': _home.lng, 'radiusMeters': 150, 'customPriceKrw': 189},
+      {'id': 'work', 'name': '판교 회사', 'locationType': 'WORK', 'lat': _work.lat, 'lng': _work.lng, 'radiusMeters': 150, 'customPriceKrw': null},
+    ];
+    _charges = _madeUpCharges(now);
+    _drives = _madeUpDrives(now);
+    _alerts = [
+      {
+        'id': 'a1', 'type': 'PHANTOM_DRAIN', 'severity': 'WARNING', 'title': '대기 전력 누수 감지', 'guide': null, 'isRead': false,
+        'body': '주차 중 4시간 동안 배터리가 3% 줄었습니다(시간당 0.8%). 감시 모드가 켜져 있습니다.',
+        'createdAt': _iso(now.subtract(const Duration(hours: 3))),
+      },
+      {
+        'id': 'a2', 'type': 'UNPLUGGED_REMINDER', 'severity': 'WARNING', 'title': '충전 케이블 미연결', 'guide': null, 'isRead': true,
+        'body': '우리 아파트에 주차 중이고 배터리가 46%입니다. 충전 케이블을 연결하세요.',
+        'createdAt': _iso(now.subtract(const Duration(hours: 26))),
+      },
+    ];
+    _rules = [
+      _rule('r1', '충전기가 빠져 있으면 알림', '0 21 * * *'),
+      _rule('r2', '추운 평일 아침에 히터 켜기', '50 7 * * 1-5'),
+    ];
+  }
+
+  static Json _rule(String id, String name, String cron) =>
+      {'id': id, 'name': name, 'is_enabled': true, 'trigger_type': 'SCHEDULE', 'trigger_config': {'cron': cron}, 'conditions': <Json>[]};
+
+  static String _iso(DateTime t) => t.toUtc().toIso8601String();
+
+  /// Midnight in Korea, [daysAgo] days before [now].
+  static DateTime _midnight(DateTime now, int daysAgo) {
+    final korea = now.toUtc().add(const Duration(hours: 9));
+    return DateTime.utc(korea.year, korea.month, korea.day - daysAgo).subtract(const Duration(hours: 9));
+  }
+
+  /// Three months: at home every third night, the odd fast charge in between.
+  static List<Json> _madeUpCharges(DateTime now) {
+    final random = Random(7);
+    final all = <Json>[];
+    for (var i = 1; i <= 90; i++) {
+      final at = _midnight(now, i);
+      if (i % 3 == 1) {
+        final kwh = 26 + random.nextInt(140) / 10;
+        all.add(_charge('h$i', at.add(Duration(hours: 22, minutes: random.nextInt(80))), Duration(minutes: (kwh / 5.6 * 60).round()),
+            'AC_SLOW', kwh, 189, place: 'home'));
+      } else if (i % 11 == 2) {
+        all.add(_charge('s$i', at.add(Duration(hours: 19, minutes: random.nextInt(50))), const Duration(minutes: 26), 'SUPERCHARGER',
+            28 + random.nextInt(80) / 10, 339, provider: '테슬라 슈퍼차저'));
+      } else if (i % 17 == 3) {
+        all.add(_charge('f$i', at.add(Duration(hours: 14, minutes: random.nextInt(50))), const Duration(minutes: 32), 'DC_FAST',
+            24 + random.nextInt(60) / 10, 348.4, provider: '환경부', needsReview: i == 3));
+      }
+    }
+    return all;
+  }
+
+  static Json _charge(String id, DateTime start, Duration long, String type, double kwh, double price,
+          {String? place, String? provider, bool needsReview = false}) =>
+      _priced({
+        'chargeId': id, 'startedAt': _iso(start), 'endedAt': _iso(start.add(long)), 'chargeType': type, 'energyAddedKwh': kwh,
+        'placeId': place, 'locationName': place == null ? null : '우리 아파트', 'providerNameKo': provider,
+        'needsReview': needsReview, 'isManualOverride': false,
+      }, price);
+
+  /// A tenth is lost on the way to the battery. 840 won of petrol goes as far as 1 kWh.
+  static Json _priced(Json charge, double price) {
+    final kwh = charge['energyAddedKwh'] as double, cost = (kwh / .9 * price).round();
+    return {...charge, 'unitPriceKrw': price, 'totalCostKrw': cost, 'gasSavingsKrw': (kwh * 840).round() - cost};
+  }
+
+  static List<Json> _madeUpDrives(DateTime now) {
+    final random = Random(3);
+    final all = <Json>[];
+    for (var i = 1; i <= 60; i++) {
+      final at = _midnight(now, i), korean = at.add(const Duration(hours: 9));
+      if (korean.weekday > 5) continue;
+      for (final back in [true, false]) {
+        final from = back ? _work : _home, to = back ? _home : _work;
+        final start = at.add(back ? Duration(hours: 18, minutes: 30 + random.nextInt(50)) : Duration(hours: 8, minutes: random.nextInt(25)));
+        all.add({
+          'id': 'd$i${back ? 'b' : 'a'}', 'startedAt': _iso(start), 'distanceKm': 24.4 + random.nextInt(12) / 10,
+          'durationMin': 28 + random.nextInt(14), 'efficiencyWhPerKm': 138 + random.nextInt(38), 'avgOutsideTempC': random.nextInt(9) - 1,
+          'startLat': from.lat, 'startLng': from.lng, 'endLat': to.lat, 'endLng': to.lng,
+        });
+      }
+    }
+    return all;
+  }
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final path = request.url.path.replaceFirst('/api/v1', '');
+    if (path == '/vehicles/car/live') {
+      final live = _watch();
+      if (request case http.Abortable(:final abortTrigger?)) unawaited(abortTrigger.then((_) => live.close()));
+      return http.StreamedResponse(live.stream, 200);
+    }
+    final text = request is http.Request ? request.body : '';
+    // Long enough to see the waiting state of a button, as over a real network.
+    await Future<void>.delayed(Duration(milliseconds: path.contains('/commands/') ? 900 : 180));
+    final (status, body) =
+        _answer(request.method, path, request.url.queryParameters, text.isEmpty ? const {} : jsonDecode(text) as Json);
+    return http.StreamedResponse(Stream.value(utf8.encode(body == null ? '' : jsonEncode(body))), status);
+  }
+
+  StreamController<List<int>> _watch() {
+    final live = StreamController<List<int>>();
+    final charging = Timer.periodic(const Duration(seconds: 8), (_) {
+      if (_car != DemoCar.charging || _level >= 100) return;
+      _level++;
+      _changed();
+    });
+    _live.add(live);
+    unawaited(live.done.then((_) {
+      charging.cancel();
+      _live.remove(live);
+    }));
+    return live;
+  }
+
+  void _changed() {
+    if (_car != DemoCar.asleep) _seenAt = _clock();
+    final event = utf8.encode('data: ${jsonEncode(_state())}\n\n');
+    for (final live in _live) {
+      live.add(event);
+    }
+  }
+
+  Json _state() => {
+        'state': switch (_car) {
+          DemoCar.parked => 'ONLINE_IDLE',
+          DemoCar.charging => 'CHARGING',
+          DemoCar.driving => 'DRIVING',
+          DemoCar.asleep => 'ASLEEP',
+        },
+        'lastSeenAt': _iso(_seenAt), 'batteryLevel': _level, 'estRangeKm': (_level * 4.33).round(),
+        'chargeState': _car == DemoCar.charging ? 'Charging' : 'Disconnected', 'locked': _locked, 'sentryMode': _sentry,
+        'insideTempC': _inside, 'outsideTempC': 3,
+        'location': _consent == 'AGREED' ? {'lat': _home.lat, 'lng': _home.lng} : null,
+      };
+
+  static (int, Object?) _ok([Object? body]) => (200, body ?? <String, dynamic>{});
+  static (int, Object?) _planLimit(String feature) => (402, {'error': 'plan_limit', 'feature': feature});
+
+  (int, Object?) _answer(String method, String path, Map<String, String> query, Json body) {
+    final parts = path.split('/').skip(1).toList();
+    if (parts case ['auth', 'kakao' || 'apple' || 'google']) {
+      // A new account: no car yet, and the location question is still to come.
+      _reset();
+      _connected = _approved = false;
+      _consent = 'NONE';
+      return _ok({'accessToken': 'demo', 'refreshToken': 'demo'});
+    }
+    return switch ((method, parts)) {
+      ('POST', ['auth', 'refresh']) => _ok({'accessToken': 'demo', 'refreshToken': 'demo'}),
+      ('GET', ['auth', 'tesla', 'authorize']) => _ok({'authorizationUrl': 'https://auth.tesla.com/demo'}),
+      ('GET', ['me']) => _ok({'id': 'demo'}),
+      ('GET', ['me', 'subscription']) => _subscription(),
+      ('POST', ['me', 'subscription', _]) => _buy(),
+      ('GET', ['me', 'location-consent']) => _consentNow(),
+      ('PUT', ['me', 'location-consent']) => _setConsent(body['status'] as String),
+      ('DELETE', ['me', 'location-consent']) => _setConsent('NONE'),
+      ('GET', ['me', 'location-records']) => _ok({'items': _consent == 'NONE' ? const <Json>[] : _uses(), 'nextCursor': null}),
+      ('GET', ['kr-charging', 'providers']) => _ok(const <Json>[]),
+      ('GET', ['alerts', 'unread-count']) => _ok({'count': _alerts.where((a) => a['isRead'] == false).length}),
+      ('GET', ['notification-preferences']) => _ok(_preferences),
+      ('PUT', ['notification-preferences']) => _ok(_preferences = body),
+      ('GET', ['locations']) => _ok(_places),
+      ('POST', ['locations']) => _ok(_addPlace(body)),
+      ('DELETE', ['locations', final id]) => _charges.any((c) => c['placeId'] == id)
+          ? (409, {'error': 'location_in_use'})
+          : _remove(_places, id),
+      ('PATCH', ['charges', final id, 'tariff']) => _reprice(id, body),
+      ('GET', ['vehicles']) => _ok([
+          if (_connected)
+            {'id': 'car', 'displayName': '모델 Y', 'modelCode': 'modely', 'virtualKeyPaired': _approved, 'telemetryEnabled': _approved},
+        ]),
+      (_, ['vehicles', 'car', ...final rest]) => _vehicle(method, rest, query, body),
+      // Signing out, syncing, registering a phone: nothing to show for them here.
+      _ => _ok(),
+    };
+  }
+
+  (int, Object?) _vehicle(String method, List<String> path, Map<String, String> query, Json body) => switch ((method, path)) {
+        ('GET', ['state']) => _ok(_state()),
+        ('GET', ['virtual-key']) => _ok({'deepLink': 'https://tesla.com/_ak/demo'}),
+        ('POST', ['telemetry', 'enable']) => _approve(),
+        ('POST', ['commands', final command]) => _ok(_command(command, body)),
+        ('POST', ['nav', 'share']) => _navigate(body),
+        ('GET', ['charges']) => _ok({'items': _within(_charges, query), if (!_pro) 'historyLimitedToDays': 7}),
+        ('GET', ['charges', 'monthly-summary']) => _ok(_month(query['month']!)),
+        ('GET', ['drives']) => _ok(_drivePage(query)),
+        ('GET', ['drives', final id, 'path']) => _ok({'points': _routesErased ? const <Object>[] : _route(_drives.firstWhere((d) => d['id'] == id))}),
+        ('GET', ['battery-health']) => _ok(_health()),
+        ('GET', ['alerts']) => _ok({'items': _alerts, 'nextCursor': null}),
+        ('POST', ['alerts', 'read']) => _read(),
+        ('GET', ['automations']) => _ok(_rules),
+        ('POST', ['automations']) => _addRule(body),
+        ('PATCH', ['automations', final id]) => _ok(_rules.firstWhere((r) => r['id'] == id)..addAll(body)),
+        ('DELETE', ['automations', final id]) => _remove(_rules, id),
+        ('GET', ['temp-keys']) => _ok(_keys),
+        ('POST', ['temp-keys']) => _addKey(body),
+        ('DELETE', ['temp-keys', final id]) => _ok(_keys.firstWhere((k) => k['id'] == id)..['revoked_at'] = _iso(_clock())),
+        _ => _ok(),
+      };
+
+  (int, Object?) _subscription() => _ok({
+        'plan': _pro ? 'PRO' : 'FREE',
+        'expires_at': _pro ? _iso(_clock().add(const Duration(days: 365))) : null,
+        'stores': ['google'],
+      });
+
+  (int, Object?) _buy() {
+    _pro = true;
+    return _subscription();
+  }
+
+  (int, Object?) _consentNow() => _ok({'status': _consent, 'changedAt': _consent == 'NONE' ? null : _iso(_consentAt)});
+
+  (int, Object?) _setConsent(String status) {
+    // A new account answers for the first time; only a withdrawal has something to erase.
+    if (status == 'NONE') {
+      _routesErased = true;
+      for (final drive in _drives) {
+        drive.addAll({'startLat': null, 'startLng': null, 'endLat': null, 'endLng': null});
+      }
+    }
+    _consent = status;
+    _consentAt = _clock();
+    return _consentNow();
+  }
+
+  List<Json> _uses() {
+    final hour = _clock().subtract(const Duration(hours: 1));
+    Json use(String kind, int hoursAgo, {String? recipient}) => {
+          'kind': kind, 'vehicleId': 'car', 'vehicleName': '모델 Y', 'recipient': recipient,
+          'firstAt': _iso(hour.subtract(Duration(hours: hoursAgo, minutes: 20))), 'lastAt': _iso(hour.subtract(Duration(hours: hoursAgo))),
+        };
+    return [use('VIEW', 0), use('COLLECT', 0), use('COLLECT', 9), use('CHARGE_COST', 12), use('ALERT', 13), use('COLLECT', 22)];
+  }
+
+  Json _addPlace(Json body) {
+    final place = {'radiusMeters': 150, 'customPriceKrw': null, ...body, 'id': 'p${_nextId++}'};
+    _places.add(place);
+    return place;
+  }
+
+  (int, Object?) _remove(List<Json> from, String id) {
+    from.removeWhere((e) => e['id'] == id);
+    return (204, null);
+  }
+
+  (int, Object?) _reprice(String id, Json body) {
+    final i = _charges.indexWhere((c) => c['chargeId'] == id);
+    var charge = _priced({..._charges[i], 'needsReview': false, 'isManualOverride': true}, (body['unitPriceKrw'] as num).toDouble());
+    if (body['savePresetForLocation'] case final Json preset) {
+      final place = _addPlace({...preset, 'lat': 37.35, 'lng': 127.09, 'customPriceKrw': body['unitPriceKrw']});
+      charge = {...charge, 'placeId': place['id'], 'locationName': place['name']};
+    }
+    return _ok(_charges[i] = charge);
+  }
+
+  (int, Object?) _approve() {
+    _approved = true;
+    return _ok({'teslaAccepted': true});
+  }
+
+  Json _command(String command, Json body) {
+    if (_car == DemoCar.asleep) {
+      if (body['wakeIfAsleep'] != true) return {'status': 'NOT_SENT', 'reason': 'vehicle_asleep'};
+      showCar(DemoCar.parked);
+      return {'status': 'WAKING', 'retryAfterSec': 2};
+    }
+    switch (command) {
+      case 'lock' || 'unlock':
+        _locked = command == 'lock';
+      case 'set_temps':
+        _inside = ((body['params'] as Json)['driver_temp'] as num).toDouble();
+      case 'sentry_on' || 'sentry_off':
+        _sentry = command == 'sentry_on';
+    }
+    _changed();
+    return {'status': 'EXECUTED'};
+  }
+
+  /// Takes the first line that is not a link as the name of the place. The real server looks the place up.
+  (int, Object?) _navigate(Json body) {
+    final name = (body['sharedText'] as String).split('\n').map((l) => l.replaceAll(RegExp(r'https?://\S+'), '').trim()).where((l) => l.isNotEmpty).firstOrNull;
+    if (name == null) return (422, {'error': 'nav_link_unresolvable'});
+    return _ok({
+      'destination': {'name': name, 'address': null},
+      'dispatch': body['dryRun'] == true ? null : {'accepted': true},
+    });
+  }
+
+  List<Json> _within(List<Json> all, Map<String, String> query) {
+    final from = _pro ? DateTime.tryParse(query['from'] ?? '') : _clock().subtract(const Duration(days: 7));
+    final to = DateTime.tryParse(query['to'] ?? '');
+    return [
+      for (final e in all)
+        if (DateTime.parse(e['startedAt'] as String) case final at when (from == null || !at.isBefore(from)) && (to == null || !at.isAfter(to))) e,
+    ];
+  }
+
+  Json _month(String month) {
+    final [year, number] = month.split('-').map(int.parse).toList();
+    DateTime start(int m) => DateTime.utc(year, m).subtract(const Duration(hours: 9));
+    final items = [
+      for (final c in _charges)
+        if (DateTime.parse(c['startedAt'] as String) case final at when !at.isBefore(start(number)) && at.isBefore(start(number + 1))) c,
+    ];
+    num sum(String key) => items.fold<num>(0, (total, c) => total + (c[key] as num));
+    return {
+      'sessions': items.length, 'unsettledSessions': 0, 'totalEnergyKwh': sum('energyAddedKwh'),
+      'totalCostKrw': sum('totalCostKrw'), 'gasSavingsKrw': sum('gasSavingsKrw'),
+    };
+  }
+
+  Json _drivePage(Map<String, String> query) {
+    final all = _within(_drives, const {}), from = int.parse(query['cursor'] ?? '0'), next = from + int.parse(query['limit'] ?? '30');
+    return {
+      'items': all.skip(from).take(next - from).toList(),
+      'nextCursor': next < all.length ? '$next' : null,
+      if (!_pro) 'historyLimitedToDays': 7,
+    };
+  }
+
+  static List<List<double>> _route(Json drive) {
+    final lat = drive['startLat'] as double, lng = drive['startLng'] as double;
+    final dLat = (drive['endLat'] as double) - lat, dLng = (drive['endLng'] as double) - lng;
+    return [
+      for (var i = 0; i <= 62; i++)
+        [lat + dLat * i / 62 + .008 * sin(i / 62 * 4 * pi), lng + dLng * i / 62 + .016 * sin(i / 62 * 3 * pi)],
+    ];
+  }
+
+  Json _health() {
+    final series = [
+      for (var i = 0; i < 12; i++)
+        {'odometerKm': 2000 + i * 2073, 'sohPercent': double.parse((99.6 - 3.2 * pow(i / 11, .7)).toStringAsFixed(1)), 'peerPercentile': _pro ? 86 : null},
+    ];
+    return {'latest': series.last, 'series': _pro ? series : null};
+  }
+
+  (int, Object?) _read() {
+    // New maps, so that a list already on screen keeps its unread marks.
+    _alerts = [for (final a in _alerts) {...a, 'isRead': true}];
+    return _ok();
+  }
+
+  (int, Object?) _addRule(Json body) {
+    if (!_pro && _rules.isNotEmpty) return _planLimit('automationRules');
+    final rule = {...body, 'id': 'r${_nextId++}', 'is_enabled': true};
+    _rules.add(rule);
+    return (201, rule);
+  }
+
+  (int, Object?) _addKey(Json body) {
+    if (!_pro && _keys.isNotEmpty) return _planLimit('temporaryKeysPerMonth');
+    final id = 'k${_nextId++}';
+    final key = <String, dynamic>{
+      'id': id, 'label': body['label'], 'revoked_at': null,
+      'expires_at': _iso(_clock().add(Duration(minutes: body['expiresInMinutes'] as int))),
+    };
+    _keys.insert(0, key);
+    return (201, {...key, 'shareUrl': 'https://voltflow.co.kr/k/체험판-링크는-열리지-않습니다'});
+  }
+}

@@ -56,6 +56,16 @@ jobs:
           echo '{"project_info":{"project_number":"1","project_id":"ci"},"client":[{"client_info":{"mobilesdk_app_id":"1:1:android:1","android_client_info":{"package_name":"kr.voltflow.app"}},"api_key":[{"current_key":"ci"}]}]}' > android/app/google-services.json
       # Signed with the debug key: it installs on a phone but cannot go to the store.
       - run: flutter build apk --release
+      # A made-up car and no server, for trying the app on a phone. See "폰에서 써 보기" in apps/mobile/README.md.
+      - name: Trial build
+        run: |
+          flutter build apk --release --dart-define=DEMO=true --target-platform android-arm64
+          mv build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/voltflow-demo.apk"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/aapt2" dump badging "$RUNNER_TEMP/voltflow-demo.apk" | grep -E "^package|^application-label:|^native-code"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/voltflow-demo.apk
+          archive: false
 
   ios:
     name: iOS build without signing

@@ -70,7 +70,11 @@ final vehicleStateProvider = StreamProvider.autoDispose<VehicleState>((ref) asyn
   final id = _vehicleId(ref);
   if (!ref.watch(foregroundProvider) || ref.watch(sessionProvider) != SessionStatus.signedIn) return;
   var alive = true;
-  ref.onDispose(() => alive = false);
+  final gone = Completer<void>();
+  ref.onDispose(() {
+    alive = false;
+    gone.complete();
+  });
   try {
     yield VehicleState.fromJson(await api.get('/vehicles/$id/state') as Json);
   } on ApiError {
@@ -81,7 +85,7 @@ final vehicleStateProvider = StreamProvider.autoDispose<VehicleState>((ref) asyn
   var wait = 2;
   while (alive) {
     try {
-      await for (final json in api.events('/vehicles/$id/live')) {
+      await for (final json in api.events('/vehicles/$id/live', abort: gone.future)) {
         wait = 2;
         yield VehicleState.fromJson(json);
       }

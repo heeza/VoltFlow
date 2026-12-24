@@ -9,6 +9,7 @@ import '../../core/models.dart' hide Page;
 import '../../core/providers.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
+import '../../demo/demo.dart';
 import '../../widgets/common.dart';
 import '../../widgets/icons.dart';
 import '../location/location_screen.dart';
@@ -38,6 +39,7 @@ class SettingsScreen extends ConsumerWidget {
       ),
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 32), children: [
+          if (ref.watch(demoProvider) case final demo?) DemoControls(demo),
           const Text('알림', style: Type.section),
           const SizedBox(height: 8),
           const PushRow(),

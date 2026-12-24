@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:voltflow/core/api_client.dart';
@@ -81,5 +82,21 @@ void main() {
     await expectLater(api.post('/x', body: {}), throwsA(isA<ApiError>().having((e) => e.feature, 'feature', 'automationRules')));
     server.offline = true;
     await expectLater(api.post('/x', body: {}), throwsA(ApiError.offline));
+  });
+
+  test('leaving the live stream closes its connection although no event comes', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final arrived = Completer<Socket>();
+    server.listen((request) async => arrived.complete(await request.response.detachSocket()));
+    final api = ApiClient(origin: 'http://127.0.0.1:${server.port}', holder: holder);
+    final leave = Completer<void>();
+    final ended = expectLater(api.events('/live', abort: leave.future), emitsError(ApiError.offline));
+    final socket = await arrived.future;
+    await Future<void>.delayed(const Duration(milliseconds: 100)); // The answer's head reaches the app.
+    leave.complete();
+    await socket.drain<void>().onError<SocketException>((_, _) {}).timeout(const Duration(seconds: 5));
+    socket.destroy();
+    await ended;
   });
 }
