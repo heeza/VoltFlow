@@ -82,6 +82,7 @@ Map<String, FutureOr<Answer> Function(Call)> garage({
       'GET /me/subscription': (_) => ok({'plan': plan, 'expires_at': null, 'stores': <String>[]}),
       'GET /alerts/unread-count': (_) => ok({'count': 0}),
       'GET /locations': (_) => ok([]),
+      'GET /me/location-consent': (_) => ok({'status': 'AGREED', 'changedAt': at(const Duration(days: 3))}),
       'GET /kr-charging/providers': (_) => ok([]),
       ...more,
     };

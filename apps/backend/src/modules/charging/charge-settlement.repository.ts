@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { LOG_LOCATION_USE_SQL } from '../location-consent/location-use-sql';
 import type { TariffBand } from './charge-cost.service';
 import {
   buildSaveSettlementStatement,
@@ -136,6 +137,7 @@ export class PostgresChargeSettlementStore implements ChargeSettlementStore {
   }
 
   async findUserLocation(vehicleId: string, lat: number, lng: number): Promise<UserLocationMatch | null> {
+    await this.pool.query(LOG_LOCATION_USE_SQL, [[vehicleId], 'CHARGE_COST']);
     const result = await this.pool.query(FIND_USER_LOCATION_SQL, [vehicleId, lat, lng]);
     const row = result.rows[0];
     if (!row) return null;

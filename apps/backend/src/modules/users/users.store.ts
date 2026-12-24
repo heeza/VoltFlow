@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { SocialIdentity } from './social-identity.service';
 import {
-  CREATE_FAMILY_SQL, CREATE_REFRESH_SQL, DELETE_USER_CARS_SQL, DELETE_USER_SQL, GET_REFRESH_SQL, GET_USER_SQL, LOCK_FAMILY_SQL,
+  CREATE_FAMILY_SQL, CREATE_REFRESH_SQL, DELETE_USER_CARS_SQL, DELETE_USER_SQL, GET_REFRESH_SQL, GET_USER_SQL, LOCK_FAMILY_SQL, LOCK_USER_SQL,
   LOGOUT_SQL, REVOKE_FAMILY_SQL, UPSERT_USER_SQL, USE_REFRESH_SQL,
 } from './users-sql';
 
@@ -74,6 +74,8 @@ export class PostgresUsersStore implements UsersStore {
     if (!UUID_PATTERN.test(userId)) return false;
     try {
       return await this.transaction(async (client) => {
+        // Telemetry writes lock the user before the car; the same order here cannot deadlock with them.
+        await client.query(LOCK_USER_SQL, [userId]);
         await client.query(DELETE_USER_CARS_SQL, [userId]);
         return (await client.query(DELETE_USER_SQL, [userId])).rowCount === 1;
       });

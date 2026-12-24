@@ -45,3 +45,5 @@ export const LOGOUT_SQL = `
     FROM user_refresh_tokens t
    WHERE t.token_hash = $1 AND t.family_id = f.id AND f.user_id = $2 AND f.revoked_at IS NULL
 `;
+
+export const LOCK_USER_SQL = 'SELECT 1 FROM users WHERE id = $1 FOR UPDATE';

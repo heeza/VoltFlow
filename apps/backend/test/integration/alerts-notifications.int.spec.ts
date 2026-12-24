@@ -22,7 +22,7 @@ const inbox = new AlertInboxController(new PostgresAlertInbox(pool), entitlement
 const notifications = new PostgresNotificationStore(pool);
 
 async function makeUser(id: string, cars: string[]) {
-  await pool.query("INSERT INTO users (id,email,auth_provider) VALUES ($1,$2,'itest')", [id, testId('itest') + '@example.invalid']);
+  await pool.query("INSERT INTO users (id,email,auth_provider,location_consent) VALUES ($1,$2,'itest','AGREED')", [id, testId('itest') + '@example.invalid']);
   const account = await pool.query(`INSERT INTO tesla_accounts
     (user_id,tesla_user_sub,access_token_enc,refresh_token_enc,token_expires_at) VALUES ($1,$2,$3,$3,now()) RETURNING id`,
     [id, testId('sub'), Buffer.from('itest')]);

@@ -76,9 +76,13 @@ export class AutomationEngine {
   private async conditionsPass(store: AutomationStore, rule: AutomationRule, now: Date): Promise<boolean> {
     if (rule.conditions.length === 0) return true;
     const context = await store.context(rule.vehicle_id, now);
+    if (context.lat != null && rule.conditions.some(({ field }) => field === 'locationType')) {
+      await store.logLocationUse(rule.vehicle_id, 'AUTOMATION');
+    }
     const localConditions = rule.conditions.filter(({ field }) => field !== 'weatherTempC');
     if (!this.evaluator.evaluateAll(localConditions, context)) return false;
     if (localConditions.length !== rule.conditions.length && context.lat != null && context.lng != null) {
+      await store.logLocationUse(rule.vehicle_id, 'WEATHER');
       context.weatherTempC = await this.weather.temperature(context.lat, context.lng);
     }
     return this.evaluator.evaluateAll(rule.conditions, context);

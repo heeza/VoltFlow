@@ -196,3 +196,44 @@ final tempKeysProvider = FutureProvider.autoDispose<List<TempKey>>((ref) async {
 
 final notificationPreferencesProvider = FutureProvider.autoDispose<NotificationPreferences>(
     (ref) async => NotificationPreferences.fromJson(await _api(ref).get('/notification-preferences') as Json), retry: (_, _) => null);
+
+class LocationConsentState extends AsyncNotifier<LocationConsent> {
+  @override
+  Future<LocationConsent> build() async => LocationConsent.fromJson(await _api(ref).get('/me/location-consent') as Json);
+
+  /// The answer to a change, so the screen does not ask again.
+  void show(LocationConsent consent) => state = AsyncData(consent);
+}
+
+final locationConsentProvider =
+    AsyncNotifierProvider<LocationConsentState, LocationConsent>(LocationConsentState.new, retry: (_, _) => null);
+
+class LocationUses extends AsyncNotifier<m.Page<LocationUse>> {
+  bool _loading = false;
+
+  @override
+  Future<m.Page<LocationUse>> build() => _load(null);
+
+  Future<m.Page<LocationUse>> _load(String? before) async => m.Page.fromJson(
+      await _api(ref).get('/me/location-records', query: {'before': before}) as Json, LocationUse.fromJson);
+
+  Future<void> loadMore() async {
+    final current = state.value;
+    if (_loading || current?.nextCursor == null) return;
+    _loading = true;
+    try {
+      final next = m.Page.fromJson(
+          await ref.read(apiProvider).get('/me/location-records', query: {'before': current!.nextCursor}) as Json, LocationUse.fromJson);
+      if (ref.mounted && identical(state.value, current)) {
+        state = AsyncData(m.Page([...current.items, ...next.items], next.nextCursor, null));
+      }
+    } on ApiError {
+      // The button stays, so the next tap tries again.
+    } finally {
+      _loading = false;
+    }
+  }
+}
+
+final locationUsesProvider =
+    AsyncNotifierProvider.autoDispose<LocationUses, m.Page<LocationUse>>(LocationUses.new, retry: (_, _) => null);

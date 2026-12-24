@@ -8,6 +8,7 @@ import '../../core/providers.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../widgets/common.dart';
+import '../location/location_screen.dart';
 import '../pro/pro_screen.dart';
 
 String _time(int hour, int minute) => '${dayPart(hour)} ${hour % 12 == 0 ? 12 : hour % 12}:${minute.toString().padLeft(2, '0')}';
@@ -94,6 +95,9 @@ class NewAutomationSheet extends ConsumerStatefulWidget {
 
 class _NewAutomationSheetState extends ConsumerState<NewAutomationSheet> with SheetWork {
   Future<void> _add(Job job) async {
+    if (ref.read(locationConsentProvider).value?.agreed == false) {
+      return setState(() => problem = '차 위치를 기록해야 쓸 수 있습니다. 아래 버튼에서 켜 주세요.');
+    }
     TimeOfDay? at;
     if (job.hour != null) {
       at = await showTimePicker(context: context, initialTime: TimeOfDay(hour: job.hour!, minute: job.minute!), helpText: '몇 시에 할까요?');
@@ -116,6 +120,7 @@ class _NewAutomationSheetState extends ConsumerState<NewAutomationSheet> with Sh
   Widget build(BuildContext context) => SheetBody(title: '무엇을 해 둘까요?', children: [
         SheetProblem(problem),
         PlanLimitLink(problem),
+        const LocationOffNote('집에 있는지, 바깥이 추운지 알려면 차의 위치가 필요합니다.'),
         for (final job in Job.values) InfoRow(title: job.title, detail: job.detail, onTap: busy ? null : () => _add(job)),
       ]);
 }

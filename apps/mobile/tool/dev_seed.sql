@@ -4,7 +4,7 @@
 BEGIN;
 DELETE FROM tesla_accounts WHERE user_id = '00000000-0000-4000-8000-000000000001';
 DELETE FROM users WHERE id = '00000000-0000-4000-8000-000000000001';
-INSERT INTO users (id, email, nickname, auth_provider) VALUES ('00000000-0000-4000-8000-000000000001', 'dev@example.invalid', '개발', 'dev');
+INSERT INTO users (id, email, nickname, auth_provider, location_consent, location_consent_at) VALUES ('00000000-0000-4000-8000-000000000001', 'dev@example.invalid', '개발', 'dev', 'AGREED', NOW());
 INSERT INTO subscriptions (user_id, plan_code, status, expires_at) VALUES ('00000000-0000-4000-8000-000000000001', 'pro', 'active', NOW() + INTERVAL '1 year');
 INSERT INTO user_refresh_families (id, user_id) VALUES ('00000000-0000-4000-8000-0000000000f1', '00000000-0000-4000-8000-000000000001');
 INSERT INTO user_refresh_tokens (token_hash, family_id, expires_at)

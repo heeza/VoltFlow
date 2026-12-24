@@ -2,7 +2,7 @@ import { randomBytes } from 'crypto';
 import { describe, expect, it } from 'vitest';
 import { encryptToken } from '../src/modules/tesla/crypto/token-cipher';
 import { FleetTelemetryClient } from '../src/modules/tesla/fleet/fleet-api.client';
-import { VOLTFLOW_TELEMETRY_FIELDS } from '../src/modules/tesla/fleet/fleet-telemetry-config';
+import { buildFleetTelemetryConfig, VOLTFLOW_TELEMETRY_FIELDS } from '../src/modules/tesla/fleet/fleet-telemetry-config';
 import type { HttpRequest, HttpTransport } from '../src/modules/tesla/http/http-transport';
 import { loadTeslaConfig, type TeslaConfig } from '../src/modules/tesla/tesla.config';
 import { MemoryVehicleFlagStore } from '../src/modules/tesla/virtual-key/vehicle-flag.store';
@@ -81,7 +81,8 @@ describe('Virtual Key pairing and fleet telemetry config', () => {
     expect(approved.telemetryDispatched).toBe(false);
     expect(approved.teslaAccepted).toBe(false);
     expect(approved.preparedRequest.path).toBe('/api/1/vehicles/fleet_telemetry_config');
-    expect(approved.preparedRequest.config.fields).toContain('Location');
+    // The owner's answer is not known here, so the car is not asked for its location.
+    expect(approved.preparedRequest.config.fields).not.toContain('Location');
     expect(approved.preparedRequest.config.fields).toContain('BatteryLevel');
     expect(approved.preparedRequest.config.fields).not.toContain('PedalPosition');
     expect(JSON.stringify(approved).includes(VEHICLE_REF)).toBe(false);
@@ -92,16 +93,16 @@ describe('Virtual Key pairing and fleet telemetry config', () => {
     const live = config({ TESLA_FLEET_API_ENABLED: 'true', TESLA_TELEMETRY_CA_PEM: 'TEST-CA-PLACEHOLDER' });
     const transport = recordingTransport();
     const client = new FleetTelemetryClient(live, transport);
-    const disabled = await client.configure({ accessToken: ACCESS, vehicleRefs: [VEHICLE_REF] });
+    const disabled = await client.configure({ accessToken: ACCESS, vehicleRefs: [VEHICLE_REF], config: buildFleetTelemetryConfig(live, true) });
     expect(disabled.dispatched).toBe(true);
 
     const off = new FleetTelemetryClient(config(), transport);
     transport.calls.length = 0;
-    const skipped = await off.configure({ accessToken: ACCESS, vehicleRefs: [VEHICLE_REF] });
+    const skipped = await off.configure({ accessToken: ACCESS, vehicleRefs: [VEHICLE_REF], config: buildFleetTelemetryConfig(live, true) });
     expect(skipped).toMatchObject({ dispatched: false, reason: 'live_tesla_api_disabled' });
     expect(transport.calls).toHaveLength(0);
 
-    const sent = await client.configure({ accessToken: ACCESS, vehicleRefs: [VEHICLE_REF] });
+    const sent = await client.configure({ accessToken: ACCESS, vehicleRefs: [VEHICLE_REF], config: buildFleetTelemetryConfig(live, true) });
     expect(sent.teslaAccepted).toBe(true);
     expect(transport.calls).toHaveLength(1);
     expect(transport.calls[0].url).toBe('https://localhost:4444/api/1/vehicles/fleet_telemetry_config');
@@ -159,5 +160,28 @@ describe('Virtual Key pairing and fleet telemetry config', () => {
     expect(result.reason).toBe('access_token_expired');
     expect(result.telemetryDispatched).toBe(false);
     expect(transport.calls).toHaveLength(0);
+  });
+
+  it('asks the car for its location only while the owner agrees, and remembers what Tesla accepted', async () => {
+    const live = config({ TESLA_FLEET_API_ENABLED: 'true' });
+    let locationAllowed = true;
+    const lookup: VehicleCredentialLookup = {
+      findForDispatch: async () => ({ vehicleRef: VEHICLE_REF, accessToken: ACCESS, expiresAt: new Date(), locationAllowed }),
+    };
+    const transport = recordingTransport();
+    const flags = new MemoryVehicleFlagStore();
+    const service = new VirtualKeyService(live, new FleetTelemetryClient(live, transport), flags, lookup);
+    const sent = () => Object.keys(JSON.parse(transport.calls.at(-1)!.body!).config.fields);
+
+    const enabled = await service.enableTelemetry(VEHICLE_ID, true);
+    expect(enabled.preparedRequest.config.fields).toContain('Location');
+    expect(sent()).toContain('Location');
+    expect(flags.location.get(VEHICLE_ID)).toBe(true);
+
+    locationAllowed = false;
+    await service.syncTelemetryConfig(VEHICLE_ID);
+    expect(sent()).not.toContain('Location');
+    expect(sent()).toContain('BatteryLevel');
+    expect(flags.location.get(VEHICLE_ID)).toBe(false);
   });
 });

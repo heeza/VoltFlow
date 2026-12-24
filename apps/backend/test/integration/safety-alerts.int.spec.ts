@@ -49,7 +49,7 @@ describe.skipIf(!reachable)('Safety alerts against Postgres/PostGIS', () => {
   beforeAll(async () => {
     pool = new Pool({ connectionString: DATABASE_URL, max: 4, application_name: 'voltflow-itest' });
     store = new PostgresSafetyAlertStore(pool);
-    await pool.query('INSERT INTO users (id, email, auth_provider) VALUES ($1, $2, $3)', [
+    await pool.query("INSERT INTO users (id, email, auth_provider, location_consent) VALUES ($1, $2, $3, 'AGREED')", [
       userId,
       `${testId('itest-')}@example.invalid`,
       'itest',

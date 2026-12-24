@@ -77,7 +77,7 @@ WITH fence AS (
   SELECT l.location, l.radius_meters FROM user_saved_locations l
   JOIN tesla_accounts a ON a.user_id = l.user_id
   JOIN vehicles v ON v.tesla_account_id = a.id
-  WHERE v.id = $1 AND l.id = $4
+  WHERE v.id = $1 AND l.id = $4 AND vehicle_location_allowed(v.id)
 ), points AS (
   (SELECT ts, location FROM telemetry_samples
    WHERE vehicle_id = $1 AND ts <= $2 AND location IS NOT NULL
@@ -99,7 +99,8 @@ WHERE ts > $2 AND inside = $5 AND was_inside = NOT $5
 export const vehicleContextSql = `
 WITH position AS (
   SELECT location FROM telemetry_samples
-  WHERE vehicle_id = $1 AND ts <= $2 AND location IS NOT NULL ORDER BY ts DESC LIMIT 1
+  WHERE vehicle_id = $1 AND ts <= $2 AND location IS NOT NULL AND vehicle_location_allowed($1)
+  ORDER BY ts DESC LIMIT 1
 )
 SELECT
   (SELECT battery_level FROM telemetry_samples

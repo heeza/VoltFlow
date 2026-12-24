@@ -1,6 +1,7 @@
-import { Body, Controller, Get, Header, Param, Patch, Query } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, Patch, Query, UseInterceptors } from '@nestjs/common';
 import { parseExportRange } from '../common/csv';
 import { CurrentUserId } from '../auth/current-user.decorator';
+import { LocationViewInterceptor } from '../location-consent/location-view.interceptor';
 import { ChargeHistoryService } from './charge-history.service';
 import { ChargeTariffService } from './charge-tariff.service';
 
@@ -12,6 +13,7 @@ import { ChargeTariffService } from './charge-tariff.service';
 export class ChargeHistoryController {
   constructor(private readonly history: ChargeHistoryService) {}
 
+  @UseInterceptors(LocationViewInterceptor)
   @Get(':vehicleId/charges')
   listCharges(
     @CurrentUserId() userId: string,
@@ -30,6 +32,7 @@ export class ChargeHistoryController {
     return this.history.monthlySummary(userId, vehicleId, month);
   }
 
+  @UseInterceptors(LocationViewInterceptor)
   @Get(':vehicleId/charges/export.csv')
   @Header('Content-Type', 'text/csv; charset=utf-8')
   @Header('Content-Disposition', 'attachment; filename="voltflow-charges.csv"')

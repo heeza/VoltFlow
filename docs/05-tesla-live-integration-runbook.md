@@ -169,7 +169,7 @@ TELEMETRY_WORKER_ENABLED=true TESLA_PERSISTENCE=postgres npm run start:telemetry
 6. `TESLA_FLEET_API_ENABLED=true`로 telemetry config를 command proxy를 통해 보낸다.
 7. mTLS 서버 인증서와 CA를 `TESLA_TELEMETRY_CA_*` 및 `infra/fleet-telemetry/certs/`에 둔다. 개인 키 파일은 커밋하지 않는다.
 8. 워커 로그에 `telemetry_worker_retry`가 없고 `telemetry_samples`에 행이 쌓이는지 확인한다.
-9. `infra/db/init/03`–`11` SQL을 기존 볼륨에 순서대로 적용한다(모두 재실행 안전).
+9. `infra/db/init/03`–`12` SQL을 기존 볼륨에 순서대로 적용한다(모두 재실행 안전).
 10. 리버스 프록시 뒤라면 `TRUST_PROXY_HOPS`를 실제 홉 수로 둔다(틀리면 IP별 요청 제한이 모든 사용자를 한 IP로 묶거나 우회된다). 접근 로그에서는 `/api/v1/public/temp-keys/<token>`과 공유 링크 `/k/<token>`의 토큰을 마스킹한다. 토큰이 곧 키이기 때문이다.
 11. 소셜 로그인(Apple/Google/Kakao), 스토어 결제, FCM/APNs 자격 증명을 넣고 각 `*_ENABLED` 플래그를 켠다.
 12. `06-charging-api.sql`의 충전사 요금 시드(임시 값)를 운영사 공시 요금으로 바꾼다.

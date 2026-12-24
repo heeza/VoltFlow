@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'api_client.dart';
+import 'format.dart';
 
 double? _num(dynamic v) => v is num ? v.toDouble() : null;
 int? _int(dynamic v) => v is num ? v.round() : null;
@@ -245,6 +246,69 @@ class Place {
   final GeoPoint point;
   final int radiusMeters;
   final double? customPriceKrw;
+}
+
+class LocationConsent {
+  LocationConsent.fromJson(Json j)
+      : status = j['status'] as String,
+        changedAt = _time(j['changedAt']);
+
+  /// 'NONE', 'AGREED' or 'PAUSED'.
+  final String status;
+  final DateTime? changedAt;
+
+  bool get off => status == 'NONE';
+  bool get agreed => status == 'AGREED';
+}
+
+/// The hours in which the car's location was received or used for one purpose. It never says where.
+class LocationUse {
+  LocationUse.fromJson(Json j)
+      : kind = j['kind'] as String,
+        vehicleId = j['vehicleId'] as String,
+        vehicleName = j['vehicleName'] as String?,
+        recipient = j['recipient'] as String?,
+        spans = [(_time(j['firstAt'])!, _time(j['lastAt'])!)];
+  LocationUse._(LocationUse of, this.spans)
+      : kind = of.kind, vehicleId = of.vehicleId, vehicleName = of.vehicleName, recipient = of.recipient;
+
+  final String kind;
+  final String vehicleId;
+  final String? vehicleName;
+  final String? recipient;
+  final List<(DateTime, DateTime)> spans;
+
+  String get title => switch (kind) {
+        'COLLECT' => '위치 받기',
+        'CHARGE_COST' => '충전 요금 계산',
+        'ALERT' => '안전 알림 확인',
+        'AUTOMATION' => '자동화 확인',
+        'WEATHER' => '차가 있는 곳의 날씨 확인',
+        _ => '앱에서 위치나 기록 보기',
+      };
+
+  String get times => [
+        for (final (first, last) in spans) clock(first) == clock(last) ? clock(first) : '${clock(first)}부터 ${clock(last)}까지',
+      ].join('\n');
+
+  /// Newest day first. The server keeps one row per hour; hours that follow each other become one span.
+  static List<(String, List<LocationUse>)> byDay(List<LocationUse> uses, DateTime now) {
+    final days = <String, Map<String, LocationUse>>{};
+    for (final use in uses) {
+      final (first, last) = use.spans.single;
+      final rows = days.putIfAbsent(day(first, now), () => {});
+      final key = '${use.vehicleId} ${use.kind}';
+      final spans = [...?rows[key]?.spans];
+      // Rows arrive newest first, so a new one can only join the span added last.
+      if (spans.isNotEmpty && spans.last.$1.difference(last) <= const Duration(minutes: 30)) {
+        spans.last = (first, spans.last.$2);
+      } else {
+        spans.add((first, last));
+      }
+      rows[key] = LocationUse._(use, spans);
+    }
+    return [for (final e in days.entries) (e.key, e.value.values.toList())];
+  }
 }
 
 Place? placeAt(List<Place> places, GeoPoint? point) {

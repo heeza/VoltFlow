@@ -53,6 +53,8 @@ export class RedisTelemetryStream implements TelemetryStream {
   async ack(ids: string[]): Promise<void> {
     if (ids.length === 0) return;
     await this.client.xAck(this.streamKey, this.group, ids);
+    // An acked entry still holds the raw record, location included, whatever the owner agreed to.
+    await this.client.xDel(this.streamKey, ids);
   }
 
   private async readGroup(id: string, count: number, blockMs: number | undefined): Promise<StreamEntry[]> {

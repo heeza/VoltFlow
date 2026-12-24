@@ -32,7 +32,7 @@ describe.skipIf(!reachable)('Charging history, tariffs and saved locations again
   let providerId: string;
 
   async function createVehicle(userId: string): Promise<string> {
-    await pool.query('INSERT INTO users (id, email, auth_provider) VALUES ($1, $2, $3)', [
+    await pool.query("INSERT INTO users (id, email, auth_provider, location_consent) VALUES ($1, $2, $3, 'AGREED')", [
       userId, `${testId('itest-')}@example.invalid`, 'itest',
     ]);
     const account = await pool.query<{ id: string }>(

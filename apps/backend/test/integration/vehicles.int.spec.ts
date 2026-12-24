@@ -18,7 +18,7 @@ describe.skipIf(!reachable)('Vehicles against Postgres', () => {
   let vehicleId: string;
 
   async function insertUser(id: string): Promise<string> {
-    await pool.query('INSERT INTO users (id, email, auth_provider) VALUES ($1, $2, $3)', [id, `${testId('itest-')}@example.invalid`, 'itest']);
+    await pool.query("INSERT INTO users (id, email, auth_provider, location_consent) VALUES ($1, $2, $3, 'AGREED')", [id, `${testId('itest-')}@example.invalid`, 'itest']);
     const account = await pool.query(
       `INSERT INTO tesla_accounts (user_id, tesla_user_sub, region, access_token_enc, refresh_token_enc, token_expires_at)
        VALUES ($1, $2, 'na', $3, $3, NOW() + INTERVAL '1 hour') RETURNING id`,

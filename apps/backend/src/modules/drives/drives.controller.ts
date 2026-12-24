@@ -1,6 +1,7 @@
-import { Controller, Get, Header, Param, Query } from '@nestjs/common';
+import { Controller, Get, Header, Param, Query, UseInterceptors } from '@nestjs/common';
 import { parseExportRange } from '../common/csv';
 import { CurrentUserId } from '../auth/current-user.decorator';
+import { LocationViewInterceptor } from '../location-consent/location-view.interceptor';
 import { decodeCursor, parseDateRange, parseDriveId, parseLimit, parseVehicleId } from './drives-query';
 import { DrivesService } from './drives.service';
 
@@ -8,6 +9,7 @@ import { DrivesService } from './drives.service';
 export class DrivesController {
   constructor(private readonly drives: DrivesService) {}
 
+  @UseInterceptors(LocationViewInterceptor)
   @Get(':vehicleId/drives')
   async list(
     @CurrentUserId() userId: string,
@@ -36,6 +38,7 @@ export class DrivesController {
     return this.drives.summarize(userId, parseVehicleId(vehicleId), parseDateRange(from, to));
   }
 
+  @UseInterceptors(LocationViewInterceptor)
   @Get(':vehicleId/drives/export.csv')
   @Header('Content-Type', 'text/csv; charset=utf-8')
   @Header('Content-Disposition', 'attachment; filename="voltflow-drives.csv"')
@@ -49,6 +52,7 @@ export class DrivesController {
     return this.drives.exportCsv(userId, parseVehicleId(vehicleId), parseExportRange(from, to));
   }
 
+  @UseInterceptors(LocationViewInterceptor)
   @Get(':vehicleId/drives/:driveId/path')
   async path(
     @CurrentUserId() userId: string,

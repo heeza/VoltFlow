@@ -1,6 +1,7 @@
-import { Body, Controller, Get, Header, HttpCode, HttpException, Param, Post, Sse, type MessageEvent } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, HttpException, Param, Post, Sse, UseInterceptors, type MessageEvent } from '@nestjs/common';
 import { distinctUntilChanged, from, interval, map, startWith, switchMap, type Observable } from 'rxjs';
 import { CurrentUserId } from '../auth/current-user.decorator';
+import { LocationViewInterceptor } from '../location-consent/location-view.interceptor';
 import { isTeslaCommandName } from '../tesla/commands/tesla-command.catalog';
 import { TeslaCommandService } from '../tesla/commands/tesla-command.service';
 import { TeslaVehicleSyncService } from '../tesla/vehicles/tesla-vehicle-sync.service';
@@ -35,6 +36,7 @@ export class VehiclesController {
   }
 
   /** Sleep Guard: answers from the telemetry cache or database and never wakes the car. */
+  @UseInterceptors(LocationViewInterceptor)
   @Get(':vehicleId/state')
   @Header('Cache-Control', 'no-store')
   async state(@Param('vehicleId') vehicleId: string) {
@@ -44,6 +46,7 @@ export class VehiclesController {
   }
 
   /** Server-sent events: the app keeps it open while in the foreground (docs/04 `live`). */
+  @UseInterceptors(LocationViewInterceptor)
   @Sse(':vehicleId/live')
   live(@Param('vehicleId') vehicleId: string): Observable<MessageEvent> {
     return interval(LIVE_POLL_MS).pipe(

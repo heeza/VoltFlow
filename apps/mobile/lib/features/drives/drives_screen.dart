@@ -10,6 +10,7 @@ import '../../core/models.dart' hide Page;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../widgets/common.dart';
+import '../location/location_screen.dart';
 import '../pro/pro_screen.dart';
 
 /// '오늘 아침 출근', '어제 저녁, 하남까지', '12월 14일 낮 주행'
@@ -175,7 +176,19 @@ class _Route extends ConsumerWidget {
           ? Center(child: Text(messageFor(path.error!), style: note, textAlign: TextAlign.center))
           : const Center(child: CircularProgressIndicator(color: Garage.green, semanticsLabel: '경로를 불러오는 중'));
     }
-    if (points.length < 2) return Center(child: Text('이 주행에는 경로 기록이 없습니다', style: note));
+    if (points.length < 2) {
+      final off = !(ref.watch(locationConsentProvider).value?.agreed ?? true);
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('이 주행에는 경로 기록이 없습니다', style: note),
+            if (off) const SizedBox(height: 14),
+            if (off) const LocationOffNote('차 위치를 기록하면 다음 주행부터 달린 길이 여기에 그려집니다.'),
+          ]),
+        ),
+      );
+    }
     final names = [placeAt(places, drive.start)?.name, placeAt(places, drive.end)?.name];
     return Semantics(
       label: '주행 경로${names[0] == null ? '' : ', ${names[0]}에서'}${names[1] == null ? '' : ' ${names[1]}까지'}',
@@ -187,13 +200,12 @@ class _Route extends ConsumerWidget {
 }
 
 class RoadPainter extends CustomPainter {
-  RoadPainter(this.points, this.from, this.to, this.g);
+  RoadPainter(this.points, this.from, this.to, this.g, {this.margin = const EdgeInsets.fromLTRB(48, 40, 48, 48)});
   final List<GeoPoint> points;
   final String from;
   final String to;
   final Garage g;
-
-  static const _margin = EdgeInsets.fromLTRB(48, 40, 48, 48);
+  final EdgeInsets margin;
 
   /// Straight distances on the ground keep their proportions; north stays up.
   static List<Offset> fit(List<GeoPoint> points, Rect area) {
@@ -227,7 +239,7 @@ class RoadPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final spots = fit(points, _margin.deflateRect(Offset.zero & size));
+    final spots = fit(points, margin.deflateRect(Offset.zero & size));
     final road = smooth(spots);
     Paint line(Color color, double width) => Paint()
       ..color = color

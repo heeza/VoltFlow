@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { LocationViewModule } from '../location-consent/location-view.module';
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 import type { Pool } from 'pg';
 import { POSTGRES_POOL } from '../../database/database.tokens';
@@ -8,7 +9,7 @@ import { DrivesService } from './drives.service';
 import { DRIVES_STORE } from './drives.tokens';
 
 @Module({
-  imports: [SubscriptionsModule],
+  imports: [LocationViewModule, SubscriptionsModule],
   controllers: [DrivesController],
   providers: [
     {

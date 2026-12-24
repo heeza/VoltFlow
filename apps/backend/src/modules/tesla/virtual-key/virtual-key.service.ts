@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { FleetTelemetryClient } from '../fleet/fleet-api.client';
 import { buildFleetTelemetryConfig, fleetTelemetryConfigView } from '../fleet/fleet-telemetry-config';
 import { TESLA_CONFIG, VEHICLE_CREDENTIAL_LOOKUP, VEHICLE_FLAG_STORE, type TeslaConfig } from '../tesla.tokens';
-import type { VehicleCredentialLookup } from './vehicle-credential.lookup';
+import type { VehicleCredentialLookup, VehicleDispatchCredentials } from './vehicle-credential.lookup';
 import type { VehicleFlagStore } from './vehicle-flag.store';
 import { buildPublicKeyUrl, buildVirtualKeyDeepLink, VIRTUAL_KEY_APPROVAL_TEXT } from './virtual-key-link';
 
@@ -63,8 +63,7 @@ export class VirtualKeyService {
    */
   async enableTelemetry(vehicleId: string, ownerApprovedInTeslaApp: boolean): Promise<TelemetryEnableResult> {
     const link = this.pairingLink(vehicleId);
-    const prepared = buildFleetTelemetryConfig(this.config);
-    const base = {
+    const describe = (locationAllowed: boolean) => ({
       ...link,
       ownerApprovedInTeslaApp,
       preparedRequest: {
@@ -72,9 +71,10 @@ export class VirtualKeyService {
         path: '/api/1/vehicles/fleet_telemetry_config' as const,
         via: 'vehicle-command-proxy' as const,
         proxyBaseUrl: this.config.commandProxyUrl,
-        config: fleetTelemetryConfigView(prepared),
+        config: fleetTelemetryConfigView(buildFleetTelemetryConfig(this.config, locationAllowed)),
       },
-    };
+    });
+    let base = describe(false);
 
     if (!ownerApprovedInTeslaApp) {
       return {
@@ -123,11 +123,8 @@ export class VirtualKeyService {
       };
     }
 
-    const dispatch = await this.fleet.configure({
-      accessToken: found.accessToken,
-      vehicleRefs: [found.vehicleRef],
-      config: prepared,
-    });
+    base = describe(found.locationAllowed);
+    const dispatch = await this.dispatch(vehicleId, found);
     return {
       ...base,
       virtualKeyPairedLocally: true,
@@ -136,6 +133,27 @@ export class VirtualKeyService {
       teslaAccepted: dispatch.teslaAccepted,
       reason: dispatch.reason ?? (dispatch.teslaAccepted ? 'tesla_accepted_config' : 'fleet_telemetry_config_rejected'),
     };
+  }
+
+  get live(): boolean {
+    return this.config.fleetApiEnabled;
+  }
+
+  /** After the owner agreed, paused or withdrew. A car that cannot be reached now is tried again on the next sweep. */
+  async syncTelemetryConfig(vehicleId: string): Promise<void> {
+    if (!this.live) return;
+    const found = await this.credentials.findForDispatch(vehicleId, this.clock());
+    if (found && found !== 'expired') await this.dispatch(vehicleId, found);
+  }
+
+  private async dispatch(vehicleId: string, found: VehicleDispatchCredentials) {
+    const result = await this.fleet.configure({
+      accessToken: found.accessToken,
+      vehicleRefs: [found.vehicleRef],
+      config: buildFleetTelemetryConfig(this.config, found.locationAllowed),
+    });
+    if (result.teslaAccepted) await this.flags.markLocationInConfig(vehicleId, found.locationAllowed);
+    return result;
   }
 }
 

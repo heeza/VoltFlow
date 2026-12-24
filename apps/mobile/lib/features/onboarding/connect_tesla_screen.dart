@@ -10,6 +10,7 @@ import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../widgets/bay.dart';
 import '../../widgets/common.dart';
+import '../location/location_screen.dart';
 
 /// Opens Tesla's sign-in page in the browser. Tesla sends the result to our server, not to the app.
 Future<bool> openTeslaSignIn(WidgetRef ref) async {
@@ -49,7 +50,17 @@ class _ConnectTeslaScreenState extends ConsumerState<ConnectTeslaScreen> {
     if (mounted) setState(() => _busy = false);
   }
 
+  bool _asked = false;
+
+  /// The location question comes first, because Tesla starts sending it once the car is connected.
   Future<void> _connect() => _run(() async {
+        if (!_asked && (await ref.read(locationConsentProvider.future)).off) {
+          if (!mounted) return;
+          final answered = await Navigator.of(context)
+              .push(MaterialPageRoute<bool>(builder: (_) => const LocationScreen(beforeConnecting: true)));
+          if (answered != true) return;
+          _asked = true;
+        }
         if (await openTeslaSignIn(ref)) {
           _opened = true;
         } else {

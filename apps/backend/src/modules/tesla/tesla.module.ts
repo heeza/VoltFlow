@@ -97,6 +97,6 @@ import { VirtualKeyService } from './virtual-key/virtual-key.service';
     TeslaVehicleSyncService,
     TeslaTokenRefreshWorker,
   ],
-  exports: [TeslaPublicKeyService, TESLA_CONFIG, HTTP_TRANSPORT, TeslaCommandService, TeslaVehicleSyncService],
+  exports: [TELEMETRY_REPOSITORY, VirtualKeyService, TeslaPublicKeyService, TESLA_CONFIG, HTTP_TRANSPORT, TeslaCommandService, TeslaVehicleSyncService],
 })
 export class TeslaModule {}

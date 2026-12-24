@@ -45,12 +45,12 @@ class BatchFailingRepository extends InMemoryTelemetryRepository {
   batchCalls = 0;
   failingTs = '2026-01-01T00:00:02.000Z';
 
-  async persistBatch(): Promise<void> {
+  async persistBatch(): Promise<Set<string>> {
     this.batchCalls += 1;
     throw new Error('batch_down');
   }
 
-  async persist(input: Parameters<InMemoryTelemetryRepository['persist']>[0]): Promise<void> {
+  async persist(input: Parameters<InMemoryTelemetryRepository['persist']>[0]): Promise<Set<string>> {
     if (input.row.ts === this.failingTs) throw new Error('row_down');
     return super.persist(input);
   }

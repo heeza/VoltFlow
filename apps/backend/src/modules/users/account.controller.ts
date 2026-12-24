@@ -1,5 +1,6 @@
-import { Controller, Delete, Get, Header, HttpCode, HttpException, Inject } from '@nestjs/common';
+import { Controller, Delete, Get, Header, HttpCode, HttpException, Inject, UseInterceptors } from '@nestjs/common';
 import { CurrentUserId } from '../auth/current-user.decorator';
+import { LocationViewInterceptor } from '../location-consent/location-view.interceptor';
 import { EntitlementService } from '../subscriptions/entitlement.service';
 import { planLimitError } from '../subscriptions/plan-limit.error';
 import { ACCOUNT_EXPORT_STORE, type AccountExport, type AccountExportStore } from './account-export.store';
@@ -22,6 +23,7 @@ export class AccountController {
   }
 
   /** Pro only (데이터 백업): the caller's own data as a JSON download, without any token or secret. */
+  @UseInterceptors(LocationViewInterceptor)
   @Get('export')
   @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'application/json; charset=utf-8')

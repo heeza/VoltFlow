@@ -60,7 +60,7 @@ describe.skipIf(!reachable)('Drives against Postgres/PostGIS', () => {
   beforeAll(async () => {
     pool = new Pool({ connectionString: DATABASE_URL, max: 4, application_name: 'voltflow-itest' });
     service = new DrivesService(new PostgresDrivesStore(pool), entitlementsFor('PRO'));
-    await pool.query('INSERT INTO users (id, email, auth_provider) VALUES ($1, $2, $3)', [
+    await pool.query("INSERT INTO users (id, email, auth_provider, location_consent) VALUES ($1, $2, $3, 'AGREED')", [
       userId,
       `${testId('itest-')}@example.invalid`,
       'itest',

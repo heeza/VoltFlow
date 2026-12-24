@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import type { Pool, PoolClient } from 'pg';
+import { LOG_LOCATION_USE_SQL } from '../location-consent/location-use-sql';
 import { LOAD_VEHICLE_STATE_SQL } from '../tesla/telemetry/telemetry-sql';
 import {
   geofenceTransitionSql, insertRuleSql, lockRuleOwnerSql, lockRuleVehicleSql, notifySql, recordEvaluationSql,
@@ -21,6 +22,7 @@ export interface AutomationStore {
   enabledRuleIds(): Promise<string[]>;
   transition(rule: AutomationRule, after: Date, through: Date): Promise<Date | null>;
   context(vehicleId: string, through: Date): Promise<StoredVehicleContext>;
+  logLocationUse(vehicleId: string, kind: 'AUTOMATION' | 'WEATHER'): Promise<void>;
   vehicleState(vehicleId: string): Promise<string | null>;
   recordEvaluation(rule: AutomationRule, now: Date, fireAt: Date | null): Promise<AutomationRun | undefined>;
   unfinishedRun(ruleId: string): Promise<AutomationRun | undefined>;
@@ -133,12 +135,17 @@ export class PostgresAutomationStore implements AutomationStore {
       return (await this.db.query(vehicleEventSql(rule.trigger_config.event), args)).rows[0].ts;
     }
     if (rule.trigger_type === 'SCHEDULE') return null;
+    await this.logLocationUse(rule.vehicle_id, 'AUTOMATION');
     args.push(rule.trigger_config.location_id, rule.trigger_type === 'GEOFENCE_ENTER');
     return (await this.db.query(geofenceTransitionSql, args)).rows[0].ts;
   }
 
   async context(vehicleId: string, through: Date): Promise<StoredVehicleContext> {
     return (await this.db.query<StoredVehicleContext>(vehicleContextSql, [vehicleId, through])).rows[0];
+  }
+
+  async logLocationUse(vehicleId: string, kind: 'AUTOMATION' | 'WEATHER'): Promise<void> {
+    await this.db.query(LOG_LOCATION_USE_SQL, [[vehicleId], kind]);
   }
 
   async vehicleState(vehicleId: string): Promise<string | null> {
@@ -177,6 +184,11 @@ export class InMemoryAutomationStore implements AutomationStore {
   private readonly runs = new Map<string, AutomationRun>();
   private readonly locks = new Set<string>();
   readonly notifications = new Map<string, string>();
+  readonly locationUses: string[] = [];
+
+  async logLocationUse(_vehicleId: string, kind: 'AUTOMATION' | 'WEATHER'): Promise<void> {
+    this.locationUses.push(kind);
+  }
 
   async list(vehicleId: string): Promise<AutomationRule[]> {
     return [...this.rules.values()].filter((rule) => rule.vehicle_id === vehicleId);

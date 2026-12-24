@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { LocationViewModule } from '../location-consent/location-view.module';
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 import type { Pool } from 'pg';
 import { POSTGRES_POOL } from '../../database/database.tokens';
@@ -20,7 +21,7 @@ import { KrChargingProviderService } from './kr-charging-provider.service';
 @Module({
   // LocationsModule is imported (not only registered in AppModule) because the manual
   // tariff correction saves a location preset through LocationsService.
-  imports: [SubscriptionsModule, LocationsModule, PublicDataModule],
+  imports: [LocationViewModule, SubscriptionsModule, LocationsModule, PublicDataModule],
   controllers: [ChargingController, ChargeHistoryController, ChargeTariffController, KrChargingController],
   providers: [
     ChargeCostService,

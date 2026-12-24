@@ -1,4 +1,13 @@
+import { LOCATION_USE_CONFLICT } from '../location-consent/location-use-sql';
 import { hasPaidPlanSql } from '../subscriptions/subscriptions-sql';
+
+/** Every car whose location the check read, whether or not an alert came of it. `checked` holds user_id and vehicle_id. */
+const LOG_CHECKED = `logged AS (
+  INSERT INTO location_use_log (user_id, vehicle_id, kind, hour, first_at, last_at)
+  SELECT user_id, vehicle_id, 'ALERT', date_trunc('hour', now()), now(), now() FROM checked
+  ${LOCATION_USE_CONFLICT}
+)`;
+
 /**
  * Idle vehicles with no drive or charge in progress, parked at least 4 hours (the park
  * starts at the last finished drive or charge). Per vehicle: the latest SOC since the
@@ -55,7 +64,8 @@ LIMIT $1
  * $1 = lookback start, $2 = max SOC, $3 = limit.
  */
 export const LOAD_HOME_UNPLUGGED_VEHICLES_SQL = `
-SELECT v.id AS vehicle_id, home.name AS home_name, soc.battery_level, cs.charge_state
+WITH checked AS MATERIALIZED (
+SELECT v.id AS vehicle_id, a.user_id, loc.location, soc.battery_level, cs.charge_state
 FROM vehicles v
 JOIN tesla_accounts a ON a.id = v.tesla_account_id
 JOIN LATERAL (
@@ -73,23 +83,28 @@ JOIN LATERAL (
   WHERE t.vehicle_id = v.id AND t.ts > $1 AND t.location IS NOT NULL
   ORDER BY t.ts DESC LIMIT 1
 ) loc ON TRUE
+WHERE v.current_state IN ('ASLEEP', 'ONLINE_IDLE') AND vehicle_location_allowed(v.id)
+), ${LOG_CHECKED}
+SELECT c.vehicle_id, home.name AS home_name, c.battery_level, c.charge_state
+FROM checked c
 JOIN LATERAL (
   SELECT l.name FROM user_saved_locations l
-  WHERE l.user_id = a.user_id
+  WHERE l.user_id = c.user_id
     AND l.location_type = 'HOME'
-    AND ST_DWithin(l.location, loc.location, l.radius_meters)
+    AND ST_DWithin(l.location, c.location, l.radius_meters)
   ORDER BY l.radius_meters ASC, l.id ASC
   LIMIT 1
 ) home ON TRUE
-WHERE v.current_state IN ('ASLEEP', 'ONLINE_IDLE')
-ORDER BY v.id
+ORDER BY c.vehicle_id
 LIMIT $3
 `.trim();
 
 // The last explicit false identifies the episode even when an earlier true arrives late.
 // The first true after it bounds which location samples belong to this episode.
 export const SERVICE_MODE_MOVES_SQL = `
-SELECT v.id AS "vehicleId", extract(epoch FROM previous.last_exit)::text AS episode FROM vehicles v
+WITH checked AS MATERIALIZED (
+SELECT v.id AS vehicle_id, a.user_id, episode.started, extract(epoch FROM previous.last_exit)::text AS episode FROM vehicles v
+JOIN tesla_accounts a ON a.id = v.tesla_account_id
 JOIN LATERAL (
   SELECT service_mode FROM telemetry_samples
   WHERE vehicle_id = v.id AND ts BETWEEN $1::timestamptz - interval '30 minutes' AND $1
@@ -107,11 +122,14 @@ JOIN LATERAL (
 WHERE NOT EXISTS (SELECT 1 FROM alert_events WHERE vehicle_id = v.id AND alert_type = 'SERVICE_MODE_MOVE'
   AND created_at BETWEEN episode.started AND $1)
 -- Service-mode detection is a paid feature (entitlements.serviceModeDetection).
-AND ${hasPaidPlanSql('(SELECT user_id FROM tesla_accounts WHERE id = v.tesla_account_id)')}
-AND EXISTS (
+AND ${hasPaidPlanSql('a.user_id')}
+AND vehicle_location_allowed(v.id)
+), ${LOG_CHECKED}
+SELECT c.vehicle_id AS "vehicleId", c.episode FROM checked c
+WHERE EXISTS (
   WITH points AS MATERIALIZED (
-    SELECT ts, location FROM telemetry_samples WHERE vehicle_id = v.id AND location IS NOT NULL
-      AND ts BETWEEN GREATEST(episode.started, $1::timestamptz - interval '30 minutes') AND $1
+    SELECT ts, location FROM telemetry_samples WHERE vehicle_id = c.vehicle_id AND location IS NOT NULL
+      AND ts BETWEEN GREATEST(c.started, $1::timestamptz - interval '30 minutes') AND $1
   )
   SELECT 1 FROM points a JOIN points b ON a.ts < b.ts
   -- If every point lies within 150 m of the first, no pair can be over 300 m apart.
@@ -119,4 +137,4 @@ AND EXISTS (
     WHERE ST_Distance(p.location, (SELECT location FROM points LIMIT 1)) > 150)
     AND ST_Distance(a.location, b.location) > 300
 )
-ORDER BY v.id LIMIT $2`;
+ORDER BY c.vehicle_id LIMIT $2`;

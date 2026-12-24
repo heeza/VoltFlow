@@ -45,7 +45,7 @@ describe.skipIf(!reachable)('automation against Nest and Postgres/PostGIS', () =
   let baseUrl: string;
 
   async function createAccount(userId: string): Promise<string> {
-    await pool.query('INSERT INTO users (id, email, auth_provider) VALUES ($1, $2, $3)', [
+    await pool.query("INSERT INTO users (id, email, auth_provider, location_consent) VALUES ($1, $2, $3, 'AGREED')", [
       userId, `${testId('automation-')}@example.invalid`, 'itest',
     ]);
     return (await pool.query(

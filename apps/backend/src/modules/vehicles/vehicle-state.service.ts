@@ -114,7 +114,7 @@ export class VehicleStateService {
       idealRangeKm: cached.idealRangeKm ?? null,
       insideTempC: cached.insideTempC ?? null,
       outsideTempC: cached.outsideTempC ?? null,
-      location: cached.lat != null && cached.lng != null ? { lat: cached.lat, lng: cached.lng } : null,
+      location: vehicle.location_allowed === true && cached.lat != null && cached.lng != null ? { lat: cached.lat, lng: cached.lng } : null,
     };
   }
 
@@ -134,7 +134,7 @@ export class VehicleStateService {
       serviceMode: bool(signals.service_mode),
       insideTempC: num(signals.inside_temp_c),
       outsideTempC: num(signals.outside_temp_c),
-      location: latLng(signals.lat_lng),
+      location: vehicle.location_allowed === true ? latLng(signals.lat_lng) : null,
     };
   }
 

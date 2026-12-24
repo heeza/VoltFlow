@@ -226,15 +226,8 @@ export class TelemetryIngestionService {
       }
     }
 
-    await this.repository.persistBatch({ writes: collapseVehicleStateEffects(writes), alerts });
-
-    for (const update of cacheUpdates) {
-      try {
-        await this.cache.set(update.vehicleRef, update.snapshot);
-      } catch {
-        // The Timescale write already succeeded. Cache loss must not drop the samples.
-      }
-    }
+    const allowed = await this.repository.persistBatch({ writes: collapseVehicleStateEffects(writes), alerts });
+    await this.writeCache(cacheUpdates, allowed);
     return outcomes;
   }
 
@@ -262,16 +255,16 @@ export class TelemetryIngestionService {
       { driveId: randomUUID(), chargeId: randomUUID() },
       previous,
     );
-    await this.repository.persist({
+    const allowed = await this.repository.persist({
       vehicleId: vehicle.id,
       row: toTelemetryRow(vehicle.id, parsed.sample),
       next: reduced.next,
       effects: reduced.effects,
     });
-    try {
-      await this.cache.set(
-        parsed.vehicleRef,
-        mergeVehicleCache(previous, {
+    await this.writeCache([
+      {
+        vehicleRef: parsed.vehicleRef,
+        snapshot: mergeVehicleCache(previous, {
           vehicleId: vehicle.id,
           state: reduced.next.currentState,
           batteryLevel: parsed.sample.batteryLevel,
@@ -289,11 +282,33 @@ export class TelemetryIngestionService {
           outsideTempC: parsed.sample.outsideTempC,
           seenAt: parsed.sample.ts,
         }),
-      );
-    } catch {
-      // The Timescale write already succeeded. Cache loss must not drop the sample.
-    }
+      },
+    ], allowed);
     return { status: 'stored', vehicleId: vehicle.id, effectTypes: reduced.effects.map((effect) => effect.type) };
+  }
+
+  /** The samples are stored by now, so a lost cache write must not fail them. */
+  private async writeCache(updates: Array<{ vehicleRef: string; snapshot: VehicleCacheSnapshot }>, allowed: Set<string>): Promise<void> {
+    const located: typeof updates = [];
+    for (const { vehicleRef, snapshot } of updates) {
+      const keep = allowed.has(snapshot.vehicleId);
+      try {
+        await this.cache.set(vehicleRef, keep ? snapshot : { ...snapshot, lat: null, lng: null });
+        if (keep && snapshot.lat != null) located.push({ vehicleRef, snapshot });
+      } catch {
+        // Same as above.
+      }
+    }
+    if (located.length === 0) return;
+    // A withdrawal between the commit and the cache write already cleared the cache, so look once more.
+    try {
+      const still = await this.repository.locationAllowed(located.map(({ snapshot }) => snapshot.vehicleId));
+      for (const { vehicleRef, snapshot } of located) {
+        if (!still.has(snapshot.vehicleId)) await this.cache.set(vehicleRef, { ...snapshot, lat: null, lng: null });
+      }
+    } catch {
+      console.error('vehicle_state_cache_consent_check_failed');
+    }
   }
 
   /** A cache read must never drop a sample; a failure just means no seed values. */

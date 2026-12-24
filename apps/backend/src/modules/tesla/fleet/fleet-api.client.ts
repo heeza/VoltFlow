@@ -1,14 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { HttpTransport } from '../http/http-transport';
 import { HTTP_TRANSPORT, TESLA_CONFIG, type TeslaConfig } from '../tesla.tokens';
-import { buildFleetTelemetryConfig, type FleetTelemetryConfig } from './fleet-telemetry-config';
+import type { FleetTelemetryConfig } from './fleet-telemetry-config';
 
 export const FLEET_TELEMETRY_CONFIG_PATH = '/api/1/vehicles/fleet_telemetry_config';
 
 export interface FleetTelemetryConfigureInput {
   accessToken: string;
   vehicleRefs: string[];
-  config?: FleetTelemetryConfig;
+  config: FleetTelemetryConfig;
 }
 
 export interface FleetTelemetryConfigureResult {
@@ -35,7 +35,6 @@ export class FleetTelemetryClient {
     headers: Record<string, string>;
     body: string;
   } {
-    const config = input.config ?? buildFleetTelemetryConfig(this.config);
     return {
       url: this.endpointUrl(),
       method: 'POST',
@@ -45,7 +44,7 @@ export class FleetTelemetryClient {
       },
       body: JSON.stringify({
         vins: input.vehicleRefs,
-        config,
+        config: input.config,
       }),
     };
   }

@@ -11,6 +11,7 @@ import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/icons.dart';
+import '../location/location_screen.dart';
 import '../onboarding/connect_tesla_screen.dart';
 import '../pro/pro_screen.dart';
 import '../push/push.dart';
@@ -41,6 +42,10 @@ class SettingsScreen extends ConsumerWidget {
           const SizedBox(height: 8),
           const PushRow(),
           const _NotificationSettings(),
+          const SizedBox(height: 28),
+          const Text('차 위치', style: Type.section),
+          const SizedBox(height: 8),
+          const _LocationRow(),
           const SizedBox(height: 28),
           const Text('장소', style: Type.section),
           const SizedBox(height: 8),
@@ -132,6 +137,21 @@ class _NotificationSettings extends ConsumerWidget {
   }
 }
 
+class _LocationRow extends ConsumerWidget {
+  const _LocationRow();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Loaded(ref.watch(locationConsentProvider),
+      onRetry: () => ref.invalidate(locationConsentProvider),
+      builder: (consent) => InfoRow(
+            divider: false,
+            title: switch (consent.status) { 'AGREED' => '기록하는 중', 'PAUSED' => '잠시 멈춤', _ => '기록하지 않음' },
+            detail: consent.off ? '켜면 충전 요금과 달린 길을 정확히 남깁니다' : '동의 바꾸기, 위치를 쓴 기록 보기',
+            trailing: const VfIconView(VfIcon.next, size: 20),
+            onTap: () => openLocation(context),
+          ));
+}
+
 class _Places extends ConsumerWidget {
   const _Places();
 
@@ -201,6 +221,10 @@ class _NewPlaceSheetState extends ConsumerState<_NewPlaceSheet> with SheetWork {
   @override
   Widget build(BuildContext context) {
     final point = ref.watch(vehicleStateProvider).value?.location;
+    final consent = ref.watch(locationConsentProvider).value;
+    if (point == null && consent != null && !consent.agreed) {
+      return const SheetBody(title: '차의 위치가 꺼져 있습니다', children: [LocationOffNote('차가 지금 있는 곳을 등록하려면 차 위치를 기록해야 합니다.')]);
+    }
     if (point == null) {
       return SheetBody(title: '차의 위치를 모릅니다', children: [
         Prose('차가 위치를 보내면 등록할 수 있습니다. 차를 한 번 운전한 뒤 다시 열어 주세요.', style: Type.body.copyWith(color: context.garage.sub)),

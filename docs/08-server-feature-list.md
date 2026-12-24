@@ -20,6 +20,8 @@ API 경로는 모두 `/api/v1` 아래에 있습니다. 예외는 Tesla 공개 �
 | 토큰 갱신 · 로그아웃 | `POST /auth/refresh` (@Public), `POST /auth/logout` | 리프레시 토큰은 쓸 때마다 교체됩니다. |
 | 내 계정 | `GET /me`, `DELETE /me` | 탈퇴하면 구독, 세션, Tesla 계정, 차량 데이터, 장소가 함께 삭제됩니다. |
 | 데이터 백업 (Pro) | `GET /me/export` | 내 계정 데이터를 JSON 파일(`voltflow-backup.json`)로 내려받습니다. 프로필, 차량(판 차는 `retired: true`), 주행 요약(경로 제외), 충전, 배터리 건강도(하루 1건), 장소, 자동화 규칙, 임시 키 정보, 알림, 알림 설정이 들어 있습니다. Tesla 토큰, 리프레시 토큰, 푸시 토큰, 임시 키 토큰, 게스트 사용 기록(IP)은 넣지 않습니다. 항목마다 최대 건수가 있고, 넘으면 최신 건만 넣고 `truncated`에 항목 이름을 적습니다. |
+| 차 위치 동의 | `GET·PUT·DELETE /me/location-consent` | `PUT`의 `status`는 `AGREED`(동의, 다시 시작)나 `PAUSED`(잠시 멈춤)입니다. 동의하지 않은 계정은 차의 좌표를 저장하지 않고, 요금 계산, 자동화, 알림에서도 쓰지 않습니다. `DELETE`는 동의를 거두고 저장한 위치와 이용 기록을 지웁니다. 주행 거리, 충전 금액, 등록한 장소는 남습니다. |
+| 위치 이용 기록 | `GET /me/location-records?before=` | 위치를 받고 쓰고 보낸 때와 목적입니다. 좌표는 없고 6개월 뒤 지웁니다. |
 | 구독 상태 | `GET /me/subscription` | 플랜은 FREE, PRO, FOUNDERS 중 하나입니다. `stores`는 이 서버가 결제를 검증할 수 있는 스토어(`apple`, `google`)입니다. |
 | 인앱 결제 검증 | `POST /me/subscription/apple`, `/google` | Apple JWS 인증서 체인과 Google Play subscriptionsv2로 검증합니다. 구매는 사용자 UUID에 묶입니다. 돈이 나가지 않는 시험 결제(TestFlight, 애플 심사, Play 라이선스 테스터)는 `STORE_TEST_PURCHASES_ENABLED=true`일 때만 받습니다. |
 | 스토어 알림 | `POST /store-notifications/apple`, `/google` | 갱신, 만료, 환불을 앱 없이 반영합니다. 애플은 서명과 인증서 체인을, 구글은 Pub/Sub 토큰의 대상과 서비스 계정을 확인한 뒤 Google Play에 현재 상태를 다시 묻습니다. 늦게 온 알림과 지난 기간의 환불은 현재 구독을 바꾸지 않습니다. |

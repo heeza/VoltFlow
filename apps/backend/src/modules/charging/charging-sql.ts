@@ -8,9 +8,10 @@ SELECT c.id,
        c.ended_at,
        c.charge_type,
        c.energy_added_kwh,
-       ST_Y(c.location::geometry) AS lat,
-       ST_X(c.location::geometry) AS lng
+       ST_Y(allowed.location::geometry) AS lat,
+       ST_X(allowed.location::geometry) AS lng
 FROM charges c
+LEFT JOIN LATERAL (SELECT c.location WHERE vehicle_location_allowed(c.vehicle_id)) allowed ON TRUE
 WHERE c.status = 'COMPLETED'
   AND c.ended_at IS NOT NULL
   AND c.total_cost_krw IS NULL
@@ -85,7 +86,8 @@ export function buildSaveSettlementStatement(
   unit_price_krw = $3,
   total_cost_krw = $4,
   gas_savings_krw = $5,
-  matched_location_id = $6,
+  -- The owner may have withdrawn while this was being worked out.
+  matched_location_id = CASE WHEN vehicle_location_allowed(vehicle_id) THEN $6::uuid END,
   matched_provider_id = $7,
   cost_breakdown = $8::jsonb
 WHERE id = $1

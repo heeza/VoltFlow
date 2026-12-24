@@ -62,12 +62,17 @@ export const VOLTFLOW_TELEMETRY_FIELDS: Record<string, TelemetryFieldConfig> = {
   TpmsPressureRr: { interval_seconds: 60, minimum_delta: 0.1 },
 };
 
-export function buildFleetTelemetryConfig(config: Pick<TeslaConfig, 'telemetryHost' | 'telemetryPort' | 'telemetryCaPem'>): FleetTelemetryConfig {
+/** The car is asked for its location only while the owner agrees to it. */
+export function buildFleetTelemetryConfig(
+  config: Pick<TeslaConfig, 'telemetryHost' | 'telemetryPort' | 'telemetryCaPem'>,
+  locationAllowed: boolean,
+): FleetTelemetryConfig {
+  const { Location, ...fields } = VOLTFLOW_TELEMETRY_FIELDS;
   return {
     hostname: config.telemetryHost,
     port: config.telemetryPort,
     ca: config.telemetryCaPem,
-    fields: VOLTFLOW_TELEMETRY_FIELDS,
+    fields: locationAllowed ? { ...fields, Location } : fields,
     alert_types: [...VOLTFLOW_ALERT_TYPES],
   };
 }

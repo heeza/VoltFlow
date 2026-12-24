@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { LocationViewModule } from '../location-consent/location-view.module';
 import type { Pool } from 'pg';
 import { DatabaseModule } from '../../database/database.module';
 import { POSTGRES_POOL } from '../../database/database.tokens';
@@ -15,7 +16,7 @@ import { SocialSessionService } from './social-session.service';
 import { PostgresUsersStore, USERS_STORE } from './users.store';
 
 @Module({
-  imports: [DatabaseModule, AuthModule, SubscriptionsModule],
+  imports: [LocationViewModule, DatabaseModule, AuthModule, SubscriptionsModule],
   controllers: [SocialAuthController, AccountController],
   providers: [
     { provide: PROVIDER_HTTP, useClass: ProviderFetchHttpTransport },

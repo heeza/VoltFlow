@@ -196,3 +196,12 @@ LIMIT 1
 `.trim();
 
 export const LOAD_VEHICLE_STATE_SQL = 'SELECT current_state FROM vehicles WHERE id = $1';
+
+export const LOCK_LOCATION_ALLOWED_SQL = `
+SELECT v.id FROM vehicles v
+JOIN tesla_accounts a ON a.id = v.tesla_account_id
+JOIN users u ON u.id = a.user_id
+WHERE v.id = ANY($1::uuid[]) AND u.location_consent = 'AGREED'
+ORDER BY u.id, v.id
+FOR SHARE OF u
+`.trim();
