@@ -39,6 +39,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    lint {
+        // Lint itself crashes (NoSuchMethodError in JavaDocParser) on the in_app_purchase_android 0.5.5 sources and stops
+        // the release build. Turn this back on once a newer Android Gradle plugin or plugin version gets past it.
+        checkReleaseBuilds = false
+    }
+
     buildFeatures {
         resValues = true
     }
