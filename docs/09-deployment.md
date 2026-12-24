@@ -6,9 +6,32 @@
 
 | 항목 | 내용 |
 |---|---|
-| 서버 | 공인 IP가 있는 리눅스 서버. 4 vCPU, 8GB RAM이면 초기 규모에 충분하다(`docs/00` §4.1). Docker Engine과 Compose 2.23.1 이상 |
+| 서버 | 공인 IP가 있는 리눅스 서버. x86과 ARM 모두 된다. 4 vCPU, 8GB RAM이면 초기 규모에 충분하다(`docs/00` §4.1). 무료로 시작하려면 아래 §1.1을 쓴다. Docker Engine과 Compose 2.23.1 이상 |
 | 도메인 | API용과 텔레메트리용 두 개. 예: `api.<도메인>`, `telemetry.<도메인>`. 둘 다 A 레코드를 서버 IP로 연결 |
 | 방화벽 | 80, 443(TCP·UDP), 8443(TCP, 차가 접속하는 포트)을 연다. 5432, 6379, 4444는 열지 않는다 |
+
+### 1.1 Oracle 무료 서버 (도쿄)
+
+Oracle의 평생 무료 한도는 ARM 2코어, 메모리 12GB, 디스크 200GB이고, 가입할 때 고른 홈 리전에서만 무료다([Oracle 문서](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm), 2026-12-24 확인).
+
+```bash
+python3 -m venv ~/.voltflow-oci && ~/.voltflow-oci/bin/pip install oci-cli
+~/.voltflow-oci/bin/oci setup bootstrap                         # 브라우저에서 로그인
+OCI=~/.voltflow-oci/bin/oci infra/oracle/create-server.sh ~/.ssh/<키>.pub    # 마지막 줄이 서버 IP
+```
+
+- 무료 ARM 서버는 자주 동난다. 스크립트가 1분마다 다시 시도하고, 다시 실행하면 이어서 한다.
+- 7일 동안 CPU, 네트워크, 메모리 사용이 모두 20% 아래면 Oracle이 서버를 회수할 수 있다. `install.sh`가 메모리의 4분의 1을 DB에 미리 잡아 두어 보통은 해당하지 않지만, 보장은 아니다. 백업을 서버 밖에도 둔다.
+- 개인정보가 일본에 저장된다. `.env`의 `LEGAL_HOSTING*`이 개인정보 처리방침의 국외 이전 항목을 채운다.
+
+DNS에 `api`와 `telemetry` A 레코드를 서버 IP로 넣는다. Cloudflare에서는 **DNS only(회색 구름)** 로 둔다. 프록시를 켜면 차의 인증서 확인이 깨진다. 그다음 서버에서 한 줄로 설치한다.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/heeza/voltflow/main/infra/production/install.sh | \
+  sudo bash -s -- api.voltflow.co.kr telemetry.voltflow.co.kr <이메일>
+```
+
+Docker 설치, 설정, 실행, 매일 백업까지 끝내고 HTTPS와 Tesla 공개 키를 확인한다. 이미 만든 Tesla 키 쌍을 쓰려면 먼저 서버의 `/root/voltflow-tesla/`에 두 PEM 파일을 넣는다. 없으면 새로 만들고, `voltflow.co.kr`에 올라간 공개 키와 다르면 알려 준다. 같은 명령을 다시 실행하면 업데이트한다.
 
 ## 2. 처음 띄우기
 

@@ -78,6 +78,7 @@ services:
     image: timescale/timescaledb-ha:pg16
     restart: unless-stopped
     environment: { POSTGRES_DB: voltflow, POSTGRES_USER: voltflow, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}" }
+    command: ["postgres", "-c", "shared_buffers=${POSTGRES_SHARED_BUFFERS:-128MB}", "-c", "huge_pages=try"]
     volumes: ["pg_data:/home/postgres/pgdata/data"]
     healthcheck:
       # Over TCP: while a new volume is being initialized Postgres answers on its socket only.

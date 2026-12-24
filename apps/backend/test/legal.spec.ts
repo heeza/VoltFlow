@@ -30,6 +30,14 @@ describe('terms and privacy pages', () => {
     }
   });
 
+  it('list a server abroad among the data sent abroad, and only then', () => {
+    const abroad = (env: Record<string, string>) => pages(env)[0].split('<section id="abroad">')[1].split('</section>')[0];
+    const japan = { LEGAL_HOSTING: '서버 회사', LEGAL_HOSTING_COUNTRY: '일본', LEGAL_HOSTING_PRIVACY_URL: 'https://host.test/privacy' };
+    expect(abroad({ ...details, ...japan })).toMatch(/서버 회사[\s\S]*일본\. [\s\S]*https:\/\/host\.test\/privacy/);
+    expect(abroad(details)).not.toContain('서버 회사');
+    expect(() => loadLegalConfig({ LEGAL_HOSTING_COUNTRY: '일본' })).toThrow('LEGAL_HOSTING_PRIVACY_URL');
+  });
+
   it('link every contents entry to a section', () => {
     for (const html of pages(details)) {
       const targets = [...html.matchAll(/href="#([a-z]+)"/g)].map(([, id]) => id);

@@ -1,9 +1,10 @@
 name: CI
 
+# The working branches run too, because this project merges without pull requests.
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
 
 jobs:
   backend:
@@ -66,8 +67,13 @@ jobs:
         run: docker logs voltflow-postgres
 
   production-stack:
-    name: Production image and configuration
-    runs-on: ubuntu-latest
+    name: Production image and configuration (${{ matrix.runner }})
+    # The rented server has an ARM processor.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     defaults:
       run:
