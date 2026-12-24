@@ -12,6 +12,8 @@ export type IdTokenClaims = Record<string, unknown> & { sub: string };
  */
 export async function verifyIdToken(
   token: string, keys: OidcJwks, issuers: string[], clientIds: string[],
+  /** Google service account tokens name the account itself in `azp`, not a client; the caller checks the account. */
+  { anyAuthorizedParty = false } = {},
 ): Promise<IdTokenClaims | null> {
   let jws: ReturnType<typeof parseCompactJws>;
   try {
@@ -23,11 +25,11 @@ export async function verifyIdToken(
   if (clientIds.length === 0 || header.alg !== 'RS256' || typeof header.kid !== 'string' || !header.kid) return null;
   const key = await keys.keyFor(header.kid);
   if (!key || !verify('RSA-SHA256', signed, key, signature)) return null;
-  return validClaims(claims, issuers, clientIds) ? claims : null;
+  return validClaims(claims, issuers, clientIds, anyAuthorizedParty) ? claims : null;
 }
 
 function validClaims(
-  claims: Record<string, unknown>, issuers: string[], clientIds: string[],
+  claims: Record<string, unknown>, issuers: string[], clientIds: string[], anyAuthorizedParty: boolean,
 ): claims is IdTokenClaims {
   const { iss, aud, azp, exp, iat, nbf, sub } = claims;
   const now = Math.floor(Date.now() / 1_000);
@@ -35,7 +37,7 @@ function validClaims(
     || sub.length > 255 || /[\u0000-\u001f\u007f]/.test(sub)) return false;
   const audiences = Array.isArray(aud) ? aud : [aud];
   if (!audiences.length || !audiences.every((id) => typeof id === 'string' && clientIds.includes(id))) return false;
-  if (audiences.length > 1 || azp !== undefined) {
+  if (audiences.length > 1 || (azp !== undefined && !anyAuthorizedParty)) {
     if (typeof azp !== 'string' || !clientIds.includes(azp)) return false;
   }
   return typeof exp === 'number' && Number.isSafeInteger(exp) && exp > now - CLOCK_SKEW

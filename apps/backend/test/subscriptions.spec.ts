@@ -116,6 +116,90 @@ describe('store purchase verification', () => {
     await expect(service.google(userId, 'opaque-google-token', 'founders')).resolves.toMatchObject({ plan: 'FOUNDERS' });
   });
 
+  describe('App Store notifications', () => {
+    const notice = (transaction: string | undefined, renewal?: object, claims = {}) => appleToken({
+      notificationType: 'DID_RENEW',
+      data: { signedTransactionInfo: transaction, ...(renewal ? { signedRenewalInfo: appleToken(renewal) } : {}) },
+      ...claims,
+    });
+
+    it('reads a renewal for the account in the transaction', () => {
+      const expiresDate = Date.now() + 86_400_000;
+      expect(verifier().service.appleNotification(notice(appleToken({ expiresDate })))).toEqual({
+        userId, purchase: expect.objectContaining({ plan: 'PRO', purchaseId: '10000001', expiresAt: new Date(expiresDate) }),
+      });
+    });
+
+    it('ends a refunded purchase on the refund date and keeps the paid period it was about', () => {
+      const [revocationDate, expiresDate] = [Date.now() - 1_000, Date.now() + 86_400_000];
+      expect(verifier().service.appleNotification(notice(appleToken({ revocationDate, expiresDate })))?.purchase).toMatchObject({
+        ended: 'revoked', expiresAt: new Date(revocationDate), periodEnd: new Date(expiresDate),
+      });
+    });
+
+    it('keeps the plan through the billing grace period of the same subscription only', () => {
+      const [expiresDate, grace] = [Date.now() - 1_000, Date.now() + 86_400_000];
+      const { service } = verifier();
+      const read = (renewal: object) => service.appleNotification(notice(appleToken({ expiresDate }), renewal))?.purchase.expiresAt;
+      expect(read({ gracePeriodExpiresDate: grace })).toEqual(new Date(grace));
+      expect(read({ gracePeriodExpiresDate: grace, originalTransactionId: '2' })).toEqual(new Date(expiresDate));
+    });
+
+    it.each([
+      ['a test', () => appleToken({ notificationType: 'TEST', data: { bundleId: 'kr.voltflow.app' } })],
+      ['a notice without data', () => appleToken({ notificationType: 'RENEWAL_EXTENSION' })],
+      ['another app', () => notice(appleToken({ bundleId: 'other.app' }))],
+      ['a purchase without an account', () => notice(appleToken({ appAccountToken: undefined }))],
+      ['a replaced plan', () => notice(appleToken({ isUpgraded: true }))],
+      ['a free test purchase', () => notice(appleToken({ environment: 'Sandbox' }))],
+    ])('changes nothing for %s', (_reason, payload) => {
+      expect(verifier().service.appleNotification(payload())).toBeNull();
+    });
+
+    it.each([
+      ['the notice', () => appleToken({ data: {} }, {}, certificates.wrongKey)],
+      ['the transaction', () => notice(appleToken({}, {}, certificates.wrongKey))],
+      ['the renewal details', () => appleToken({ data: {
+        signedTransactionInfo: appleToken(), signedRenewalInfo: appleToken({}, {}, certificates.wrongKey),
+      } })],
+    ])('refuses a forged signature on %s', (_part, payload) => {
+      expect(() => verifier().service.appleNotification(payload())).toThrow(expect.objectContaining({ status: 400 }));
+    });
+  });
+
+  it('links a subscription bought again in the Play Store through the expired one, then through its owner here', async () => {
+    const { service, request } = verifier();
+    const obfuscatedExternalAccountId = createHash('sha256').update(userId).digest('hex');
+    mockPlayPurchase(request, { externalAccountIdentifiers: undefined, outOfAppPurchaseContext: {
+      expiredExternalAccountIdentifiers: { obfuscatedExternalAccountId },
+    } });
+    const bought = await service.google(userId, 'token-again', 'founders');
+    // Google drops that context once the purchase is acknowledged.
+    mockPlayPurchase(request, { externalAccountIdentifiers: undefined });
+    await expect(service.google(userId, 'token-again', 'founders', async (id) => id === bought.purchaseId)).resolves.toBeTruthy();
+    mockPlayPurchase(request, { externalAccountIdentifiers: undefined });
+    await expect(service.google(userId, 'token-again', 'founders')).rejects.toMatchObject({ status: 400 });
+  });
+
+  it.each(['EXPIRED', 'ON_HOLD', 'PAUSED'])('reports a Google subscription in state %s as ended', async (state) => {
+    const { service, request } = verifier();
+    mockPlayPurchase(request, { subscriptionState: `SUBSCRIPTION_STATE_${state}` });
+    const [status] = await service.googleStatus('opaque-google-token');
+    expect(status.ended).toBe('expired');
+    expect(status.expiresAt.getTime()).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('has nothing to report for a pending or forgotten Google purchase, and throws when Google fails', async () => {
+    const { service, request } = verifier();
+    mockPlayPurchase(request, { subscriptionState: 'SUBSCRIPTION_STATE_PENDING' });
+    await expect(service.googleStatus('token')).resolves.toEqual([]);
+    const oauth = { status: 200, body: JSON.stringify({ access_token: 'test-oauth-token' }) };
+    request.mockResolvedValueOnce(oauth).mockResolvedValueOnce({ status: 410, body: '{}' });
+    await expect(service.googleStatus('token')).resolves.toEqual([]);
+    request.mockResolvedValueOnce(oauth).mockResolvedValueOnce({ status: 500, body: '{}' });
+    await expect(service.googleStatus('token')).rejects.toThrow();
+  });
+
   it('keeps both store integrations off by default', async () => {
     const request = vi.fn();
     const service = new PurchaseVerificationService(loadPurchaseConfig({}), { request });

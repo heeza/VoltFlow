@@ -7,9 +7,9 @@ abstract final class AppConfig {
   static const googleServerClientId = String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID');
   static const googleIosClientId = String.fromEnvironment('GOOGLE_IOS_CLIENT_ID');
 
-  /// Shown where Pro is sold; the App Store requires both.
-  static const termsUrl = String.fromEnvironment('TERMS_URL');
-  static const privacyUrl = String.fromEnvironment('PRIVACY_URL');
+  /// The server has both pages; set these only to use another address.
+  static const termsUrl = String.fromEnvironment('TERMS_URL', defaultValue: '$apiOrigin/terms');
+  static const privacyUrl = String.fromEnvironment('PRIVACY_URL', defaultValue: '$apiOrigin/privacy');
 
   /// Same as `version` in pubspec.yaml; a test compares them.
   static const version = '0.1.0';

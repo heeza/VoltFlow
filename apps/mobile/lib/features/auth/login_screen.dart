@@ -1,8 +1,12 @@
+import 'dart:math';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
+import '../../core/config.dart';
 import '../../core/messages.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
@@ -19,6 +23,8 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   static const _night = Color(0xFF0D1513);
+  static const _dim = Color(0xFF9DB0A8);
+  static const _words = '오늘 충전,\n얼마였는지\n바로 압니다';
   SocialProvider? _busy;
   String? _problem;
 
@@ -38,6 +44,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (mounted) setState(() => _busy = null);
   }
 
+  Widget _link(String label, String url) => TextButton(
+        style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(48, 48)),
+        onPressed: () => launchUrl(Uri.parse(url)),
+        child: Text(label, style: Type.small.copyWith(color: Colors.white, decoration: TextDecoration.underline, decorationColor: Colors.white)),
+      );
+
   @override
   Widget build(BuildContext context) {
     final providers = ref.watch(socialSignInProvider).available;
@@ -52,20 +64,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           child: Column(children: [
             Expanded(
               child: ClipRect(
-                child: Stack(children: [
-                  Positioned(
-                    left: (size.width - carWidth) / 2,
-                    width: carWidth,
-                    bottom: -carWidth / CarView.aspectRatio * .62,
-                    child: const CarView(beams: true),
-                  ),
-                  Positioned(
-                    left: 28,
-                    right: 20,
-                    top: MediaQuery.paddingOf(context).top + size.height * .07,
-                    child: const Text('오늘 충전,\n얼마였는지\n바로 압니다', style: Type.headline),
-                  ),
-                ]),
+                child: LayoutBuilder(builder: (context, space) {
+                  final top = MediaQuery.paddingOf(context).top + size.height * .07;
+                  final lines = MediaQuery.textScalerOf(context).scale(Type.headline.fontSize!) * Type.headline.height! * 3;
+                  // The front of the car shows at the bottom, and on a small phone it stays below the words.
+                  final carTop = max(top + lines + 12, space.maxHeight - carWidth / CarView.aspectRatio * .38);
+                  return Stack(children: [
+                    Positioned(left: (size.width - carWidth) / 2, width: carWidth, top: carTop, child: const CarView(beams: true)),
+                    Positioned(left: 28, right: 20, top: top, child: const Text(_words, style: Type.headline)),
+                  ]);
+                }),
               ),
             ),
             ColoredBox(
@@ -98,6 +106,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         busy: _busy == provider,
                         onPressed: _busy == null ? () => _signIn(provider) : null,
                       ),
+                    ],
+                    if (providers.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      Prose('만 14세부터 쓸 수 있습니다. 시작하면 이용약관에 동의하는 것으로 봅니다.', style: Type.small.copyWith(color: _dim)),
+                      Wrap(spacing: 20, children: [_link('이용약관', AppConfig.termsUrl), _link('개인정보 처리방침', AppConfig.privacyUrl)]),
                     ],
                   ]),
                 ),

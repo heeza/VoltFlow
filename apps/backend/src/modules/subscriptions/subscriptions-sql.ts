@@ -14,18 +14,18 @@ export const EFFECTIVE_SUBSCRIPTION_SQL = `
    WHERE u.id = $1
 `;
 
+// Results can arrive late or out of order, so only a newer one counts. Apple also reports on earlier periods of the same
+// subscription (a refund for last month, for example): those must not touch the period that is running now.
+const NEWER = `(subscriptions.store_verified_at IS NULL OR subscriptions.store_verified_at < EXCLUDED.store_verified_at)
+  AND (EXCLUDED.store_provider <> 'apple' OR subscriptions.expires_at IS NULL OR $8::timestamptz >= subscriptions.expires_at)`;
+const newer = (column: string): string =>
+  `${column} = CASE WHEN ${NEWER} THEN EXCLUDED.${column} ELSE subscriptions.${column} END`;
+
 export const SAVE_PURCHASE_SQL = `
-  INSERT INTO subscriptions (user_id, plan_code, store_provider, store_purchase_id, expires_at, store_verified_at)
-  SELECT id, $2, $3, $4, $5, $6 FROM users WHERE id = $1
+  INSERT INTO subscriptions (user_id, plan_code, store_provider, store_purchase_id, expires_at, store_verified_at, status)
+  SELECT id, $2, $3, $4, $5, $6, $7 FROM users WHERE id = $1
   ON CONFLICT (store_provider, store_purchase_id) DO UPDATE
-     SET plan_code = CASE WHEN subscriptions.store_verified_at >= EXCLUDED.store_verified_at
-                          THEN subscriptions.plan_code ELSE EXCLUDED.plan_code END,
-         expires_at = CASE WHEN subscriptions.store_verified_at >= EXCLUDED.store_verified_at
-                           THEN subscriptions.expires_at ELSE EXCLUDED.expires_at END,
-         status = CASE WHEN subscriptions.store_verified_at >= EXCLUDED.store_verified_at
-                       THEN subscriptions.status ELSE 'active' END,
-         store_verified_at = GREATEST(subscriptions.store_verified_at, EXCLUDED.store_verified_at),
-         updated_at = NOW()
+     SET ${['plan_code', 'expires_at', 'status', 'store_verified_at', 'updated_at'].map(newer).join(', ')}
    WHERE subscriptions.user_id = EXCLUDED.user_id
   RETURNING id
 `;

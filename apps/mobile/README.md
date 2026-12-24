@@ -43,7 +43,7 @@ BLE 직접 제어, 홈 화면 위젯과 워치, iOS 공유 메뉴에서 바로 �
 | `KAKAO_NATIVE_APP_KEY` | 카카오 개발자 콘솔의 네이티브 앱 키 |
 | `GOOGLE_SERVER_CLIENT_ID` | 구글 웹 클라이언트 ID. 서버의 허용 목록에도 넣습니다 |
 | `GOOGLE_IOS_CLIENT_ID` | 구글 iOS 클라이언트 ID |
-| `TERMS_URL`, `PRIVACY_URL` | 이용약관과 개인정보 처리방침 주소. 결제 화면에 나타납니다. 애플 심사에 둘 다 필요합니다 |
+| `TERMS_URL`, `PRIVACY_URL` | 이용약관과 개인정보 처리방침 주소. 넣지 않으면 서버의 `/terms`와 `/privacy`를 엽니다 |
 
 카카오와 구글은 앱 설정에도 값이 필요합니다.
 
@@ -87,7 +87,16 @@ iOS:
 
 무료 체험은 구글에서 기본 요금제의 혜택으로 만들면 앱에 "14일 무료로 시작하기"처럼 나타납니다. 애플의 무료 체험은 애플 결제 창에만 나타납니다. 무료 체험 말고 다른 할인 혜택은 앱이 아직 보여 주지 못해 팔지 않습니다.
 
-구독이 갱신된 사실은 앱이 켜질 때 서버로 전해집니다. 갱신된 뒤 앱을 한 번도 열지 않으면 그동안 서버는 무료로 봅니다.
+### 갱신과 환불을 서버가 바로 알게 하기
+
+앱을 열지 않아도 갱신, 만료, 환불이 서버에 반영되려면 스토어가 서버로 알림을 보내야 합니다. 설정하지 않으면 앱을 열 때만 반영됩니다.
+
+- 애플: App Store Connect의 앱 정보(App information)에 있는 App Store Server Notifications에서 프로덕션과 샌드박스 주소를 둘 다 `https://<API 도메인>/api/v1/store-notifications/apple`로 넣고 Version 2를 고릅니다. 서버에 더 넣을 값은 없습니다.
+- 구글:
+  1. Google Cloud에서 Pub/Sub 주제를 만들고, `google-play-developer-notifications@system.gserviceaccount.com`에 그 주제의 게시자 권한을 줍니다.
+  2. 그 주제에 푸시 구독을 만듭니다. 주소는 `https://<API 도메인>/api/v1/store-notifications/google`이고, 인증을 켜서 서비스 계정과 대상(audience)을 정합니다.
+  3. 정한 대상을 `GOOGLE_PLAY_NOTIFICATIONS_AUDIENCE`에, 서비스 계정 이메일을 `GOOGLE_PLAY_NOTIFICATIONS_SERVICE_ACCOUNT`에 넣습니다.
+  4. Play Console의 Monetize with Play > Monetization setup에서 실시간 개발자 알림을 켜고, 주제 이름을 `projects/<프로젝트>/topics/<주제>`로 넣습니다. 알림 내용은 구독과 취소된 구매만 고르면 됩니다. 저장한 뒤 테스트 알림을 보내 봅니다.
 
 ## 스토어에 올릴 빌드
 

@@ -6,12 +6,13 @@ import { PROVIDER_HTTP, ProviderFetchHttpTransport } from '../users/provider-htt
 import { EntitlementService } from './entitlement.service';
 import { PurchaseVerificationService } from './purchase-verification.service';
 import { loadPurchaseConfig, PURCHASE_CONFIG } from './purchase.config';
+import { StoreNotificationsController } from './store-notifications.controller';
 import { SubscriptionsController } from './subscriptions.controller';
 import { PostgresSubscriptionsStore, SUBSCRIPTIONS_STORE } from './subscriptions.store';
 
 @Module({
   imports: [DatabaseModule],
-  controllers: [SubscriptionsController],
+  controllers: [SubscriptionsController, StoreNotificationsController],
   providers: [
     { provide: PROVIDER_HTTP, useClass: ProviderFetchHttpTransport },
     { provide: PURCHASE_CONFIG, useFactory: () => loadPurchaseConfig(process.env) },

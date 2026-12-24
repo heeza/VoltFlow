@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
+import '../../core/config.dart';
 import '../../core/messages.dart';
 import '../../core/models.dart' hide Page;
 import '../../core/providers.dart';
@@ -55,6 +57,8 @@ class SettingsScreen extends ConsumerWidget {
               ref.invalidate(vehiclesProvider);
             }),
           ),
+          InfoRow(title: '이용약관', onTap: () => launchUrl(Uri.parse(AppConfig.termsUrl))),
+          InfoRow(title: '개인정보 처리방침', onTap: () => launchUrl(Uri.parse(AppConfig.privacyUrl))),
           InfoRow(title: '로그아웃', onTap: () async {
             await ref.read(pushProvider.notifier).leave();
             await ref.read(sessionProvider.notifier).signOut();
