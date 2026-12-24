@@ -8,6 +8,7 @@ import '../../core/providers.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../widgets/common.dart';
+import '../pro/pro_screen.dart';
 
 String _time(int hour, int minute) => '${dayPart(hour)} ${hour % 12 == 0 ? 12 : hour % 12}:${minute.toString().padLeft(2, '0')}';
 
@@ -114,6 +115,7 @@ class _NewAutomationSheetState extends ConsumerState<NewAutomationSheet> with Sh
   @override
   Widget build(BuildContext context) => SheetBody(title: '무엇을 해 둘까요?', children: [
         SheetProblem(problem),
+        PlanLimitLink(problem),
         for (final job in Job.values) InfoRow(title: job.title, detail: job.detail, onTap: busy ? null : () => _add(job)),
       ]);
 }

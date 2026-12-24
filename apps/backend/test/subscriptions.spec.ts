@@ -106,6 +106,16 @@ describe('store purchase verification', () => {
     }));
   });
 
+  it('accepts sandbox and license-tester purchases only when test purchases are on, with every other check in place', async () => {
+    const { service, request } = verifier({ STORE_TEST_PURCHASES_ENABLED: 'true' });
+    expect(service.apple(userId, appleToken({ environment: 'Sandbox' }))).toMatchObject({ plan: 'PRO' });
+    expect(service.apple(userId, appleToken())).toMatchObject({ plan: 'PRO' });
+    expect(() => service.apple(userId, appleToken({ environment: 'Xcode' }))).toThrow();
+    expect(() => service.apple(userId, appleToken({ environment: 'Sandbox', appAccountToken: 'another-account' }))).toThrow();
+    mockPlayPurchase(request, { testPurchase: {} });
+    await expect(service.google(userId, 'opaque-google-token', 'founders')).resolves.toMatchObject({ plan: 'FOUNDERS' });
+  });
+
   it('keeps both store integrations off by default', async () => {
     const request = vi.fn();
     const service = new PurchaseVerificationService(loadPurchaseConfig({}), { request });

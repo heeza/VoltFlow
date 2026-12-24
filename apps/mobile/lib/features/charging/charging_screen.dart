@@ -8,6 +8,7 @@ import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/icons.dart';
+import '../pro/pro_screen.dart';
 import 'charge_sheet.dart';
 import 'receipt_sheet.dart';
 
@@ -75,7 +76,7 @@ class ChargingScreen extends ConsumerWidget {
         _inset(const Text('충전 기록이 없습니다', style: Type.section)),
         const SizedBox(height: 6),
         _inset(Prose('충전을 마치면 요금이 자동으로 계산되어 여기에 나타납니다.', style: sub)),
-        if (data.limitedToDays != null) ...[const SizedBox(height: 6), _inset(Prose(planMessage('chargeHistoryDays'), style: sub))],
+        if (data.limitedToDays != null) ...[const SizedBox(height: 6), _inset(Prose(planMessage('chargeHistoryDays'), style: sub)), _inset(const ProLink())],
       ];
     }
     final night = _nightBand(ref);
@@ -98,7 +99,7 @@ class ChargingScreen extends ConsumerWidget {
       const SizedBox(height: 8),
       _inset(_axis(context, night)),
       for (final charge in data.items) _inset(_ChargeRow(charge, night: night)),
-      if (data.limitedToDays != null) ...[const SizedBox(height: 20), _inset(Text('${planMessage('chargeHistoryDays')} 한 달 정산은 Pro 요금제에서 볼 수 있습니다.', style: sub))],
+      if (data.limitedToDays != null) ...[const SizedBox(height: 20), _inset(Prose('${planMessage('chargeHistoryDays')} 한 달 정산은 Pro 요금제에서 볼 수 있습니다.', style: sub)), _inset(const ProLink())],
     ];
   }
 

@@ -20,8 +20,8 @@ API 경로는 모두 `/api/v1` 아래에 있습니다. 예외는 Tesla 공개 �
 | 토큰 갱신 · 로그아웃 | `POST /auth/refresh` (@Public), `POST /auth/logout` | 리프레시 토큰은 쓸 때마다 교체됩니다. |
 | 내 계정 | `GET /me`, `DELETE /me` | 탈퇴하면 구독, 세션, Tesla 계정, 차량 데이터, 장소가 함께 삭제됩니다. |
 | 데이터 백업 (Pro) | `GET /me/export` | 내 계정 데이터를 JSON 파일(`voltflow-backup.json`)로 내려받습니다. 프로필, 차량(판 차는 `retired: true`), 주행 요약(경로 제외), 충전, 배터리 건강도(하루 1건), 장소, 자동화 규칙, 임시 키 정보, 알림, 알림 설정이 들어 있습니다. Tesla 토큰, 리프레시 토큰, 푸시 토큰, 임시 키 토큰, 게스트 사용 기록(IP)은 넣지 않습니다. 항목마다 최대 건수가 있고, 넘으면 최신 건만 넣고 `truncated`에 항목 이름을 적습니다. |
-| 구독 상태 | `GET /me/subscription` | 플랜은 FREE, PRO, FOUNDERS 중 하나입니다. |
-| 인앱 결제 검증 | `POST /me/subscription/apple`, `/google` | Apple JWS 인증서 체인과 Google Play subscriptionsv2로 검증합니다. 구매는 사용자 UUID에 묶입니다. |
+| 구독 상태 | `GET /me/subscription` | 플랜은 FREE, PRO, FOUNDERS 중 하나입니다. `stores`는 이 서버가 결제를 검증할 수 있는 스토어(`apple`, `google`)입니다. |
+| 인앱 결제 검증 | `POST /me/subscription/apple`, `/google` | Apple JWS 인증서 체인과 Google Play subscriptionsv2로 검증합니다. 구매는 사용자 UUID에 묶입니다. 돈이 나가지 않는 시험 결제(TestFlight, 애플 심사, Play 라이선스 테스터)는 `STORE_TEST_PURCHASES_ENABLED=true`일 때만 받습니다. |
 | Tesla 계정 연결 | `GET /auth/tesla/authorize` → `GET·POST /auth/tesla/callback` (@Public) | OAuth 2.0과 PKCE를 쓰고, `id_token`을 Tesla JWKS로 검증합니다(서명, iss, aud, exp). 1회용 state는 Redis에 둡니다. 토큰은 AES-256-GCM으로 암호화해 저장합니다. |
 | Tesla 토큰 자동 갱신 | 워커 | 만료까지 60분 남은 계정의 토큰을 갱신합니다. |
 
@@ -169,7 +169,7 @@ CSV 내보내기 규칙 (주행·충전 공통):
 | 공통 | `PORT`, `DATABASE_URL`, `REDIS_URL`, `TESLA_PERSISTENCE`, `VOLTFLOW_AUTH_SECRET`, `VOLTFLOW_AUTH_ISSUER`, `TOKEN_ENCRYPTION_KEY` |
 | Tesla | `TESLA_FLEET_API_ENABLED`, `TESLA_CLIENT_ID/SECRET`, `TESLA_REDIRECT_URI`, `TESLA_ID_TOKEN_ISSUER`, `TESLA_JWKS_URL`, `TESLA_FLEET_API_BASE_URL`, `TESLA_COMMAND_PROXY_URL`, `TESLA_DOMAIN`, `TESLA_PUBLIC_KEY_*`, `TESLA_TELEMETRY_*`, `TELEMETRY_*` |
 | 소셜 로그인 | `SOCIAL_LOGIN_{APPLE,GOOGLE,KAKAO}_ENABLED`, `APPLE_CLIENT_IDS`, `GOOGLE_CLIENT_IDS`, `KAKAO_APP_ID` |
-| 결제 | `STORE_PURCHASE_{APPLE,GOOGLE}_ENABLED`, `APPLE_*`, `GOOGLE_PLAY_*` |
+| 결제 | `STORE_PURCHASE_{APPLE,GOOGLE}_ENABLED`, `STORE_TEST_PURCHASES_ENABLED`, `APPLE_*`, `GOOGLE_PLAY_*` |
 | 푸시 | `PUSH_ENABLED`, `FCM_*`, `APNS_*` |
 | 내비 | `NAV_SHORT_URL_ENABLED`, `NAV_GEOCODING_ENABLED`, `KAKAO_REST_API_KEY` |
 | 공공데이터 | `STATION_SYNC_WORKER_ENABLED`, `STATION_SYNC_API_URL`, `DATA_GO_KR_SERVICE_KEY`, `FUEL_PRICE_WORKER_ENABLED`, `OPINET_API_KEY` |

@@ -89,6 +89,22 @@ class CommandResult {
   bool get asleep => reason == 'vehicle_asleep';
 }
 
+class Subscription {
+  Subscription.fromJson(Json j)
+      : plan = (j['plan'] as String).toUpperCase(),
+        expiresAt = _time(j['expires_at']),
+        stores = {...(j['stores'] as List? ?? const []).cast<String>()};
+
+  /// FREE, PRO or FOUNDERS.
+  final String plan;
+  final DateTime? expiresAt;
+
+  /// Stores ('apple', 'google') whose purchases the server can verify now.
+  final Set<String> stores;
+
+  bool get free => plan == 'FREE';
+}
+
 class Charge {
   Charge.fromJson(Json j)
       : id = j['chargeId'] as String,

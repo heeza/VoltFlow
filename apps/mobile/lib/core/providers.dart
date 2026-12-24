@@ -43,10 +43,10 @@ final vehicleProvider = Provider<Vehicle?>((ref) {
 
 String _vehicleId(Ref ref) => ref.watch(vehicleProvider.select((v) => v?.id)) ?? (throw const ApiError('vehicle_not_found', status: 404));
 
-final planProvider = FutureProvider<String>((ref) async {
-  final json = await _api(ref).get('/me/subscription') as Json;
-  return (json['plan'] as String).toUpperCase();
-}, retry: (_, _) => null);
+final subscriptionProvider = FutureProvider<Subscription>(
+    (ref) async => Subscription.fromJson(await _api(ref).get('/me/subscription') as Json), retry: (_, _) => null);
+
+final planProvider = FutureProvider<String>((ref) async => (await ref.watch(subscriptionProvider.future)).plan, retry: (_, _) => null);
 
 /// True while the app is on screen. The live stream closes in the background.
 class Foreground extends Notifier<bool> with WidgetsBindingObserver {

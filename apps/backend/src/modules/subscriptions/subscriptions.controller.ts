@@ -18,8 +18,9 @@ export class SubscriptionsController {
 
   @Get()
   @Header('Cache-Control', 'no-store')
-  subscription(@CurrentUserId() userId: string) {
-    return this.entitlements.subscriptionFor(userId);
+  async subscription(@CurrentUserId() userId: string) {
+    // The app sells only through a store whose purchases this server can verify.
+    return { ...await this.entitlements.subscriptionFor(userId), stores: this.verification.enabledStores() };
   }
 
   @Post('apple')

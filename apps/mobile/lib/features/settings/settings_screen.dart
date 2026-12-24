@@ -10,6 +10,7 @@ import '../../core/theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/icons.dart';
 import '../onboarding/connect_tesla_screen.dart';
+import '../pro/pro_screen.dart';
 import '../push/push.dart';
 import '../push/push_row.dart';
 
@@ -45,7 +46,7 @@ class SettingsScreen extends ConsumerWidget {
           const SizedBox(height: 28),
           const Text('계정', style: Type.section),
           const SizedBox(height: 8),
-          if (plan != null) InfoRow(divider: false, title: '요금제', value: switch (plan) { 'FREE' => '무료', 'FOUNDERS' => '파운더스', _ => 'Pro' }),
+          if (plan != null) InfoRow(divider: false, title: '요금제', value: switch (plan) { 'FREE' => '무료', 'FOUNDERS' => '파운더스', _ => 'Pro' }, trailing: const VfIconView(VfIcon.next, size: 20), onTap: () => openPro(context)),
           InfoRow(
             title: '테슬라 계정 다시 연결하기',
             detail: '차 조작이 안 되거나 새 차가 생겼을 때',
@@ -62,7 +63,7 @@ class SettingsScreen extends ConsumerWidget {
             title: '계정 지우기',
             detail: '충전과 주행 기록까지 모두 지워지고 되돌릴 수 없습니다',
             onTap: () async {
-              final sure = await confirm(context, title: '계정을 지울까요?', body: '충전, 주행, 배터리 기록과 자동화가 모두 지워집니다. 되돌릴 수 없습니다.', action: '모두 지우기');
+              final sure = await confirm(context, title: '계정을 지울까요?', body: '충전, 주행, 배터리 기록과 자동화가 모두 지워집니다. 되돌릴 수 없습니다.${plan == null || plan == 'FREE' ? '' : ' 스토어 구독은 함께 해지되지 않으니 스토어에서 따로 해지해 주세요.'}', action: '모두 지우기');
               if (sure) await attempt(ref.read(sessionProvider.notifier).deleteAccount);
             },
           ),
@@ -121,6 +122,7 @@ class _NotificationSettings extends ConsumerWidget {
           ),
         ),
         if (free) Prose(planMessage('safetyAlertTypes'), style: Type.small.copyWith(color: context.garage.sub)),
+        if (free) const ProLink(),
       ]);
     });
   }

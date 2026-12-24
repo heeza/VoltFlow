@@ -29,6 +29,10 @@ export class PurchaseVerificationService {
     @Inject(PROVIDER_HTTP) private readonly http: ProviderHttpTransport,
   ) {}
 
+  enabledStores(): StoreProvider[] {
+    return (['apple', 'google'] as const).filter((provider) => this.config[provider].enabled);
+  }
+
   assertEnabled(provider: StoreProvider): void {
     if (!this.config[provider].enabled) throw new HttpException({ error: 'provider_disabled' }, 503);
   }
@@ -50,7 +54,8 @@ export class PurchaseVerificationService {
       const verifiedAt = new Date();
       const data = await googlePlayPurchase(this.config.google, this.http, token);
       const account = record(data.externalAccountIdentifiers);
-      if (account.obfuscatedExternalAccountId !== sha256(userId.toLowerCase()) || data.testPurchase != null
+      if (account.obfuscatedExternalAccountId !== sha256(userId.toLowerCase())
+        || (data.testPurchase != null && !this.config.testPurchases)
         || typeof data.subscriptionState !== 'string' || !GOOGLE_ENTITLED_STATES.has(data.subscriptionState)) {
         throw invalidPurchase();
       }
@@ -75,7 +80,8 @@ export class PurchaseVerificationService {
     const key = appleSigningKey(header.x5c, rootCaPem, signedDate);
     if (!verify('sha256', signed, { key, dsaEncoding: 'ieee-p1363' }, signature)) throw invalidPurchase();
     const plan = typeof productId === 'string' ? products.get(productId) : undefined;
-    if (!plan || !bundleId || claims.bundleId !== bundleId || claims.environment !== environment
+    if (!plan || !bundleId || claims.bundleId !== bundleId 
+      || (claims.environment !== environment && !(this.config.testPurchases && claims.environment === 'Sandbox'))
       || claims.revocationDate != null || claims.isUpgraded === true
       || !timestamp(expiresDate) || expiresDate <= Math.max(signedDate, now)
       || typeof originalTransactionId !== 'string' || !/^\d{1,32}$/.test(originalTransactionId)

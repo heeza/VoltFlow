@@ -9,6 +9,7 @@ import 'package:voltflow/app.dart';
 import 'package:voltflow/core/api_client.dart';
 import 'package:voltflow/core/providers.dart';
 import 'package:voltflow/core/session.dart';
+import 'package:voltflow/features/pro/store.dart';
 import 'package:voltflow/features/push/push_platform.dart';
 
 /// 2026-12-23 18:00 in Korea.
@@ -77,7 +78,7 @@ Map<String, FutureOr<Answer> Function(Call)> garage({
             'state': 'ONLINE_IDLE', 'lastSeenAt': at(const Duration(minutes: 1)), 'batteryLevel': 72, 'estRangeKm': 312,
             'locked': true, 'sentryMode': true, 'insideTempC': 21, 'outsideTempC': 3, ...state,
           }),
-      'GET /me/subscription': (_) => ok({'plan': plan}),
+      'GET /me/subscription': (_) => ok({'plan': plan, 'expires_at': null, 'stores': <String>[]}),
       'GET /alerts/unread-count': (_) => ok({'count': 0}),
       'GET /locations': (_) => ok([]),
       'GET /kr-charging/providers': (_) => ok([]),
@@ -91,21 +92,22 @@ Future<void> loadAppFont() async {
 }
 
 /// Starts the whole app against [server], signed in unless [tokens] is replaced.
-Future<MemoryTokens> pumpApp(WidgetTester tester, FakeServer server, {MemoryTokens? tokens, PushPlatform? phone, Size size = const Size(390, 844)}) async {
+Future<MemoryTokens> pumpApp(WidgetTester tester, FakeServer server, {MemoryTokens? tokens, PushPlatform? phone, Store? store, Size size = const Size(390, 844)}) async {
   tester.view
     ..physicalSize = size
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final store = tokens ?? MemoryTokens(const Tokens('access', 'refresh'));
+  final saved = tokens ?? MemoryTokens(const Tokens('access', 'refresh'));
   await tester.pumpWidget(ProviderScope(
     overrides: [
-      tokenStoreProvider.overrideWithValue(store),
+      tokenStoreProvider.overrideWithValue(saved),
       if (phone != null) pushPlatformProvider.overrideWithValue(phone),
+      if (store != null) storeProvider.overrideWithValue(store),
       clockProvider.overrideWithValue(() => now),
       apiProvider.overrideWith((ref) => ApiClient(origin: 'http://server', holder: ref.read(sessionProvider.notifier), client: server)),
     ],
     child: const VoltFlowApp(),
   ));
   await tester.pumpAndSettle();
-  return store;
+  return saved;
 }
