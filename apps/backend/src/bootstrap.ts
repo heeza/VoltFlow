@@ -25,6 +25,8 @@ export function configureApp(app: INestApplication): void {
     exclude: [
       { path: TESLA_PUBLIC_KEY_PATH.replace(/^\//, ''), method: RequestMethod.GET },
       { path: 'k/:token', method: RequestMethod.GET },
+      { path: 'privacy', method: RequestMethod.GET },
+      { path: 'terms', method: RequestMethod.GET },
     ],
   });
   app.enableCors();

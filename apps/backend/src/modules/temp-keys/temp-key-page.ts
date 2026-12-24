@@ -83,6 +83,7 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 #keys button:focus-visible { outline-color: #ffffff; box-shadow: 0 0 0 3px #10231c; }
 #status { min-height: 44px; margin-top: 14px; text-align: center; font-weight: 700; }
 #status.bad { color: var(--bad); }
+footer a { color: inherit; }
 footer { margin-top: auto; padding-top: 8px; font-size: 13px; text-align: center; }
 @media (prefers-reduced-motion: reduce) { #bay { transition: none; } #bay.done .tail, button.busy { animation: none; } }
 `;
@@ -258,7 +259,7 @@ ${TEMP_KEY_CAR_SVG}
 <p id="status" role="status"></p>
 </section>
 <noscript>이 키를 쓰려면 브라우저에서 JavaScript를 켜 주세요.</noscript>
-<footer>이 링크가 곧 차 키입니다. 다른 사람에게 전달하지 마세요. 사용 기록은 차 주인에게 보입니다.</footer>
+<footer>이 링크가 곧 차 키입니다. 다른 사람에게 전달하지 마세요. 사용 기록은 차 주인에게 보입니다. <a href="/privacy">개인정보 처리방침</a></footer>
 </main>
 <script>${SCRIPT}</script>
 </body>

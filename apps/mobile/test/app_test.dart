@@ -1,5 +1,8 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:voltflow/core/api_client.dart';
+import 'package:voltflow/features/auth/social_sign_in.dart';
 import 'package:voltflow/widgets/common.dart';
 
 import 'support.dart';
@@ -7,6 +10,13 @@ import 'support.dart';
 final asleep = {'lastSeenAt': at(const Duration(hours: 3))};
 Map<String, dynamic> executed() => {'command': 'x', 'status': 'EXECUTED', 'reason': null, 'retryAfterSec': null};
 Finder prose(String text) => find.text(keepWords(text));
+
+class EveryProvider implements SocialSignIn {
+  @override
+  List<SocialProvider> get available => SocialProvider.values;
+  @override
+  Future<Json?> credentials(SocialProvider provider) async => null;
+}
 
 void main() {
   setUpAll(loadAppFont);
@@ -17,6 +27,23 @@ void main() {
       await pumpApp(tester, server, tokens: MemoryTokens());
       expect(prose('이 앱에는 아직 로그인 설정이 들어 있지 않습니다.'), findsOneWidget);
       expect(server.calls, isEmpty);
+    });
+
+    testWidgets('the login screen opens the terms and the privacy policy, also on a small phone', (tester) async {
+      final opened = <String>[];
+      const launcher = MethodChannel('plugins.flutter.io/url_launcher');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(launcher, (call) async {
+        opened.add((call.arguments as Map)['url'] as String);
+        return true;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(launcher, null));
+      await pumpApp(tester, FakeServer({}), tokens: MemoryTokens(), social: EveryProvider(), size: const Size(320, 568));
+      expect(find.text('카카오로 시작하기'), findsOneWidget);
+      for (final (label, path) in [('이용약관', '/terms'), ('개인정보 처리방침', '/privacy')]) {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        expect(opened.last, endsWith(path));
+      }
     });
 
     testWidgets('a refused refresh token returns to the login screen and forgets the tokens', (tester) async {

@@ -7,6 +7,7 @@ import { AutomationModule } from './modules/automation/automation.module';
 import { ChargingModule } from './modules/charging/charging.module';
 import { DrivesModule } from './modules/drives/drives.module';
 import { HealthController } from './modules/health/health.controller';
+import { LegalModule } from './modules/legal/legal.module';
 import { NavBridgeModule } from './modules/nav-bridge/nav-bridge.module';
 import { TempKeysModule } from './modules/temp-keys/temp-keys.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
@@ -16,7 +17,7 @@ import { UsersModule } from './modules/users/users.module';
 import { VehiclesModule } from './modules/vehicles/vehicles.module';
 
 @Module({
-  imports: [AuthModule, DatabaseModule, ChargingModule, TeslaModule, AlertsModule, VehiclesModule, DrivesModule, BatteryHealthModule, TempKeysModule, AutomationModule, NotificationsModule, UsersModule, NavBridgeModule, PublicDataModule],
+  imports: [AuthModule, DatabaseModule, ChargingModule, TeslaModule, AlertsModule, VehiclesModule, DrivesModule, BatteryHealthModule, TempKeysModule, AutomationModule, NotificationsModule, UsersModule, NavBridgeModule, PublicDataModule, LegalModule],
   controllers: [HealthController],
 })
 export class AppModule {}

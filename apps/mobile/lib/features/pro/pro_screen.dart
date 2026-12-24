@@ -147,8 +147,8 @@ class _ProScreenState extends ConsumerState<ProScreen> {
         const SizedBox(height: 4),
         Wrap(spacing: 20, children: [
           _link('구매 복원하기', pro.busy ? null : ref.read(proProvider.notifier).restore),
-          if (AppConfig.termsUrl.isNotEmpty) _link('이용약관', () => launchUrl(Uri.parse(AppConfig.termsUrl))),
-          if (AppConfig.privacyUrl.isNotEmpty) _link('개인정보 처리방침', () => launchUrl(Uri.parse(AppConfig.privacyUrl))),
+          _link('이용약관', () => launchUrl(Uri.parse(AppConfig.termsUrl))),
+          _link('개인정보 처리방침', () => launchUrl(Uri.parse(AppConfig.privacyUrl))),
         ]),
       ]);
     });

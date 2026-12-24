@@ -43,7 +43,7 @@ BLE 직접 제어, 홈 화면 위젯과 워치, iOS 공유 메뉴에서 바로 �
 | `KAKAO_NATIVE_APP_KEY` | 카카오 개발자 콘솔의 네이티브 앱 키 |
 | `GOOGLE_SERVER_CLIENT_ID` | 구글 웹 클라이언트 ID. 서버의 허용 목록에도 넣습니다 |
 | `GOOGLE_IOS_CLIENT_ID` | 구글 iOS 클라이언트 ID |
-| `TERMS_URL`, `PRIVACY_URL` | 이용약관과 개인정보 처리방침 주소. 결제 화면에 나타납니다. 애플 심사에 둘 다 필요합니다 |
+| `TERMS_URL`, `PRIVACY_URL` | 이용약관과 개인정보 처리방침 주소. 넣지 않으면 서버의 `/terms`와 `/privacy`를 엽니다 |
 
 카카오와 구글은 앱 설정에도 값이 필요합니다.
 

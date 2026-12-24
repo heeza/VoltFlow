@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { loadLegalConfig } from '../src/modules/legal/legal.config';
+import { LegalController } from '../src/modules/legal/legal.controller';
+
+const details = {
+  LEGAL_OPERATOR_NAME: '볼트 & <b>플로우</b>', LEGAL_ADDRESS: '서울', LEGAL_PHONE: '02-000-0000', LEGAL_EMAIL: 'help@example.test',
+  LEGAL_PRIVACY_OFFICER: '담당자', LEGAL_HOSTING: '서버 회사 (대한민국)', LEGAL_EFFECTIVE_DATE: '2027-01-31',
+};
+const pages = (env: Record<string, string>) => {
+  const controller = new LegalController(loadLegalConfig(env));
+  return [controller.privacy(), controller.terms()];
+};
+
+describe('terms and privacy pages', () => {
+  it('say that they are drafts and mark the gaps until every required detail is set', () => {
+    const { LEGAL_PHONE: _phone, ...missingOne } = details;
+    for (const env of [{}, missingOne]) {
+      for (const html of pages(env)) {
+        expect(html).toContain('초안입니다');
+        expect(html).toContain('<mark>');
+      }
+    }
+  });
+
+  it('show the operator as text and the effective date once complete', () => {
+    for (const html of pages(details)) {
+      expect(html).not.toMatch(/초안|<mark>|undefined|noindex/);
+      expect(html).toContain('볼트 &#38; &#60;b&#62;플로우&#60;/b&#62;');
+      expect(html).toContain('2027년 1월 31일부터');
+    }
+  });
+
+  it('link every contents entry to a section', () => {
+    for (const html of pages(details)) {
+      const targets = [...html.matchAll(/href="#([a-z]+)"/g)].map(([, id]) => id);
+      expect(targets.length).toBeGreaterThan(5);
+      for (const id of targets) expect(html).toContain(`<section id="${id}">`);
+    }
+  });
+
+  it('refuse a date nobody can read', () => {
+    expect(() => loadLegalConfig({ LEGAL_EFFECTIVE_DATE: '2027.1.31' })).toThrow('LEGAL_EFFECTIVE_DATE');
+  });
+});
