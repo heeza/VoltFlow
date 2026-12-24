@@ -10,7 +10,7 @@
 | 도메인 | API용과 텔레메트리용 두 개. 예: `api.<도메인>`, `telemetry.<도메인>`. 둘 다 A 레코드를 서버 IP로 연결 |
 | 방화벽 | 80, 443(TCP·UDP), 8443(TCP, 차가 접속하는 포트)을 연다. 5432, 6379, 4444는 열지 않는다 |
 
-### 1.1 Oracle 무료 서버 (도쿄)
+### 1.1 Oracle 무료 서버 (오사카)
 
 Oracle의 평생 무료 한도는 ARM 2코어, 메모리 12GB, 디스크 200GB이고, 가입할 때 고른 홈 리전에서만 무료다([Oracle 문서](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm), 2026-12-24 확인).
 
