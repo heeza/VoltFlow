@@ -2,6 +2,8 @@
 
 `https://voltflow.co.kr/.well-known/appspecific/com.tesla.3p.public-key.pem`에서 Tesla 공개 키를 내보내는 Cloudflare Worker다. 서버가 없어도 공개 키 주소가 열린다.
 
+Tesla 로그인이 끝나면 브라우저가 `https://voltflow.co.kr/auth/callback`으로 돌아오고, Worker가 이를 `https://api.voltflow.co.kr/api/v1/auth/tesla/callback`으로 넘긴다. API의 `TESLA_REDIRECT_URI`에는 앞의 주소를 넣는다.
+
 ```bash
 npx wrangler login
 ./deploy.sh <tesla-public-key.pem 경로>
