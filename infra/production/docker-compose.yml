@@ -41,8 +41,8 @@ services:
       TESLA_OAUTH_STATE_STORE: redis
       TRUST_PROXY_HOPS: "1"
       TEMP_KEY_PUBLIC_BASE_URL: https://${API_DOMAIN}
-      TESLA_DOMAIN: ${API_DOMAIN}
-      TESLA_REDIRECT_URI: https://${API_DOMAIN}/api/v1/auth/tesla/callback
+      TESLA_DOMAIN: ${TESLA_DOMAIN:-${API_DOMAIN}}
+      TESLA_REDIRECT_URI: ${TESLA_REDIRECT_URI:-https://${API_DOMAIN}/api/v1/auth/tesla/callback}
       TESLA_PUBLIC_KEY_PATH: /run/tesla/public-key.pem
       TESLA_COMMAND_PROXY_URL: https://command-proxy:4444
       TESLA_TELEMETRY_HOST: ${TELEMETRY_DOMAIN}
