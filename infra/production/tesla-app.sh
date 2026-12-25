@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Asks for the Tesla app's Client ID and Client Secret, puts them in .env and restarts the API.
+# Asks for the Tesla app's Client Secret, puts it in .env with the Client ID and restarts the API.
+#   sudo ./tesla-app.sh [client id]
 # The secret is not shown while typing and never appears in a command line or in the output.
 set -euo pipefail
 cd "$(dirname "$0")"
 [[ -w .env ]] || { echo "run as root (sudo), after setup.sh" >&2; exit 2; }
 
-read -rp "Tesla Client ID: " id
+id=${1:-}
+[[ -n "$id" ]] || read -rp "Tesla Client ID: " id
 read -rsp "Tesla Client Secret (not shown): " secret
 echo
 id=$(tr -d '[:space:]' <<< "$id")
