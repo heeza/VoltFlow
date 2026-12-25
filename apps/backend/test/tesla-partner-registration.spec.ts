@@ -14,7 +14,7 @@ function partnerEnv(): NodeJS.ProcessEnv {
     NODE_ENV: 'test',
     TESLA_CLIENT_ID: 'test-client-id',
     TESLA_CLIENT_SECRET: SECRET,
-    TESLA_DOMAIN: 'api.voltflow.kr',
+    TESLA_DOMAIN: 'voltflow.co.kr',
   };
 }
 
@@ -35,7 +35,7 @@ describe('Tesla partner registration runbook', () => {
     expect(result.status).toBe('dry_run');
     if (result.status !== 'dry_run') return;
     expect(result.plan.registerUrl).toBe('https://fleet-api.prd.na.vn.cloud.tesla.com/api/1/partner_accounts');
-    expect(result.plan.registerBody).toEqual({ domain: 'api.voltflow.kr' });
+    expect(result.plan.registerBody).toEqual({ domain: 'voltflow.co.kr' });
     expect(result.plan.tokenRequest.scope).toBe(TESLA_PARTNER_SCOPE_STRING);
     expect(result.plan.tokenRequest.client_secret).toBe(`set(len=${SECRET.length})`);
     expect(JSON.stringify(result).includes(SECRET)).toBe(false);

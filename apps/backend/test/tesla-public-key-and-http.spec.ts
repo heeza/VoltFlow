@@ -94,8 +94,8 @@ describe('Tesla HTTP routes and Phase 1 demo routes', () => {
     process.env.TESLA_OAUTH_STATE_STORE = 'memory';
     process.env.TESLA_CLIENT_ID = 'test-client-id';
     process.env.TESLA_CLIENT_SECRET = 'test-client-secret';
-    process.env.TESLA_REDIRECT_URI = 'https://api.voltflow.kr/api/v1/auth/tesla/callback';
-    process.env.TESLA_DOMAIN = 'api.voltflow.kr';
+    process.env.TESLA_REDIRECT_URI = 'https://voltflow.co.kr/auth/callback';
+    process.env.TESLA_DOMAIN = 'voltflow.co.kr';
     process.env.TOKEN_ENCRYPTION_KEY = randomBytes(32).toString('hex');
     const authSecret = randomBytes(32).toString('hex');
     process.env.VOLTFLOW_AUTH_SECRET = authSecret;
@@ -158,7 +158,7 @@ describe('Tesla HTTP routes and Phase 1 demo routes', () => {
 
     const link = await originalFetch(`${base}/api/v1/vehicles/demo-1/virtual-key`, { headers: bearer });
     const linkBody = await link.json();
-    expect(linkBody.deepLink).toBe('https://tesla.com/_ak/api.voltflow.kr');
+    expect(linkBody.deepLink).toBe('https://tesla.com/_ak/voltflow.co.kr');
     expect(linkBody.commandsIssued).toBe(false);
 
     const enable = await originalFetch(`${base}/api/v1/vehicles/demo-1/telemetry/enable`, {
@@ -191,7 +191,7 @@ describe('API authentication over HTTP', () => {
     process.env.TESLA_OAUTH_STATE_STORE = 'memory';
     process.env.TESLA_CLIENT_ID = 'test-client-id';
     process.env.TESLA_CLIENT_SECRET = 'test-client-secret';
-    process.env.TESLA_REDIRECT_URI = 'https://api.voltflow.kr/api/v1/auth/tesla/callback';
+    process.env.TESLA_REDIRECT_URI = 'https://voltflow.co.kr/auth/callback';
     process.env.TOKEN_ENCRYPTION_KEY = randomBytes(32).toString('hex');
     process.env.VOLTFLOW_AUTH_SECRET = secret;
     delete process.env.VOLTFLOW_AUTH_ISSUER;

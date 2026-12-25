@@ -264,7 +264,7 @@ protojson 옵션(`EmitUnpopulated`, enum=이름)에 따른 예상 형태다. 실
 {
   "vins": ["<VIN>"],
   "config": {
-    "hostname": "telemetry.voltflow.kr",
+    "hostname": "telemetry.voltflow.co.kr",
     "port": 443,
     "ca": "<PEM 전체 체인>",
     "fields": { "<FieldName>": { "interval_seconds": 30, "minimum_delta": 0.5 } }

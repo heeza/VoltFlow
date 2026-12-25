@@ -6,10 +6,10 @@ Tesla의 최신 보안 정책(Vehicle Command Protocol)에 따라 2024년 이후
 
 ### 1.1 필수 공개 키 및 도메인 설정
 1. **키 페어 생성**: `prime256v1` (secp256r1) ECDSA 키 페어 생성.
-   - 공개 키: `https://api.voltflow.kr/.well-known/appspecific/com.tesla.3p.public-key.pem` 경로에 HTTPS 정적 파일로 상시 호스팅.
+   - 공개 키: `https://voltflow.co.kr/.well-known/appspecific/com.tesla.3p.public-key.pem` 경로에 HTTPS 정적 파일로 상시 호스팅.
    - 개인 키: AWS KMS / Secrets Manager에 보관하고, `vehicle-command-proxy` 컨테이너에서만 런타임에 로드.
 2. **Partner Registration**:
-   - Tesla Fleet API `/api/1/partner_accounts` 엔드포인트에 도메인(`api.voltflow.kr`) 등록 (지역별 엔드포인트: 한국/아시아는 `fleet-api.prd.na.vn.cloud.tesla.com` 또는 KR/APAC 리전 엔드포인트 확인 필요 — OAuth 토큰 발급 시 반환되는 region 기준 동적 라우팅).
+   - Tesla Fleet API `/api/1/partner_accounts` 엔드포인트에 도메인(`voltflow.co.kr`) 등록 (지역별 엔드포인트: 한국/아시아는 `fleet-api.prd.na.vn.cloud.tesla.com` 또는 KR/APAC 리전 엔드포인트 확인 필요 — OAuth 토큰 발급 시 반환되는 region 기준 동적 라우팅).
 
 ### 1.2 OAuth 2.0 인증 스코프
 최소 권한 원칙에 따라 다음 스코프를 요청한다.
@@ -44,7 +44,7 @@ sequenceDiagram
 
     Note over User,TeslaApp: Virtual Key 등록 (차량 근처에서 카드키 필요)
     User->>App: "Virtual Key 등록하기" 탭
-    App->>TeslaApp: 딥링크 오픈\n(https://tesla.com/_ak/api.voltflow.kr)
+    App->>TeslaApp: 딥링크 오픈\n(https://tesla.com/_ak/voltflow.co.kr)
     TeslaApp-->>User: 차량 키 등록 승인 화면 표시
     User->>TeslaApp: 승인 완료 (차량 센터콘솔 카드키 태깅)
 
@@ -58,7 +58,7 @@ sequenceDiagram
 
 ## 3. Tesla Fleet Telemetry 스트리밍 파이프라인
 
-차량은 설정된 `fleet-telemetry` 서버(`telemetry.voltflow.kr:443`)로 mTLS WebSocket 연결을 맺고 Protobuf 인코딩된 텔레메트리 데이터를 푸시한다.
+차량은 설정된 `fleet-telemetry` 서버(`telemetry.voltflow.co.kr:443`)로 mTLS WebSocket 연결을 맺고 Protobuf 인코딩된 텔레메트리 데이터를 푸시한다.
 
 ### 3.1 권장 구독 시그널 목록 (`fleet_telemetry_config`)
 | 카테고리 | Tesla Telemetry 필드 | 수집 주기 / 조건 | 활용 기능 |

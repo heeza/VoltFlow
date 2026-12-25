@@ -20,10 +20,10 @@ const ACCESS = 'test-access-token';
 function config(overrides: NodeJS.ProcessEnv = {}): TeslaConfig {
   return loadTeslaConfig({
     NODE_ENV: 'test',
-    TESLA_DOMAIN: 'api.voltflow.kr',
+    TESLA_DOMAIN: 'voltflow.co.kr',
     TESLA_FLEET_API_ENABLED: 'false',
     TESLA_COMMAND_PROXY_URL: 'https://localhost:4444',
-    TESLA_TELEMETRY_HOST: 'telemetry.voltflow.kr',
+    TESLA_TELEMETRY_HOST: 'telemetry.voltflow.co.kr',
     TOKEN_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
     ...overrides,
   });
@@ -51,9 +51,9 @@ describe('Virtual Key pairing and fleet telemetry config', () => {
     );
 
     const link = service.pairingLink('demo-1');
-    expect(link.deepLink).toBe('https://tesla.com/_ak/api.voltflow.kr');
+    expect(link.deepLink).toBe('https://tesla.com/_ak/voltflow.co.kr');
     expect(link.deepLink.includes('?')).toBe(false);
-    expect(link.publicKeyUrl).toBe('https://api.voltflow.kr/.well-known/appspecific/com.tesla.3p.public-key.pem');
+    expect(link.publicKeyUrl).toBe('https://voltflow.co.kr/.well-known/appspecific/com.tesla.3p.public-key.pem');
     expect(link.commandsIssued).toBe(false);
     expect(link.instructions.toLowerCase()).toContain('near the car');
     expect(transport.calls).toHaveLength(0);
@@ -112,7 +112,7 @@ describe('Virtual Key pairing and fleet telemetry config', () => {
       config: { hostname: string; ca: string; fields: Record<string, unknown> };
     };
     expect(body.vins).toEqual([VEHICLE_REF]);
-    expect(body.config.hostname).toBe('telemetry.voltflow.kr');
+    expect(body.config.hostname).toBe('telemetry.voltflow.co.kr');
     expect(body.config.ca).toBe('TEST-CA-PLACEHOLDER\n');
     expect(body.config.fields.PedalPosition).toBeUndefined();
     expect(Object.keys(VOLTFLOW_TELEMETRY_FIELDS)).toContain('Gear');

@@ -1,6 +1,6 @@
 # 05. Tesla live integration 런북
 
-이 문서는 `docs/02`의 OAuth, Virtual Key, Fleet Telemetry 설계를 코드로 올린 **스캐폴딩**의 운영 절차다. `voltflow.kr`은 아직 등록되지 않았다. 호스트는 환경 변수로만 바꾸고, 기본값은 설계상의 `api.voltflow.kr` / `telemetry.voltflow.kr`이다.
+이 문서는 `docs/02`의 OAuth, Virtual Key, Fleet Telemetry 설계를 코드로 올린 **스캐폴딩**의 운영 절차다. 공개 키와 `/auth/callback`은 `voltflow.co.kr`에서 Cloudflare Worker(`infra/cloudflare`)가 제공하고, API는 `api.voltflow.co.kr`에 둔다. 호스트는 환경 변수로만 바꾸고, 기본값은 `voltflow.co.kr` / `telemetry.voltflow.co.kr`이다.
 
 ## 1. 지금 되는 것
 
@@ -17,11 +17,10 @@
 ## 2. 아직 하지 않은 것
 
 - Tesla Developer 앱을 등록하지 않았다. 클라이언트 ID/시크릿은 placeholder다.
-- 도메인을 구매하거나 DNS를 연결하지 않았다.
 - 파트너 등록 API를 실제로 호출하지 않는다. 스크립트 기본값은 dry-run이다.
 - 실제 차량과 Virtual Key를 페어링하지 않는다. 차량 명령(`wake_up`, `signed_command`, 문/트렁크/공조)을 보내지 않는다.
 - 실제 VIN으로 `fleet_telemetry_config`를 보내지 않는다. 응답 본문에도 vehicle ref와 access token을 넣지 않는다.
-- Fleet Telemetry mTLS 인증서를 발급하지 않았다. 차가 `telemetry.voltflow.kr:443`으로 접속하는 단계는 인증서와 공개 호스트가 생긴 뒤다.
+- Fleet Telemetry mTLS 인증서를 발급하지 않았다. 차가 `telemetry.voltflow.co.kr`로 접속하는 단계는 인증서를 발급한 뒤다.
 - 차량 목록 동기화(`GET /api/1/vehicles`)는 OAuth 연결 직후와 `POST /api/v1/vehicles/sync`에서 실행된다(라이브 플래그가 켜져 있을 때만). 다른 사용자 계정이 가진 VIN이 들어오면 중고 거래로 보고 이전 소유자의 행을 `VIN#retired:<id>`로 보관한다. 이때 규칙은 끄고 임시 키는 회수한다.
 - access token 자동 갱신은 `TeslaTokenRefreshWorker`가 한다(`TESLA_TOKEN_REFRESH_WORKER_ENABLED`, 기본 꺼짐). 만료 60분 전 계정을 갱신한다.
 - 한국형 요금 정산 워커(`ChargeSettlementWorker`)는 기본값이 꺼짐이다. `CHARGE_SETTLEMENT_WORKER_ENABLED=true`로 켜면 `CHARGE_SETTLEMENT_INTERVAL_MS`(기본 5000ms, 즉 5초)마다 `total_cost_krw`가 비어 있는 종료된 충전을 폴링해 정산한다. 세션 종료 이벤트에 반응하지 않고 폴링하므로 재시작·장애 중 끝난 충전도 다음 주기에 정산된다. 정산은 `TESLA_PERSISTENCE=postgres`일 때만 동작한다. 위치/요금표를 못 찾으면 전국 평균 placeholder 요금으로 계산하고 `needsReview`로 표시한다.
@@ -81,7 +80,7 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/v1/vehicles/dem
 ## 4. 공개 키와 파트너 등록
 
 1. `openssl ecparam -name prime256v1`로 만든 공개 키를 `https://<TESLA_DOMAIN>/.well-known/appspecific/com.tesla.3p.public-key.pem`에서 HTTPS로 제공한다. 개인 키는 AWS KMS 또는 Secrets Manager에 두고 `vehicle-command-proxy`의 `-key-file`로만 마운트한다.
-2. Tesla Developer Portal에서 앱을 만들고 Redirect URI를 `TESLA_REDIRECT_URI`와 같게 맞춘다. 설계 기본값은 `https://api.voltflow.kr/api/v1/auth/tesla/callback`이다.
+2. Tesla Developer Portal에서 앱을 만들고 Redirect URI를 `TESLA_REDIRECT_URI`와 같게 맞춘다. 기본값은 `https://voltflow.co.kr/auth/callback`이다.
 3. 파트너 등록은 사람이 직접 실행한다.
 
 ```bash

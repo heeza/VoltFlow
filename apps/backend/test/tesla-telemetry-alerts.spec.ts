@@ -253,7 +253,7 @@ describe('Fleet telemetry alert records', () => {
 
   it('asks the vehicle for every alert audience and subscribes to every record topic', () => {
     const vehicleConfig = buildFleetTelemetryConfig({
-      telemetryHost: 'telemetry.voltflow.kr',
+      telemetryHost: 'telemetry.voltflow.co.kr',
       telemetryPort: 443,
       telemetryCaPem: null,
     });

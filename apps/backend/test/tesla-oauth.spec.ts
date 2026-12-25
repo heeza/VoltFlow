@@ -43,8 +43,8 @@ function testConfig(overrides: NodeJS.ProcessEnv = {}) {
     NODE_ENV: 'test',
     TESLA_CLIENT_ID: 'test-client-id',
     TESLA_CLIENT_SECRET: 'test-client-secret',
-    TESLA_REDIRECT_URI: 'https://api.voltflow.kr/api/v1/auth/tesla/callback',
-    TESLA_DOMAIN: 'api.voltflow.kr',
+    TESLA_REDIRECT_URI: 'https://voltflow.co.kr/auth/callback',
+    TESLA_DOMAIN: 'voltflow.co.kr',
     TESLA_FLEET_API_ENABLED: 'false',
     TOKEN_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
     ...overrides,
@@ -77,7 +77,7 @@ describe('Tesla OAuth PKCE and token encryption', () => {
     expect(url.searchParams.get('scope')).toBe(TESLA_USER_SCOPE_STRING);
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
     expect(url.searchParams.get('code_challenge')).toBe(pkceS256Challenge(saved.codeVerifier));
-    expect(url.searchParams.get('redirect_uri')).toBe('https://api.voltflow.kr/api/v1/auth/tesla/callback');
+    expect(url.searchParams.get('redirect_uri')).toBe('https://voltflow.co.kr/auth/callback');
     expect(url.searchParams.has('client_secret')).toBe(false);
     expect(url.searchParams.has('code_verifier')).toBe(false);
     expect(start.authorizationUrl.includes(saved.codeVerifier)).toBe(false);
@@ -113,7 +113,7 @@ describe('Tesla OAuth PKCE and token encryption', () => {
     expect(connected.teslaUserSub).toBe('tesla-subject-test');
     expect(connected.vehiclesSync).toEqual({ attempted: false, reason: 'live_tesla_api_disabled' });
     expect(connected.virtualKey.commandsIssued).toBe(false);
-    expect(connected.virtualKey.deepLink).toBe('https://tesla.com/_ak/api.voltflow.kr');
+    expect(connected.virtualKey.deepLink).toBe('https://tesla.com/_ak/voltflow.co.kr');
     expect(JSON.stringify(connected).includes(ACCESS)).toBe(false);
     expect(JSON.stringify(connected).includes(REFRESH)).toBe(false);
 

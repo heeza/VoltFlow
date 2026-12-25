@@ -55,7 +55,7 @@ npm run start:dev
 
 ## 4. Tesla live integration scaffolding
 
-Tesla 계정 연결, Virtual Key 딥링크, Fleet Telemetry 수신 워커의 뼈대입니다. 도메인 `voltflow.kr`은 아직 등록되지 않았고, 테스트는 Tesla 자격 증명과 실차 없이 통과합니다. 실제 등록·페어링·텔레메트리 수신 절차는 [docs/05-tesla-live-integration-runbook.md](docs/05-tesla-live-integration-runbook.md)에 있습니다.
+Tesla 계정 연결, Virtual Key 딥링크, Fleet Telemetry 수신 워커의 뼈대입니다. 도메인은 `voltflow.co.kr`이고(공개 키와 `/auth/callback`은 `infra/cloudflare`의 Worker가 제공), 테스트는 Tesla 자격 증명과 실차 없이 통과합니다. 실제 등록·페어링·텔레메트리 수신 절차는 [docs/05-tesla-live-integration-runbook.md](docs/05-tesla-live-integration-runbook.md)에 있습니다.
 
 ```bash
 cd apps/backend

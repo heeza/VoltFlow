@@ -22,7 +22,7 @@ const service = new TempKeysService(
     findForDispatch: async () => { throw new Error('Unexpected vehicle lookup'); },
   }),
   new TempKeyRateLimiter(),
-  'https://voltflow.kr',
+  'https://voltflow.co.kr',
   entitlementsFor('PRO'),
 );
 const owner = new TempKeysController(service);
@@ -82,7 +82,7 @@ it.each(['FREE', 'PRO'] as const)('applies the %s temporary-key plan when creati
   const tesla = new TeslaCommandService(loadTeslaConfig({}), {
     request: async () => { throw new Error('Unexpected external request'); },
   }, { findForDispatch: async () => null });
-  const api = new TempKeysController(new TempKeysService(store, tesla, new TempKeyRateLimiter(), 'https://voltflow.kr', entitlementsFor(plan)));
+  const api = new TempKeysController(new TempKeysService(store, tesla, new TempKeyRateLimiter(), 'https://voltflow.co.kr', entitlementsFor(plan)));
   vi.useFakeTimers({ toFake: ['Date'] });
   try {
     vi.setSystemTime(new Date('2026-11-30T14:59:59.999Z'));
@@ -132,7 +132,7 @@ function commandFixture(reply: (request: HttpRequest, index: number) => HttpResp
   }, {
     findForDispatch: async () => ({ vehicleRef: 'hidden-vehicle-ref', accessToken: 'hidden-credential', expiresAt: key.expires_at }),
   });
-  const controller = new PublicTempKeysController(new TempKeysService(store, tesla, new TempKeyRateLimiter(), 'https://voltflow.kr', entitlementsFor('PRO')));
+  const controller = new PublicTempKeysController(new TempKeysService(store, tesla, new TempKeyRateLimiter(), 'https://voltflow.co.kr', entitlementsFor('PRO')));
   const command = (candidate = token, ip = '192.0.2.1') =>
     controller.command(candidate, { command: scope }, { socket: { remoteAddress: ip } });
   return { command, findActive, requests, usage };

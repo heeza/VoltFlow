@@ -99,7 +99,7 @@ VoltFlow는 **Zero-Polling + Fleet Telemetry + BLE First** 구조이므로, 초�
 
 ## 6. 단계별 실행 로드맵 (12주 출시 플랜)
 
-- **1~2주 (인프라 & 인증)**: VPS 서버 임대, 도메인(`voltflow.kr`) 연결, Tesla Developer 앱 등록, 공개 키 호스팅, OAuth 2.0 + Virtual Key 페어링 구현.
+- **1~2주 (인프라 & 인증)**: VPS 서버 임대, 도메인(`voltflow.co.kr`) 연결, Tesla Developer 앱 등록, 공개 키 호스팅, OAuth 2.0 + Virtual Key 페어링 구현.
 - **3~4주 (Telemetry 코어)**: 공식 `fleet-telemetry` + `vehicle-command-proxy` Docker 구축, TimescaleDB 적재, 주행/충전 세션 감지 엔진 구현.
 - **5~6주 (MVP 킬러 기능)**: Flutter 앱 대시보드, **BLE 초고속 제어 위젯(iOS/Android)**, **TMAP/카카오내비 브릿지** 구현.
 - **7~8주 (한국형 충전비 & 알림)**: 국내 충전 사업자 요금 DB 구축, GPS 매칭 정산 대시보드, 미연결·팬텀 드레인 푸시 알림 구현.

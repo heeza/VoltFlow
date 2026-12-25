@@ -13,7 +13,7 @@ import { TempKeysService } from './temp-keys.service';
 
 function loadPublicBaseUrl(raw: string | undefined): string {
   try {
-    const url = new URL(raw?.trim() || 'https://voltflow.kr');
+    const url = new URL(raw?.trim() || 'https://api.voltflow.co.kr');
     if ((url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password && !url.search && !url.hash) {
       return url.href.replace(/\/+$/, '');
     }
