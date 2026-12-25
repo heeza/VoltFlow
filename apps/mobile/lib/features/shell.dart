@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/config.dart';
 import '../core/providers.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
@@ -14,6 +15,7 @@ import 'car/sheets.dart';
 import 'car/share_intent.dart';
 import 'charging/charging_screen.dart';
 import 'drives/drives_screen.dart';
+import 'garage3d/garage_screen.dart';
 import 'push/push_platform.dart';
 
 /// The four tabs. On the car tab the lights go out while the car sleeps.
@@ -65,7 +67,7 @@ class _ShellState extends ConsumerState<Shell> {
     ref.watch(minuteProvider);
     final now = ref.watch(clockProvider)();
     final asleep = ref.watch(vehicleStateProvider.select((s) => s.value?.asleepAt(now) ?? false));
-    final dark = Theme.of(context).brightness == Brightness.dark || (_tab == 0 && asleep);
+    final dark = Theme.of(context).brightness == Brightness.dark || (_tab == 0 && (asleep || AppConfig.garage3d));
     return AnimatedTheme(
       data: garageTheme(dark ? Garage.dark : Garage.light),
       duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 600),
@@ -75,7 +77,7 @@ class _ShellState extends ConsumerState<Shell> {
           value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
           child: Scaffold(
             body: switch (_tab) {
-              0 => const CarScreen(),
+              0 => AppConfig.garage3d ? const GarageScreen() : const CarScreen(),
               1 => const ChargingScreen(),
               2 => const DrivesScreen(),
               _ => const AlertsScreen(),

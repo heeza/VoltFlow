@@ -1,0 +1,23 @@
+// The charging cable: it reaches for the car, then light runs along it.
+material {
+  name: "GarageCable",
+  shading_model: unlit,
+  blending: opaque,
+  parameters: [
+    { name: "reach", type: float, default: 1.0 },
+    { name: "shown", type: float, default: 0.0 },
+    { name: "time", type: float, default: 0.0 },
+  ],
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    float along = GetUV0().y / material_params.reach;
+    if (along > material_params.shown) discard;
+    float sky = clamp(GetWorldNormal().y * 0.5 + 0.5, 0.0, 1.0);
+    float run = fract(along * 3.0 - material_params.time * 0.9);
+    vec3 color = vec3(0.02, 0.028, 0.025) + sky * 0.07;
+    color += vec3(0.10, 1.0, 0.62) * (smoothstep(0.45, 1.0, run) * 1.6 + 0.08) * smoothstep(0.9, 1.1, material_params.shown);
+    material.base_color = vec4(color, 1.0);
+  }
+}

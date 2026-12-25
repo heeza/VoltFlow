@@ -1,0 +1,27 @@
+// Everything solid on the car. A plane sweeps along the car (world z = cut): side 1 keeps what is behind
+// it, side -1 keeps what is in front, so the same material draws the paint and the battery it uncovers.
+material {
+  name: "GarageCar",
+  shading_model: lit,
+  blending: opaque,
+  directional_light: false,
+  parameters: [
+    { name: "color", type: vec3, default: [1.0, 1.0, 1.0] },
+    { name: "emissive", type: vec3, default: [0.0, 0.0, 0.0] },
+    { name: "roughness", type: float, default: 0.5 },
+    { name: "metallic", type: float, default: 0.0 },
+    { name: "cut", type: float, default: 9.0 },
+    { name: "side", type: float, default: 1.0 },
+  ],
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    highp float behind = (material_params.cut - GetWorldPosition().z) * material_params.side;
+    if (behind < 0.0) discard;
+    material.base_color = vec4(material_params.color, 1.0);
+    material.roughness = material_params.roughness;
+    material.metallic = material_params.metallic;
+    material.emissive = material_params.emissive + vec3(0.12, 1.6, 0.85) * exp(-behind * 26.0);
+  }
+}

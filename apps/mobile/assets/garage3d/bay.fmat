@@ -1,0 +1,37 @@
+// The green paint of the bay. Its height is the charge, and its edge moves like liquid.
+material {
+  name: "GarageBay",
+  shading_model: unlit,
+  blending: alpha,
+  depth_layer: 1,
+  render_order: 0,
+  parameters: [
+    { name: "fill", type: float, default: 0.0 },
+    { name: "light", type: float, default: 0.0 },
+    { name: "time", type: float, default: 0.0 },
+    { name: "pulse", type: float, default: 0.0 },
+    { name: "goal", type: float, default: 0.0 },
+    { name: "glow", type: float, default: 0.0 },
+  ],
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    vec2 uv = GetUV0();
+    float t = material_params.time;
+    float wave = 0.0035 * sin(uv.x * 17.0 + t * 1.6) + 0.0025 * sin(uv.x * 31.0 - t * 2.3);
+    float edge = uv.y - (1.0 - material_params.fill) - wave;
+    float a = smoothstep(-0.002, 0.003, edge);
+    vec3 paint = vec3(0.0, 0.2423, 0.0953);
+    vec3 color = paint * (0.22 + 0.80 * material_params.light) + paint * material_params.glow * (0.5 + 0.5 * uv.y);
+    color += vec3(0.25, 1.0, 0.68) * exp(-abs(edge) * 46.0) * (0.10 + 0.65 * material_params.glow + material_params.pulse * 0.9);
+    float run = fract(t * 0.33);
+    float at = (edge - run * material_params.fill) * 16.0;
+    color += vec3(0.1, 0.9, 0.55) * material_params.glow * 0.35 * exp(-at * at);
+    // Up to the goal the bay is only primed, in slanted strokes.
+    float ahead = smoothstep(-0.002, 0.003, uv.y - (1.0 - material_params.goal)) * (1.0 - a);
+    float stroke = smoothstep(0.42, 0.5, abs(fract((uv.x * 0.52 + uv.y) * 11.0 - t * 0.25) - 0.5));
+    color = mix(color, paint * 1.1, ahead);
+    material.base_color = vec4(color, max(a * 0.93, ahead * (0.10 + 0.30 * stroke)));
+  }
+}

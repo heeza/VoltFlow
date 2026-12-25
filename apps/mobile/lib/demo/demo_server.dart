@@ -243,7 +243,7 @@ class DemoServer extends http.BaseClient {
       ('PATCH', ['charges', final id, 'tariff']) => _reprice(id, body),
       ('GET', ['vehicles']) => _ok([
           if (_connected)
-            {'id': 'car', 'displayName': '모델 Y', 'modelCode': 'modely', 'virtualKeyPaired': _approved, 'telemetryEnabled': _approved},
+            {'id': 'car', 'displayName': '모델 Y', 'modelCode': 'modely', 'batteryCapacityKwh': 78.4, 'virtualKeyPaired': _approved, 'telemetryEnabled': _approved},
         ]),
       (_, ['vehicles', 'car', ...final rest]) => _vehicle(method, rest, query, body),
       // Signing out, syncing, registering a phone: nothing to show for them here.

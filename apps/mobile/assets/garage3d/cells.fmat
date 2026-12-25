@@ -1,0 +1,32 @@
+// The battery cells: lit from the rear forward up to the charge, dull at the front where capacity is gone.
+material {
+  name: "GarageCells",
+  shading_model: lit,
+  blending: opaque,
+  directional_light: false,
+  parameters: [
+    { name: "cut", type: float, default: 9.0 },
+    { name: "rows", type: float, default: 0.0 },
+    { name: "lost", type: float, default: 0.0 },
+    { name: "time", type: float, default: 0.0 },
+  ],
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    highp vec3 p = GetWorldPosition();
+    if (p.z < material_params.cut) discard;
+    // Row 0 is behind the front wheels; column 0 is on the left.
+    float row = floor((1.128 - p.z + 0.064) / 0.128);
+    float column = floor((p.x + 0.675) / 0.225);
+    float from_rear = 17.0 - row;
+    float on = clamp(material_params.rows - from_rear, 0.0, 1.0);
+    float wave = 0.78 + 0.22 * sin(material_params.time * 2.2 - from_rear * 0.55 + column * 0.3);
+    vec3 color = mix(vec3(0.008, 0.015, 0.012), vec3(0.005, 0.42, 0.17), on * wave);
+    if (row * 6.0 + column < material_params.lost) color = vec3(0.10, 0.042, 0.008);
+    material.base_color = vec4(color, 1.0);
+    material.roughness = 0.28;
+    material.metallic = 0.05;
+    material.emissive = color * 0.75;
+  }
+}

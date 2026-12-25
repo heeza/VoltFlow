@@ -10,6 +10,12 @@ abstract final class AppConfig {
   /// The trial build: a made-up car and no server.
   static const demo = bool.fromEnvironment('DEMO');
 
+  /// The 3D garage as the first screen. False goes back to the flat one.
+  static const garage3d = bool.fromEnvironment('GARAGE3D', defaultValue: true);
+
+  /// Prints how long the frames of the 3D garage take.
+  static const frameLog = bool.fromEnvironment('FRAME_LOG');
+
   /// The server has both pages; set these only to use another address.
   static const termsUrl = String.fromEnvironment('TERMS_URL', defaultValue: '$apiOrigin/terms');
   static const privacyUrl = String.fromEnvironment('PRIVACY_URL', defaultValue: '$apiOrigin/privacy');

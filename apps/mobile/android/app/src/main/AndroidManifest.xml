@@ -6,6 +6,8 @@
         android:allowBackup="false"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <!-- The 3D garage draws with Flutter GPU. -->
+        <meta-data android:name="io.flutter.embedding.android.EnableFlutterGPU" android:value="true"/>
         <activity
             android:name=".MainActivity"
             android:exported="true"

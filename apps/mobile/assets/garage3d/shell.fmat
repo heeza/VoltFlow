@@ -1,0 +1,22 @@
+// What is left of a part once the scan has passed: a rim of light.
+material {
+  name: "GarageShell",
+  shading_model: unlit,
+  blending: additive,
+  render_order: 4,
+  parameters: [
+    { name: "cut", type: float, default: 9.0 },
+    { name: "strength", type: float, default: 1.0 },
+  ],
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    highp float past = GetWorldPosition().z - material_params.cut;
+    if (past < 0.0) discard;
+    float rim = 1.0 - abs(dot(normalize(GetWorldNormal()), GetViewDirection()));
+    float edge = exp(-past * 9.0);
+    float glow = (0.012 + 0.34 * rim * rim * rim + edge * 0.10) * material_params.strength;
+    material.base_color = vec4(vec3(0.24, 0.92, 0.58) * glow, 1.0);
+  }
+}

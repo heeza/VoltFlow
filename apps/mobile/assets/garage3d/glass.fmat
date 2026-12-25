@@ -1,0 +1,19 @@
+material {
+  name: "GarageGlass",
+  shading_model: lit,
+  blending: alpha,
+  directional_light: false,
+  render_order: 3,
+  parameters: [
+    { name: "cut", type: float, default: 9.0 },
+  ],
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    if (GetWorldPosition().z > material_params.cut) discard;
+    material.base_color = vec4(0.002, 0.0033, 0.003, 0.80);
+    material.roughness = 0.03;
+    material.metallic = 0.0;
+  }
+}

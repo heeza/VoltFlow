@@ -1,0 +1,17 @@
+// The dark inside of the bodywork, seen through a wheel arch or a panel gap.
+material {
+  name: "GarageInside",
+  shading_model: unlit,
+  blending: opaque,
+  culling: front,
+  parameters: [
+    { name: "cut", type: float, default: 9.0 },
+  ],
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    if (GetWorldPosition().z > material_params.cut) discard;
+    material.base_color = vec4(0.002, 0.003, 0.0026, 1.0);
+  }
+}

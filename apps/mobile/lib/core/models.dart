@@ -25,12 +25,14 @@ class Vehicle {
       : id = j['id'] as String,
         displayName = j['displayName'] as String?,
         modelCode = j['modelCode'] as String?,
+        batteryCapacityKwh = _num(j['batteryCapacityKwh']),
         virtualKeyPaired = j['virtualKeyPaired'] == true,
         telemetryEnabled = j['telemetryEnabled'] == true;
 
   final String id;
   final String? displayName;
   final String? modelCode;
+  final double? batteryCapacityKwh;
   final bool virtualKeyPaired;
   final bool telemetryEnabled;
 
