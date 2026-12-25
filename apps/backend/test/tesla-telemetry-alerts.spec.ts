@@ -256,7 +256,7 @@ describe('Fleet telemetry alert records', () => {
     const vehicleConfig = buildFleetTelemetryConfig({
       telemetryHost: 'telemetry.voltflow.co.kr',
       telemetryPort: 443,
-      telemetryCaPem: null,
+      telemetryCaPem: 'TEST-CA-PLACEHOLDER',
     });
     expect(vehicleConfig.alert_types).toEqual(['customer', 'service', 'service-fix']);
     expect(loadTeslaConfig({ NODE_ENV: 'test' }).telemetryPubSubPattern).toBe('voltflow_*');

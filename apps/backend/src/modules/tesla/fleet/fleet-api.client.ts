@@ -65,16 +65,17 @@ export class FleetTelemetryClient {
     let response;
     try {
       response = await this.transport.request(request);
-    } catch {
+    } catch (error) {
+      console.error('fleet_telemetry_config_failed', { error: causeCode(error) });
       return { dispatched: true, teslaAccepted: false, reason: 'fleet_telemetry_config_failed' };
     }
-    const accepted = response.status >= 200 && response.status < 300;
-    return {
-      dispatched: true,
-      teslaAccepted: accepted,
-      status: response.status,
-      reason: accepted ? undefined : 'fleet_telemetry_config_rejected',
-    };
+    const { status, body } = response;
+    const ok = status >= 200 && status < 300;
+    // Tesla answers 200 and lists the car as skipped when, for one, the key is not on it.
+    const skipped = ok ? skippedReason(body) : undefined;
+    if (ok && !skipped) return { dispatched: true, teslaAccepted: true, status };
+    console.error('fleet_telemetry_config_rejected', { status, skipped, detail: ok ? undefined : maskDetail(body, input) });
+    return { dispatched: true, teslaAccepted: false, status, reason: skipped ?? 'fleet_telemetry_config_rejected' };
   }
   /** Stops the car's stream. It needs no signature, so it goes to Tesla directly. A missing config is as good as a removed one. */
   async remove(input: { accessToken: string; vehicleRef: string }): Promise<FleetTelemetryConfigureResult> {
@@ -91,4 +92,26 @@ export class FleetTelemetryClient {
       return { dispatched: true, teslaAccepted: false, reason: 'fleet_telemetry_config_failed' };
     }
   }
+}
+
+function skippedReason(body: string): string | undefined {
+  try {
+    const skipped = JSON.parse(body)?.response?.skipped_vehicles ?? {};
+    return Object.keys(skipped).find((reason) => Array.isArray(skipped[reason]) && skipped[reason].length > 0);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Tesla's explanation without the car or the token it may repeat. */
+function maskDetail(body: string, input: FleetTelemetryConfigureInput): string {
+  return [input.accessToken, ...input.vehicleRefs]
+    .reduce((text, secret) => text.replaceAll(secret, '***'), body)
+    .replace(/\b[A-HJ-NPR-Z0-9]{17}\b/g, '***')
+    .slice(0, 300);
+}
+
+function causeCode(error: unknown): string {
+  const cause = (error as { cause?: { code?: unknown } } | null)?.cause?.code;
+  return typeof cause === 'string' ? cause : 'unknown';
 }

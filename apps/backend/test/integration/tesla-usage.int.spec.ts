@@ -201,8 +201,10 @@ describe.skipIf(!reachable)('Tesla usage, trial and limits against Postgres', ()
   });
 
   it('asks again only hours later after Tesla refused a config', async () => {
-    teslaStatus = 403;
     await keys.enableTelemetry(vehicleId, true);
+    await endTrial();
+    teslaStatus = 403;
+    await keys.syncOwner(userId);
     expect(await usage.outdatedConfigs()).not.toContain(vehicleId);
     await pool.query(`UPDATE vehicles SET telemetry_config_failed_at = now() - interval '7 hours' WHERE id = $1`, [vehicleId]);
     expect(await usage.outdatedConfigs()).toContain(vehicleId);

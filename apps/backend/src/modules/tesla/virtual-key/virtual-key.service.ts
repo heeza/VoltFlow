@@ -89,10 +89,8 @@ export class VirtualKeyService {
       };
     }
 
-    await this.flags.markVirtualKeyPaired(vehicleId);
-    await this.flags.markTelemetryEnabled(vehicleId);
-
     if (!this.config.fleetApiEnabled) {
+      await this.markApproved(vehicleId);
       return {
         ...base,
         virtualKeyPairedLocally: true,
@@ -107,8 +105,8 @@ export class VirtualKeyService {
     if (found === 'expired') {
       return {
         ...base,
-        virtualKeyPairedLocally: true,
-        telemetryEnabledLocally: true,
+        virtualKeyPairedLocally: false,
+        telemetryEnabledLocally: false,
         telemetryDispatched: false,
         teslaAccepted: false,
         reason: 'access_token_expired',
@@ -117,8 +115,8 @@ export class VirtualKeyService {
     if (!found) {
       return {
         ...base,
-        virtualKeyPairedLocally: true,
-        telemetryEnabledLocally: true,
+        virtualKeyPairedLocally: false,
+        telemetryEnabledLocally: false,
         telemetryDispatched: false,
         teslaAccepted: false,
         reason: 'vehicle_ref_not_stored',
@@ -132,22 +130,29 @@ export class VirtualKeyService {
     if (refused) {
       return {
         ...base,
-        virtualKeyPairedLocally: true,
-        telemetryEnabledLocally: true,
+        virtualKeyPairedLocally: false,
+        telemetryEnabledLocally: false,
         telemetryDispatched: false,
         teslaAccepted: false,
         reason: refused,
       };
     }
     const dispatch = await this.dispatch(vehicleId, found, mode);
+    // Only Tesla knows whether the key is on the car. Marked too early, the app would hide the way to try again.
+    if (dispatch.teslaAccepted) await this.markApproved(vehicleId);
     return {
       ...base,
-      virtualKeyPairedLocally: true,
-      telemetryEnabledLocally: true,
+      virtualKeyPairedLocally: dispatch.teslaAccepted,
+      telemetryEnabledLocally: dispatch.teslaAccepted,
       telemetryDispatched: dispatch.dispatched,
       teslaAccepted: dispatch.teslaAccepted,
       reason: dispatch.reason ?? (dispatch.teslaAccepted ? 'tesla_accepted_config' : 'fleet_telemetry_config_rejected'),
     };
+  }
+
+  private async markApproved(vehicleId: string): Promise<void> {
+    await this.flags.markVirtualKeyPaired(vehicleId);
+    await this.flags.markTelemetryEnabled(vehicleId);
   }
 
   get live(): boolean {
