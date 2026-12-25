@@ -8,6 +8,11 @@ WHERE a.user_id = $1
 ORDER BY v.created_at ASC
 `.trim();
 
+/** The VIN does not tell every Model Y L from a Model Y, so the owner may switch between those two only. */
+export const SET_MODEL_Y_VARIANT_SQL = `
+UPDATE vehicles SET model_code = $2 WHERE id = $1 AND model_code IN ('Y', 'Y L') RETURNING model_code
+`.trim();
+
 export const LOAD_VEHICLE_SQL = `
 SELECT id, vin, display_name, current_state, last_seen_at, ble_local_name,
        vehicle_location_allowed(id) AS location_allowed

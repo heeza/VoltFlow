@@ -88,6 +88,7 @@ describe('Nominal capacity', () => {
     expect(resolveNominalCapacityKwh(82.5, '3', 'P')).toBe(82.5);
     expect(resolveNominalCapacityKwh(null, '3', 'lr')).toBe(78);
     expect(resolveNominalCapacityKwh(null, 'Y', null)).toBeNull();
+    expect(resolveNominalCapacityKwh(null, 'Y L', null)).toBe(88.2);
     expect(resolveNominalCapacityKwh(null, 'S', 'P')).toBeNull();
   });
 });
