@@ -29,14 +29,13 @@ export interface SohEstimate {
 /**
  * Approximations of the Korean-market packs, used only when vehicles.battery_capacity_kwh
  * is unknown. They are rounded nameplate figures, not per-VIN data: replace them with a
- * per-model table once Tesla or the owner supplies the real pack size.
+ * per-model table once Tesla or the owner supplies the real pack size. The model alone is not
+ * enough: judging a Long Range pack by the Standard Range size would report over 120% health.
  */
 export const NOMINAL_CAPACITY_KWH_BY_MODEL: Record<string, number> = {
-  '3': 60,
   '3:SR': 60,
   '3:LR': 78,
   '3:P': 82,
-  Y: 60,
   'Y:SR': 60,
   'Y:LR': 78,
   'Y:P': 82,
@@ -50,7 +49,7 @@ export function resolveNominalCapacityKwh(
   if (vehicleCapacityKwh != null && vehicleCapacityKwh > 0) return vehicleCapacityKwh;
   const model = modelCode?.trim().toUpperCase() ?? '';
   const trim = trimBadging?.trim().toUpperCase() ?? '';
-  return NOMINAL_CAPACITY_KWH_BY_MODEL[`${model}:${trim}`] ?? NOMINAL_CAPACITY_KWH_BY_MODEL[model] ?? null;
+  return NOMINAL_CAPACITY_KWH_BY_MODEL[`${model}:${trim}`] ?? null;
 }
 
 export function median(values: number[]): number | null {

@@ -34,7 +34,7 @@ class Vehicle {
   final bool virtualKeyPaired;
   final bool telemetryEnabled;
 
-  String get name => displayName ?? modelCode ?? '내 차';
+  String get name => displayName ?? (modelCode == null ? '내 차' : '모델 $modelCode');
 }
 
 class VehicleState {

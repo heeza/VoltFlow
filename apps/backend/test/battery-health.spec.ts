@@ -87,7 +87,7 @@ describe('Nominal capacity', () => {
   it('prefers the vehicle value and falls back to the approximate model table', () => {
     expect(resolveNominalCapacityKwh(82.5, '3', 'P')).toBe(82.5);
     expect(resolveNominalCapacityKwh(null, '3', 'lr')).toBe(78);
-    expect(resolveNominalCapacityKwh(null, 'Y', null)).toBe(60);
+    expect(resolveNominalCapacityKwh(null, 'Y', null)).toBeNull();
     expect(resolveNominalCapacityKwh(null, 'S', 'P')).toBeNull();
   });
 });

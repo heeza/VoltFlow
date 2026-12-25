@@ -54,7 +54,7 @@ ORDER BY v.id LIMIT 200`;
 
 /** Newest hours first. $1 = user id, $2 = before this hour (nullable), $3 = limit. */
 export const LIST_USE_LOG_SQL = `
-SELECT l.kind, l.vehicle_id AS "vehicleId", COALESCE(v.display_name, v.model_code) AS "vehicleName",
+SELECT l.kind, l.vehicle_id AS "vehicleId", COALESCE(v.display_name, '모델 ' || v.model_code) AS "vehicleName",
        l.hour, l.first_at AS "firstAt", l.last_at AS "lastAt"
 FROM location_use_log l JOIN vehicles v ON v.id = l.vehicle_id
 WHERE l.user_id = $1 AND ($2::timestamptz IS NULL OR l.hour < $2)

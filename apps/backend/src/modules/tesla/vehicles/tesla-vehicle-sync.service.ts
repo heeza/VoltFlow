@@ -32,12 +32,14 @@ WHERE vehicle_id IN (SELECT id FROM retired) AND revoked_at IS NULL
 
 /** Tesla returned this VIN for this account's token; the same user re-linking keeps the row. */
 export const UPSERT_SYNCED_VEHICLE_SQL = `
-INSERT INTO vehicles (tesla_account_id, vin, tesla_vehicle_id, display_name)
-VALUES ($1, $2, $3, $4)
+INSERT INTO vehicles (tesla_account_id, vin, tesla_vehicle_id, display_name, model_code, model_year)
+VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (vin) DO UPDATE SET
   tesla_account_id = EXCLUDED.tesla_account_id,
   tesla_vehicle_id = EXCLUDED.tesla_vehicle_id,
-  display_name = COALESCE(EXCLUDED.display_name, vehicles.display_name)
+  display_name = COALESCE(EXCLUDED.display_name, vehicles.display_name),
+  model_code = COALESCE(EXCLUDED.model_code, vehicles.model_code),
+  model_year = COALESCE(EXCLUDED.model_year, vehicles.model_year)
 RETURNING id
 `.trim();
 
@@ -46,12 +48,14 @@ RETURNING id
  * created or refreshed when no other user holds the VIN.
  */
 export const UPSERT_DRIVER_VEHICLE_SQL = `
-INSERT INTO vehicles (tesla_account_id, vin, tesla_vehicle_id, display_name)
-VALUES ($1, $2, $3, $4)
+INSERT INTO vehicles (tesla_account_id, vin, tesla_vehicle_id, display_name, model_code, model_year)
+VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (vin) DO UPDATE SET
   tesla_account_id = EXCLUDED.tesla_account_id,
   tesla_vehicle_id = EXCLUDED.tesla_vehicle_id,
-  display_name = COALESCE(EXCLUDED.display_name, vehicles.display_name)
+  display_name = COALESCE(EXCLUDED.display_name, vehicles.display_name),
+  model_code = COALESCE(EXCLUDED.model_code, vehicles.model_code),
+  model_year = COALESCE(EXCLUDED.model_year, vehicles.model_year)
 WHERE vehicles.tesla_account_id IN (
   SELECT id FROM tesla_accounts WHERE user_id = (SELECT user_id FROM tesla_accounts WHERE id = $1)
 )
@@ -72,6 +76,18 @@ export type VehicleSyncResult =
   | { attempted: true; synced: number; vehicleIds: string[] }
   | { attempted: false; reason: 'live_tesla_api_disabled' | 'postgres_required' | 'tesla_account_not_found' | 'token_encryption_key_missing' }
   | { attempted: true; synced: 0; vehicleIds: []; reason: 'tesla_token_expired' | 'tesla_request_failed' | 'tesla_rejected' };
+
+/** Position 10 of a VIN: 2017 is H. I, O, Q, U, Z and 0 are never used. */
+const VIN_YEARS = 'HJKLMNPRSTVWXY';
+
+/** Model (4th character) and model year (10th) of a Tesla VIN. The list API has neither. The trim is not in the VIN. */
+export function decodeTeslaVin(vin: string): { modelCode: string | null; modelYear: number | null } {
+  const year = VIN_YEARS.indexOf(vin[9]);
+  return {
+    modelCode: /^[S3XYC]$/.test(vin[3]) ? vin[3] : null,
+    modelYear: year < 0 ? null : 2017 + year,
+  };
+}
 
 /** Parse `GET /api/1/vehicles`. Rows without a valid VIN or numeric id are skipped, never guessed. */
 export function parseVehicleList(raw: string): TeslaListedVehicle[] {
@@ -152,7 +168,8 @@ export class TeslaVehicleSyncService {
 
   /** Null when a shared driver lists a car another user owns. */
   private async saveVehicle(accountId: string, vehicle: TeslaListedVehicle): Promise<string | null> {
-    const params = [accountId, vehicle.vin, vehicle.teslaVehicleId, vehicle.displayName];
+    const { modelCode, modelYear } = decodeTeslaVin(vehicle.vin);
+    const params = [accountId, vehicle.vin, vehicle.teslaVehicleId, vehicle.displayName, modelCode, modelYear];
     if (!vehicle.isOwner) {
       const saved = await this.pool!.query(UPSERT_DRIVER_VEHICLE_SQL, params);
       return saved.rows[0] ? String(saved.rows[0].id) : null;
