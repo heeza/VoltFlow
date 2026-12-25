@@ -8,7 +8,7 @@ export interface TelemetryFieldConfig {
 export interface FleetTelemetryConfig {
   hostname: string;
   port: number;
-  ca: string | null;
+  ca: string;
   fields: Record<string, TelemetryFieldConfig>;
   alert_types: string[];
 }

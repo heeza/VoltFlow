@@ -1,5 +1,5 @@
-import { randomBytes } from 'crypto';
-import { describe, expect, it } from 'vitest';
+import { randomBytes, X509Certificate } from 'crypto';
+import { describe, expect, it, vi } from 'vitest';
 import { encryptToken } from '../src/modules/tesla/crypto/token-cipher';
 import { FleetTelemetryClient } from '../src/modules/tesla/fleet/fleet-api.client';
 import { buildFleetTelemetryConfig, VOLTFLOW_TELEMETRY_FIELDS } from '../src/modules/tesla/fleet/fleet-telemetry-config';
@@ -183,5 +183,37 @@ describe('Virtual Key pairing and fleet telemetry config', () => {
     expect(sent()).not.toContain('Location');
     expect(sent()).toContain('BatteryLevel');
     expect(flags.location.get(VEHICLE_ID)).toBe(false);
+  });
+
+  it('sends the Let\'s Encrypt roots unless another certificate is configured', () => {
+    const { ca } = buildFleetTelemetryConfig(config(), false);
+    const roots = ca.match(/-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----/g) ?? [];
+    expect(roots.map((pem) => new X509Certificate(pem).subject).join()).toMatch(/ISRG Root X1.*ISRG Root X2/s);
+  });
+
+  it('leaves the car unapproved and names the reason when Tesla does not take the config', async () => {
+    const live = config({ TESLA_FLEET_API_ENABLED: 'true' });
+    const lookup: VehicleCredentialLookup = {
+      findForDispatch: async () => ({ vehicleRef: VEHICLE_REF, accessToken: ACCESS, expiresAt: new Date(), locationAllowed: true }),
+    };
+    const flags = new MemoryVehicleFlagStore();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const answer = async (status: number, body: string) =>
+      new VirtualKeyService(live, new FleetTelemetryClient(live, { request: async () => ({ status, body }) }), flags, lookup)
+        .enableTelemetry(VEHICLE_ID, true);
+
+    const skipped = JSON.stringify({ response: { updated_vehicles: 0, skipped_vehicles: { missing_key: [VEHICLE_REF], max_configs: [] } } });
+    expect(await answer(200, skipped)).toMatchObject({ teslaAccepted: false, virtualKeyPairedLocally: false, reason: 'missing_key' });
+    expect(await answer(400, `{"error":"ca is not a valid PEM","vin":"${VEHICLE_REF}"}`)).toMatchObject({
+      teslaAccepted: false, reason: 'fleet_telemetry_config_rejected',
+    });
+    expect(flags.isPaired(VEHICLE_ID)).toBe(false);
+    expect(JSON.stringify(log.mock.calls)).toContain('ca is not a valid PEM');
+    expect(JSON.stringify(log.mock.calls)).not.toContain(VEHICLE_REF);
+    log.mockRestore();
+
+    const accepted = JSON.stringify({ response: { updated_vehicles: 1, skipped_vehicles: { missing_key: [] } } });
+    expect(await answer(200, accepted)).toMatchObject({ teslaAccepted: true, virtualKeyPairedLocally: true });
+    expect(flags.isPaired(VEHICLE_ID)).toBe(true);
   });
 });

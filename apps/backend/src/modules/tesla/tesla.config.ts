@@ -1,4 +1,6 @@
+import { X509Certificate } from 'crypto';
 import { readFileSync } from 'fs';
+import { rootCertificates } from 'tls';
 import {
   TESLA_AUTHORIZE_URL_DEFAULT,
   TESLA_COMMAND_PROXY_URL_DEFAULT,
@@ -39,7 +41,7 @@ export interface TeslaConfig {
   oauthStateStore: TeslaStateStore;
   telemetryHost: string;
   telemetryPort: number;
-  telemetryCaPem: string | null;
+  telemetryCaPem: string;
   tokenEncryptionKey: Buffer | null;
   telemetryWorkerEnabled: boolean;
   telemetryStreamKey: string;
@@ -115,7 +117,7 @@ export function loadTeslaConfig(env: NodeJS.ProcessEnv): TeslaConfig {
     oauthStateStore,
     telemetryHost: hostname(env.TESLA_TELEMETRY_HOST?.trim() || TESLA_TELEMETRY_HOST_DEFAULT),
     telemetryPort: port(env.TESLA_TELEMETRY_PORT, 443),
-    telemetryCaPem: loadOptionalCertificate(env),
+    telemetryCaPem: loadTelemetryCa(env),
     tokenEncryptionKey: parseTokenEncryptionKey(env.TOKEN_ENCRYPTION_KEY, nodeEnv),
     telemetryWorkerEnabled,
     telemetryStreamKey: env.TELEMETRY_STREAM_KEY?.trim() || TESLA_STREAM_KEY_DEFAULT,
@@ -143,7 +145,15 @@ export function parseTokenEncryptionKey(raw: string | undefined, nodeEnv: string
   return Buffer.from(hex, 'hex');
 }
 
-function loadOptionalCertificate(env: NodeJS.ProcessEnv): string | null {
+/**
+ * Tesla refuses a config without `ca`, and the car trusts only what is in it. The telemetry server's
+ * certificate comes from Let's Encrypt (infra/production), whose roots outlive each renewed certificate.
+ */
+const LETS_ENCRYPT_ROOTS = `${rootCertificates
+  .filter((pem) => new X509Certificate(pem).subject.includes('O=Internet Security Research Group'))
+  .join('\n')}\n`;
+
+function loadTelemetryCa(env: NodeJS.ProcessEnv): string {
   const fromEnv = emptyToNull(env.TESLA_TELEMETRY_CA_PEM);
   const path = emptyToNull(env.TESLA_TELEMETRY_CA_PATH);
   let raw = fromEnv;
@@ -154,7 +164,7 @@ function loadOptionalCertificate(env: NodeJS.ProcessEnv): string | null {
       throw new TeslaConfigError('TESLA_TELEMETRY_CA_PATH could not be read');
     }
   }
-  if (!raw) return null;
+  if (!raw) return LETS_ENCRYPT_ROOTS;
   const pem = raw.replace(/\\n/g, '\n').trim();
   if (/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(pem)) {
     throw new TeslaConfigError('TESLA_TELEMETRY_CA_PEM refuses a private key');

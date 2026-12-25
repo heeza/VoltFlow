@@ -315,9 +315,15 @@ class _ApprovalSheetState extends ConsumerState<ApprovalSheet> with SheetWork {
         final json = await ref.read(apiProvider).post('/vehicles/${widget.vehicle.id}/telemetry/enable',
             body: {'ownerApprovedInTeslaApp': true}, timeout: ApiClient.commandTimeout) as Json;
         if (json['teslaAccepted'] != true) {
-          problem = json['reason'] == 'live_tesla_api_disabled'
-              ? '서버에서 테슬라 연결이 꺼져 있습니다.'
-              : '테슬라가 아직 승인을 확인하지 못했습니다. 승인을 마친 뒤 다시 눌러 주세요.';
+          problem = switch (json['reason']) {
+            'live_tesla_api_disabled' => '서버에서 테슬라 연결이 꺼져 있습니다.',
+            'missing_key' => '테슬라가 아직 승인을 확인하지 못했습니다. 승인을 마친 뒤 다시 눌러 주세요.',
+            'unsupported_firmware' => '차 소프트웨어가 오래되어 연결할 수 없습니다. 차를 업데이트한 뒤 다시 눌러 주세요.',
+            'unsupported_hardware' => '이 차는 테슬라가 데이터 연결을 지원하지 않는 모델입니다.',
+            'max_configs' => '이 차에 연결된 다른 앱이 너무 많습니다. 쓰지 않는 앱의 연결을 끊고 다시 눌러 주세요.',
+            'access_token_expired' => '테슬라 로그인이 만료되었습니다. 테슬라 계정을 다시 연결해 주세요.',
+            _ => '차 데이터 연결을 켜지 못했습니다. 승인을 다시 하실 필요는 없습니다. 잠시 후 다시 눌러 주세요.',
+          };
           return;
         }
         ref.invalidate(vehiclesProvider);
