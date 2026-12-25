@@ -50,7 +50,7 @@ export const VOLTFLOW_TELEMETRY_FIELDS: Record<string, TelemetryFieldConfig> = {
   ...EVENT_FIELDS,
   BatteryLevel: { interval_seconds: 60, minimum_delta: 0.5 },
   EstBatteryRange: { interval_seconds: 60, minimum_delta: 1 },
-  // Battery health compares it with the level over months.
+  // Battery health compares it with the level over months, and the app shows it when EstBatteryRange is missing.
   IdealBatteryRange: { interval_seconds: 300, minimum_delta: 1 },
   ACChargingPower: { interval_seconds: 60, minimum_delta: 0.5 },
   DCChargingPower: { interval_seconds: 30, minimum_delta: 1 },
@@ -72,6 +72,8 @@ export const LIGHT_TELEMETRY_FIELDS: Record<string, TelemetryFieldConfig> = {
   ...EVENT_FIELDS,
   BatteryLevel: { interval_seconds: 300, minimum_delta: 0.5 },
   EstBatteryRange: { interval_seconds: 300, minimum_delta: 1 },
+  // Some cars never send EstBatteryRange; the app then shows this one.
+  IdealBatteryRange: { interval_seconds: 300, minimum_delta: 1 },
   ACChargingEnergyIn: { interval_seconds: 300, minimum_delta: 0.05 },
   DCChargingEnergyIn: { interval_seconds: 30, minimum_delta: 0.05 },
   Location: { interval_seconds: 60, minimum_delta: 50 },
