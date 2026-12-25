@@ -45,6 +45,7 @@ class SettingsScreen extends ConsumerWidget {
           const PushRow(),
           const _NotificationSettings(),
           const SizedBox(height: 28),
+          const _ModelYVariant(),
           const Text('차 위치', style: Type.section),
           const SizedBox(height: 8),
           const _LocationRow(),
@@ -136,6 +137,40 @@ class _NotificationSettings extends ConsumerWidget {
         if (free) const ProLink(),
       ]);
     });
+  }
+}
+
+/// Korean Model Y and Y L share the same kind of VIN, so only the owner can tell. The battery size depends on it.
+class _ModelYVariant extends ConsumerWidget {
+  const _ModelYVariant();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cars = [for (final v in ref.watch(vehiclesProvider).value ?? const <Vehicle>[]) if (v.modelCode == 'Y' || v.modelCode == 'Y L') v];
+    if (cars.isEmpty) return const SizedBox.shrink();
+    Future<void> save(Vehicle car, bool long) async {
+      try {
+        await ref.read(apiProvider).put('/vehicles/${car.id}/model', {'modelCode': long ? 'Y L' : 'Y'});
+      } on ApiError catch (error) {
+        if (context.mounted) showMessage(context, messageFor(error));
+      }
+      ref.invalidate(vehiclesProvider);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 28),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('차 모델', style: Type.section),
+        const SizedBox(height: 8),
+        for (final (i, car) in cars.indexed)
+          InfoRow(
+            divider: i > 0,
+            title: '6인승 모델 Y L',
+            detail: cars.length > 1 ? car.name : '배터리 크기가 달라 건강도 계산에 쓰입니다',
+            trailing: Semantics(label: '6인승 모델 Y L', child: Switch(value: car.modelCode == 'Y L', onChanged: (v) => save(car, v))),
+          ),
+      ]),
+    );
   }
 }
 

@@ -32,6 +32,16 @@ describe('Cloud fallback commands', () => {
     expect(calls).toEqual([]);
   });
 
+  it('accepts only the two Model Y variants', async () => {
+    const saved: string[] = [];
+    const states = { setModelYVariant: async (_id: string, code: string) => (saved.push(code), saved.length === 1) } as unknown as VehicleStateService;
+    const c = new VehiclesController(states, {} as never, {} as never);
+    expect((await errorOf(c.setModel(VEHICLE, { modelCode: 'X' })))?.status).toBe(400);
+    expect(await c.setModel(VEHICLE, { modelCode: 'Y L' })).toEqual({ modelCode: 'Y L' });
+    expect((await errorOf(c.setModel(VEHICLE, { modelCode: 'Y' })))?.status).toBe(409);
+    expect(saved).toEqual(['Y L', 'Y']);
+  });
+
   it('maps invalid params to 400', async () => {
     const { controller: c } = controller([{ command: 'charge_limit', dispatched: false, accepted: false, reason: 'invalid_param_percent' }]);
     expect((await errorOf(c.command(VEHICLE, 'charge_limit', { params: { percent: 5 } })))?.status).toBe(400);

@@ -41,6 +41,9 @@ export const NOMINAL_CAPACITY_KWH_BY_MODEL: Record<string, number> = {
   'Y:P': 82,
 };
 
+/** Models sold in Korea with one pack only, so the trim is not needed. Press reports of the 2026 certification. */
+const SINGLE_PACK_KWH_BY_MODEL: Record<string, number> = { 'Y L': 88.2 };
+
 export function resolveNominalCapacityKwh(
   vehicleCapacityKwh: number | null,
   modelCode: string | null,
@@ -49,7 +52,7 @@ export function resolveNominalCapacityKwh(
   if (vehicleCapacityKwh != null && vehicleCapacityKwh > 0) return vehicleCapacityKwh;
   const model = modelCode?.trim().toUpperCase() ?? '';
   const trim = trimBadging?.trim().toUpperCase() ?? '';
-  return NOMINAL_CAPACITY_KWH_BY_MODEL[`${model}:${trim}`] ?? null;
+  return SINGLE_PACK_KWH_BY_MODEL[model] ?? NOMINAL_CAPACITY_KWH_BY_MODEL[`${model}:${trim}`] ?? null;
 }
 
 export function median(values: number[]): number | null {

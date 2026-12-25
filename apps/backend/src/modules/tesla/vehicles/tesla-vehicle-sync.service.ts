@@ -38,7 +38,7 @@ ON CONFLICT (vin) DO UPDATE SET
   tesla_account_id = EXCLUDED.tesla_account_id,
   tesla_vehicle_id = EXCLUDED.tesla_vehicle_id,
   display_name = COALESCE(EXCLUDED.display_name, vehicles.display_name),
-  model_code = COALESCE(EXCLUDED.model_code, vehicles.model_code),
+  model_code = COALESCE(vehicles.model_code, EXCLUDED.model_code),
   model_year = COALESCE(EXCLUDED.model_year, vehicles.model_year)
 RETURNING id
 `.trim();
@@ -54,7 +54,7 @@ ON CONFLICT (vin) DO UPDATE SET
   tesla_account_id = EXCLUDED.tesla_account_id,
   tesla_vehicle_id = EXCLUDED.tesla_vehicle_id,
   display_name = COALESCE(EXCLUDED.display_name, vehicles.display_name),
-  model_code = COALESCE(EXCLUDED.model_code, vehicles.model_code),
+  model_code = COALESCE(vehicles.model_code, EXCLUDED.model_code),
   model_year = COALESCE(EXCLUDED.model_year, vehicles.model_year)
 WHERE vehicles.tesla_account_id IN (
   SELECT id FROM tesla_accounts WHERE user_id = (SELECT user_id FROM tesla_accounts WHERE id = $1)
@@ -80,11 +80,16 @@ export type VehicleSyncResult =
 /** Position 10 of a VIN: 2017 is H. I, O, Q, U, Z and 0 are never used. */
 const VIN_YEARS = 'HJKLMNPRSTVWXY';
 
-/** Model (4th character) and model year (10th) of a Tesla VIN. The list API has neither. The trim is not in the VIN. */
+/**
+ * Model (4th character) and model year (10th) of a Tesla VIN. The list API has neither. The trim is not in the VIN.
+ * Seat restraints B (6th) is the six-seat Model Y L. Those sold in Korea carry C like any Y, so there the owner
+ * says so (PUT /vehicles/:id/model) and a sync keeps the answer.
+ */
 export function decodeTeslaVin(vin: string): { modelCode: string | null; modelYear: number | null } {
   const year = VIN_YEARS.indexOf(vin[9]);
+  const model = /^[S3XYC]$/.test(vin[3]) ? vin[3] : null;
   return {
-    modelCode: /^[S3XYC]$/.test(vin[3]) ? vin[3] : null,
+    modelCode: model === 'Y' && vin[5] === 'B' ? 'Y L' : model,
     modelYear: year < 0 ? null : 2017 + year,
   };
 }

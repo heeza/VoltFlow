@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, HttpCode, HttpException, Param, Post, Sse, UseInterceptors, type MessageEvent } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, HttpException, Param, Post, Put, Sse, UseInterceptors, type MessageEvent } from '@nestjs/common';
 import { distinctUntilChanged, from, interval, map, startWith, switchMap, type Observable } from 'rxjs';
 import { CurrentUserId } from '../auth/current-user.decorator';
 import { LocationViewInterceptor } from '../location-consent/location-view.interceptor';
@@ -33,6 +33,14 @@ export class VehiclesController {
   @HttpCode(200)
   async syncFromTesla(@CurrentUserId() userId: string) {
     return { results: await this.sync.syncUser(userId) };
+  }
+
+  @Put(':vehicleId/model')
+  async setModel(@Param('vehicleId') vehicleId: string, @Body() body: { modelCode?: unknown }) {
+    const modelCode = body?.modelCode;
+    if (modelCode !== 'Y' && modelCode !== 'Y L') throw new HttpException({ error: 'invalid_model_code' }, 400);
+    if (!(await this.states.setModelYVariant(vehicleId, modelCode))) throw new HttpException({ error: 'not_a_model_y' }, 409);
+    return { modelCode };
   }
 
   /** Sleep Guard: answers from the telemetry cache or database and never wakes the car. */

@@ -73,6 +73,28 @@ void main() {
       expect(find.text('충전'), findsNothing);
     });
 
+    testWidgets('the owner says a Model Y is the six-seat Y L', (tester) async {
+      var model = 'Y';
+      final server = FakeServer(garage(more: {
+        'GET /notification-preferences': (_) => ok({'types': {}, 'quietHours': null}),
+        'GET /vehicles': (_) => ok([{'id': 'car', 'modelCode': model, 'virtualKeyPaired': true, 'telemetryEnabled': true}]),
+        'PUT /vehicles/car/model': (call) => ok({'modelCode': model = call.body['modelCode'] as String}),
+      }));
+      await pumpApp(tester, server);
+      await tester.tap(find.text('모델 Y'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('설정'));
+      await tester.pumpAndSettle();
+      final choice = find.descendant(of: find.widgetWithText(InfoRow, '6인승 모델 Y L'), matching: find.byType(Switch));
+      await tester.scrollUntilVisible(choice, 200, scrollable: find.byType(Scrollable).last);
+      await tester.ensureVisible(choice);
+      await tester.pumpAndSettle();
+      await tester.tap(choice);
+      await tester.pumpAndSettle();
+      expect(server.to('PUT /vehicles/car/model').single.body, {'modelCode': 'Y L'});
+      expect(tester.widget<Switch>(choice).value, isTrue);
+    });
+
     testWidgets('logging out from settings revokes the refresh token and closes the page', (tester) async {
       final server = FakeServer(garage(more: {
         'GET /notification-preferences': (_) => ok({'types': {}, 'quietHours': null}),

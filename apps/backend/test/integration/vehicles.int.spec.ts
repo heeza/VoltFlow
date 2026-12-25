@@ -66,6 +66,14 @@ describe.skipIf(!reachable)('Vehicles against Postgres', () => {
     expect(await service.listForUser(strangerId)).toEqual([]);
   });
 
+  it('lets the owner say a Model Y is a Y L, and no other model', async () => {
+    const service = new VehicleStateService(pool, { get: async () => null });
+    expect(await service.setModelYVariant(vehicleId, 'Y L')).toBe(false);
+    await pool.query("UPDATE vehicles SET model_code = 'Y' WHERE id = $1", [vehicleId]);
+    expect(await service.setModelYVariant(vehicleId, 'Y L')).toBe(true);
+    expect((await service.listForUser(ownerId))[0].modelCode).toBe('Y L');
+  });
+
   it('builds the Sleep Guard state from the last non-null value of each signal', async () => {
     const service = new VehicleStateService(pool, { get: async () => null });
     const view = await service.stateOf(vehicleId);
