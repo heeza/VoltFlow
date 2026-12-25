@@ -26,6 +26,7 @@ const _errors = {
   'offline': '서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.',
   'signed_out': '로그인이 끝났습니다. 다시 로그인해 주세요.',
   'vehicle_not_found': '차를 찾지 못했습니다. 테슬라 계정을 다시 연결해 주세요.',
+  'tesla_client_not_configured': '테슬라 연결을 아직 준비하고 있습니다. 준비가 끝나면 연결할 수 있습니다.',
   'temp_key_limit_reached': '사용 중인 키가 너무 많습니다. 안 쓰는 키를 먼저 회수해 주세요.',
   'automation_rule_busy': '지금 실행 중인 자동화입니다. 잠시 후 다시 시도해 주세요.',
   'automation_rule_limit': '자동화는 차 한 대에 20개까지 만들 수 있습니다.',

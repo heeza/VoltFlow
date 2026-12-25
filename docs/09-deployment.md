@@ -51,7 +51,7 @@ curl https://api.<도메인>/api/v1/health
 ## 3. Tesla 연동 켜기
 
 1. [Tesla Developer](https://developer.tesla.com/)에서 앱을 만든다. Allowed Origin은 `https://voltflow.co.kr`, Redirect URI는 `https://voltflow.co.kr/auth/callback`이다. `.env`의 `TESLA_DOMAIN`, `TESLA_REDIRECT_URI`와 글자까지 같아야 한다. Tesla 등록 화면은 `https://api.<도메인>/api/v1/auth/tesla/callback`을 거부했다(2026-12-24). 그래서 `infra/cloudflare`의 Worker가 `/auth/callback`을 API로 넘긴다.
-2. `.env`에 `TESLA_CLIENT_ID`, `TESLA_CLIENT_SECRET`을 넣고 `docker compose up -d`를 실행한다.
+2. `sudo ./tesla-app.sh`를 실행해 Client ID와 Client Secret을 넣는다. Secret은 입력할 때 보이지 않고, `.env`에 저장한 뒤 API를 다시 시작한다.
 3. 파트너 등록을 한 번 실행한다. 첫 줄은 연습 실행이고, 둘째 줄이 실제로 Tesla에 등록한다.
 
 ```bash
