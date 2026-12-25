@@ -40,6 +40,13 @@ void main() {
       expect(costs.until(23), (count: 2, cost: 5000, gasoline: 21000, last: costs.charges.last));
     });
 
+    test('names the span that has no charge', () {
+      final today = DateTime.utc(2026, 12, 26);
+      final now = MonthCosts.of(const [], const Month(2026, 12), today);
+      expect(now.emptyText(null), '이번 달 충전 기록이 없습니다');
+      expect(now.emptyText(7), '최근 7일 충전 기록이 없습니다');
+      expect(MonthCosts.of(const [], const Month(2026, 11), today).emptyText(null), '11월 충전 기록이 없습니다');
+    });
     test('an earlier month runs to its last day', () {
       expect(MonthCosts.of(const [], const Month(2026, 11), kst(now)).days, 30);
     });

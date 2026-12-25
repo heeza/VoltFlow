@@ -45,6 +45,11 @@ class MonthCosts {
     return (count: count, cost: cost, gasoline: gasoline, last: last);
   }
 
+  /// Says that there is no charge. The free plan knows only the last [limited] days.
+  String emptyText(int? limited) => limited != null
+      ? '최근 $limited일 충전 기록이 없습니다'
+      : '${isNow ? '이번 달' : '${month.month}월'} 충전 기록이 없습니다';
+
   /// Share of energy from fast chargers, or null without any charge.
   double? get fastShare {
     final all = charges.fold(0.0, (sum, c) => sum + (c.energyKwh ?? 0));
@@ -66,6 +71,13 @@ class MoneyPane extends ConsumerWidget {
     final until = costs.until(day), whole = costs.until(31), last = until.last;
     final most = math.max(1, whole.gasoline);
     final limited = charges.value!.limitedToDays;
+    if (costs.charges.isEmpty) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(costs.emptyText(limited), style: Type.title.copyWith(fontSize: 21)),
+        const SizedBox(height: 4),
+        Prose('충전이 끝나면 낸 금액과 휘발유였다면 들었을 금액이 여기에 저절로 적힙니다.', style: sub),
+      ]);
+    }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text(
         last == null ? '${costs.month.month}월 $day일까지 충전하지 않았습니다' : '${MonthCosts.dayOf(last)}일 ${last.place}, ${won(last.costKrw!)}',
@@ -224,7 +236,8 @@ class BatteryPane extends ConsumerWidget {
           final sub = Type.small.copyWith(color: context.garage.sub);
           final soh = health.sohPercent, km = health.odometerKm;
           final level = state?.batteryLevel, range = state?.rangeKm;
-          Widget fact(String name, String value) => Expanded(
+          Widget fact(String name, String value, {int flex = 4}) => Expanded(
+                flex: flex,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(name, style: sub),
                   FittedBox(fit: BoxFit.scaleDown, child: Text(value, style: Type.figure.copyWith(fontSize: 22))),
@@ -245,7 +258,7 @@ class BatteryPane extends ConsumerWidget {
             const SizedBox(height: 8),
             Row(spacing: 10, children: [
               if (level != null && level > 0 && range != null) fact('가득 채우면', '${(range * 100 / level).round()} km'),
-              if (km != null) fact('달린 거리', '${thousands(km)} km'),
+              if (km != null) fact('달린 거리', '${thousands(km)} km', flex: 5),
               if (costs.fastShare case final share?) fact('이달 급속 비율', '${(share * 100).round()}%'),
             ]),
           ]);

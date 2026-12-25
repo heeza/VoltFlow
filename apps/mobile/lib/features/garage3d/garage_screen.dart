@@ -141,8 +141,8 @@ class _GarageState extends ConsumerState<_Garage> {
       _garage
         ..money = spent.cost.toDouble()
         ..figure = charges.hasValue
-        ..caption = spent.count == 0
-            ? '이번 달 충전 기록이 없습니다'
+        ..caption = costs.charges.isEmpty
+            ? costs.emptyText(charges.value?.limitedToDays)
             : (spent.gasoline > spent.cost ? '휘발유였다면 ${won(spent.gasoline)}' : '${costs.month.month}월 $day일까지 충전한 금액');
     }
 

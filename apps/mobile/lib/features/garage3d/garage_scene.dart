@@ -17,7 +17,7 @@ class _Shot {
 }
 
 const _shots = {
-  GarageView.money: _Shot(.20, .47, 18.8, -.08, .2, 1.8, light: 1),
+  GarageView.money: _Shot(.13, .50, 21.6, -.22, .2, 1.95, light: 1),
   GarageView.battery: _Shot(-.74, .50, 18.2, 0, .35, .05, light: .30),
   GarageView.charging: _Shot(.96, .36, 18.4, .95, .3, -.2, light: 0),
   GarageView.control: _Shot(-.58, .13, 17.6, 0, .55, .1, light: 1),
