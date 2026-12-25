@@ -76,4 +76,19 @@ export class FleetTelemetryClient {
       reason: accepted ? undefined : 'fleet_telemetry_config_rejected',
     };
   }
+  /** Stops the car's stream. It needs no signature, so it goes to Tesla directly. A missing config is as good as a removed one. */
+  async remove(input: { accessToken: string; vehicleRef: string }): Promise<FleetTelemetryConfigureResult> {
+    if (!this.config.fleetApiEnabled) return { dispatched: false, teslaAccepted: false, reason: 'live_tesla_api_disabled' };
+    try {
+      const { status } = await this.transport.request({
+        url: `${this.config.fleetApiBaseUrl}/api/1/vehicles/${encodeURIComponent(input.vehicleRef)}/fleet_telemetry_config`,
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${input.accessToken}` },
+      });
+      const accepted = (status >= 200 && status < 300) || status === 404;
+      return { dispatched: true, teslaAccepted: accepted, status, reason: accepted ? undefined : 'fleet_telemetry_config_rejected' };
+    } catch {
+      return { dispatched: true, teslaAccepted: false, reason: 'fleet_telemetry_config_failed' };
+    }
+  }
 }

@@ -21,53 +21,69 @@ export interface FleetTelemetryConfig {
  */
 export const VOLTFLOW_ALERT_TYPES = ['customer', 'service', 'service-fix'];
 
-/**
- * Signal set from docs/02 §3.1, using field names that exist on
- * teslamotors/fleet-telemetry vehicle_data.proto. PedalPosition is intentionally absent.
- * ChargerPower / ChargerActualCurrent in the design doc are ACChargingPower and DCChargingPower.
- */
-export const VOLTFLOW_TELEMETRY_FIELDS: Record<string, TelemetryFieldConfig> = {
-  BatteryLevel: { interval_seconds: 30, minimum_delta: 0.5 },
-  Soc: { interval_seconds: 30, minimum_delta: 0.5 },
-  EstBatteryRange: { interval_seconds: 30, minimum_delta: 0.5 },
-  IdealBatteryRange: { interval_seconds: 60, minimum_delta: 0.5 },
-  RatedRange: { interval_seconds: 60, minimum_delta: 0.5 },
+/** FULL for a trial or paid plan, LIGHT once the month's signals are used up, OFF without a plan. */
+export type TelemetryMode = 'FULL' | 'LIGHT' | 'OFF';
+
+/** Sent only when they change, which is seldom. Alerts, sessions and automations depend on them. */
+const EVENT_FIELDS: Record<string, TelemetryFieldConfig> = {
   ChargeState: { interval_seconds: 10 },
   DetailedChargeState: { interval_seconds: 10 },
-  ACChargingPower: { interval_seconds: 10, minimum_delta: 0.1 },
-  DCChargingPower: { interval_seconds: 10, minimum_delta: 0.1 },
-  ChargerVoltage: { interval_seconds: 30, minimum_delta: 1 },
   // Read by the mapper for DC detection; without it `dcCharging` only sees power and energy.
   FastChargerPresent: { interval_seconds: 30 },
-  ACChargingEnergyIn: { interval_seconds: 30, minimum_delta: 0.01 },
-  DCChargingEnergyIn: { interval_seconds: 30, minimum_delta: 0.01 },
   ChargeLimitSoc: { interval_seconds: 60 },
   ChargePortDoorOpen: { interval_seconds: 10 },
-  Location: { interval_seconds: 10 },
-  VehicleSpeed: { interval_seconds: 10, minimum_delta: 1 },
   Gear: { interval_seconds: 1 },
-  Odometer: { interval_seconds: 30, minimum_delta: 0.1 },
-  InsideTemp: { interval_seconds: 60, minimum_delta: 0.5 },
-  OutsideTemp: { interval_seconds: 60, minimum_delta: 0.5 },
-  HvacPower: { interval_seconds: 60 },
-  SeatHeaterLeft: { interval_seconds: 60 },
-  DefrostMode: { interval_seconds: 60 },
   Locked: { interval_seconds: 1 },
   SentryMode: { interval_seconds: 1 },
   DoorState: { interval_seconds: 1 },
   ServiceMode: { interval_seconds: 1 },
-  TpmsPressureFl: { interval_seconds: 60, minimum_delta: 0.1 },
-  TpmsPressureFr: { interval_seconds: 60, minimum_delta: 0.1 },
-  TpmsPressureRl: { interval_seconds: 60, minimum_delta: 0.1 },
-  TpmsPressureRr: { interval_seconds: 60, minimum_delta: 0.1 },
+  // A drive closes two minutes after P, so its last reading has to arrive within that time.
+  Odometer: { interval_seconds: 60, minimum_delta: 0.1 },
+};
+
+/**
+ * Signal names exist on teslamotors/fleet-telemetry vehicle_data.proto. PedalPosition is intentionally absent.
+ * Tesla bills every value sent, so nothing is asked for twice (Soc and RatedRange repeat BatteryLevel and
+ * EstBatteryRange) and nothing that no screen or calculation reads.
+ */
+export const VOLTFLOW_TELEMETRY_FIELDS: Record<string, TelemetryFieldConfig> = {
+  ...EVENT_FIELDS,
+  BatteryLevel: { interval_seconds: 60, minimum_delta: 0.5 },
+  EstBatteryRange: { interval_seconds: 60, minimum_delta: 1 },
+  // Battery health compares it with the level over months.
+  IdealBatteryRange: { interval_seconds: 300, minimum_delta: 1 },
+  ACChargingPower: { interval_seconds: 60, minimum_delta: 0.5 },
+  DCChargingPower: { interval_seconds: 30, minimum_delta: 1 },
+  ACChargingEnergyIn: { interval_seconds: 60, minimum_delta: 0.05 },
+  // A fast charger adds kilowatt-hours within seconds, and the last reading is the billed total.
+  DCChargingEnergyIn: { interval_seconds: 15, minimum_delta: 0.05 },
+  Location: { interval_seconds: 10, minimum_delta: 10 },
+  VehicleSpeed: { interval_seconds: 30, minimum_delta: 1 },
+  InsideTemp: { interval_seconds: 300, minimum_delta: 1 },
+  OutsideTemp: { interval_seconds: 300, minimum_delta: 1 },
+  TpmsPressureFl: { interval_seconds: 600, minimum_delta: 0.1 },
+  TpmsPressureFr: { interval_seconds: 600, minimum_delta: 0.1 },
+  TpmsPressureRl: { interval_seconds: 600, minimum_delta: 0.1 },
+  TpmsPressureRr: { interval_seconds: 600, minimum_delta: 0.1 },
+};
+
+/** Keeps drives, charges and alerts going at about a third of the signals. */
+export const LIGHT_TELEMETRY_FIELDS: Record<string, TelemetryFieldConfig> = {
+  ...EVENT_FIELDS,
+  BatteryLevel: { interval_seconds: 300, minimum_delta: 0.5 },
+  EstBatteryRange: { interval_seconds: 300, minimum_delta: 1 },
+  ACChargingEnergyIn: { interval_seconds: 300, minimum_delta: 0.05 },
+  DCChargingEnergyIn: { interval_seconds: 30, minimum_delta: 0.05 },
+  Location: { interval_seconds: 60, minimum_delta: 50 },
 };
 
 /** The car is asked for its location only while the owner agrees to it. */
 export function buildFleetTelemetryConfig(
   config: Pick<TeslaConfig, 'telemetryHost' | 'telemetryPort' | 'telemetryCaPem'>,
   locationAllowed: boolean,
+  mode: Exclude<TelemetryMode, 'OFF'> = 'FULL',
 ): FleetTelemetryConfig {
-  const { Location, ...fields } = VOLTFLOW_TELEMETRY_FIELDS;
+  const { Location, ...fields } = mode === 'LIGHT' ? LIGHT_TELEMETRY_FIELDS : VOLTFLOW_TELEMETRY_FIELDS;
   return {
     hostname: config.telemetryHost,
     port: config.telemetryPort,

@@ -323,6 +323,8 @@ protojson 옵션(`EmitUnpopulated`, enum=이름)에 따른 예상 형태다. 실
 
 ### 6.2 구독 목록 · 매퍼 · SQL 대비 upstream
 
+> 2026-12-25에 구독 목록을 줄였다(G7, G8은 해결). 지금 목록은 `fleet-telemetry-config.ts`의 `VOLTFLOW_TELEMETRY_FIELDS`와 `LIGHT_TELEMETRY_FIELDS`를 본다.
+
 | # | 위치 | 문제 | 근거 |
 | :--- | :--- | :--- | :--- |
 | G7 | `apps/backend/src/modules/tesla/fleet/fleet-telemetry-config.ts:30` | `ChargerVoltage` 를 구독하지만 **매퍼가 읽지 않는다**(`telemetry-record.mapper.ts`에 `ChargerVoltage` 문자열 0건). 신호 비용만 늘고 버려진다. 매핑하거나 구독에서 제거해야 한다 | [`protos/vehicle_data.proto#L184`](https://github.com/teslamotors/fleet-telemetry/blob/012d543829d47f28ed1c3bedeef25bd2c1a3cd8d/protos/vehicle_data.proto#L184) |

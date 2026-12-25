@@ -103,6 +103,7 @@ export class NavBridgeService {
     const first = await this.commands.send(vehicleId, 'navigate_gps', params);
     if (first.reason !== 'vehicle_asleep') return withoutRequest(first);
     const wake = await this.commands.wakeUp(vehicleId);
+    if (!wake.accepted) return { ...withoutRequest(first), reason: wake.reason ?? first.reason, woke: { accepted: false, ...(wake.reason ? { reason: wake.reason } : {}) } };
     const retry = await this.commands.send(vehicleId, 'navigate_gps', params);
     return { ...withoutRequest(retry), woke: { accepted: wake.accepted, ...(wake.reason ? { reason: wake.reason } : {}) } };
   }

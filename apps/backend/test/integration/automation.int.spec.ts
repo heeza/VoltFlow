@@ -13,6 +13,7 @@ import { TeslaCommandService } from '../../src/modules/tesla/commands/tesla-comm
 import type { HttpTransport } from '../../src/modules/tesla/http/http-transport';
 import { loadTeslaConfig } from '../../src/modules/tesla/tesla.config';
 import { grantPro, probePostgres, requireOrSkip, testId } from './helpers';
+import { unmetered } from '../tesla-usage.fixture';
 
 const databaseUrl = process.env.INTEGRATION_DATABASE_URL;
 const reachable = await probePostgres(databaseUrl);
@@ -99,6 +100,7 @@ describe.skipIf(!reachable)('automation against Nest and Postgres/PostGIS', () =
       loadTeslaConfig(transport ? { TESLA_FLEET_API_ENABLED: 'true' } : {}),
       transport ?? { request: async () => { throw new Error('unexpected_live_http'); } },
       { findForDispatch: async () => ({ vehicleRef: 'itest', accessToken: 'itest', expiresAt: new Date(Date.now() + 60_000) }) },
+      unmetered,
     );
     return new AutomationEngine(new TestAutomationStore(pool, ids), new AutomationEvaluatorService(),
       { temperature: async () => null }, tesla);
@@ -154,20 +156,18 @@ describe.skipIf(!reachable)('automation against Nest and Postgres/PostGIS', () =
     expect(responses.map(({ status }) => status).sort()).toEqual([...Array(20).fill(201), 409]);
   });
 
-  it('limits a Free account to one rule across its vehicles, even under concurrent creates', async () => {
+  it('creates no rule for an account without a plan', async () => {
     const account = await createAccount(freeUser);
     const [first, second] = [await createVehicle(account), await createVehicle(account)];
     const responses = await Promise.all([first, second].map((vehicle) =>
       request('POST', '', schedule, freeUser, vehicle),
     ));
-    expect(responses.map(({ status }) => status).sort()).toEqual([201, 402]);
-    const blocked = responses.find(({ status }) => status === 402)!;
-    expect(await blocked.json()).toEqual({ error: 'plan_limit', feature: 'automationRules', limit: 1 });
-    expect((await request('POST', '', schedule, freeUser, first)).status).toBe(402);
+    expect(responses.map(({ status }) => status).sort()).toEqual([402, 402]);
+    expect(await responses[0].json()).toEqual({ error: 'plan_limit', feature: 'automationRules', limit: 0 });
     const { rows: [{ count }] } = await pool.query(
       'SELECT count(*)::int AS count FROM automation_rules WHERE vehicle_id = ANY($1::uuid[])', [[first, second]],
     );
-    expect(count).toBe(1);
+    expect(count).toBe(0);
   });
 
   it('evaluates GPS transitions across partial samples and successive worker instances', async () => {

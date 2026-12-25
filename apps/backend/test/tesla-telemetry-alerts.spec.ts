@@ -15,6 +15,7 @@ import {
   TelemetryStreamWorker,
   pubSubMessageToStreamFields,
 } from '../src/modules/tesla/telemetry/telemetry-stream';
+import { unmetered } from './tesla-usage.fixture';
 
 const REF = 'vehicle-ref-alpha';
 
@@ -38,7 +39,7 @@ function ingestionWithVehicle(): { repository: InMemoryTelemetryRepository; inge
   const config = loadTeslaConfig({ NODE_ENV: 'test', TELEMETRY_DISTANCE_UNIT: 'km' });
   const repository = new InMemoryTelemetryRepository();
   repository.seed(REF, 'vehicle-1');
-  return { repository, ingestion: new TelemetryIngestionService(config, repository, new InMemoryVehicleStateCache()) };
+  return { repository, ingestion: new TelemetryIngestionService(config, repository, new InMemoryVehicleStateCache(), unmetered) };
 }
 
 describe('Fleet telemetry alert records', () => {

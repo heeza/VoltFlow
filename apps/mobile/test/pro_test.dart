@@ -103,6 +103,23 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('2027년 12월 24일까지')), findsOneWidget);
   });
 
+  testWidgets('Pro can be bought during the trial, which says that it charges nothing', (tester) async {
+    final server = FakeServer(garage(subscription: {
+      'expires_at': now.add(const Duration(days: 8, hours: 5)).toIso8601String(), 'trial': true, 'trialAvailable': false, 'stores': ['google'],
+      'usage': {
+        'commands': {'used': 12, 'limit': 500},
+        'wakes': {'used': 3, 'limit': 40},
+      },
+    }, more: {
+      'GET /notification-preferences': (_) => ok({'types': {}, 'quietHours': null}),
+    }));
+    await open(tester, server, FakeStore());
+    expect(find.bySemanticsLabel(RegExp('무료 체험이 9일 남았습니다')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('자동으로 결제되지 않습니다')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('이번 달 조작 12/500번, 깨우기 3/40번')), findsOneWidget);
+    expect(find.text('1년에 49,000원으로 시작하기'), findsOneWidget);
+  });
+
   testWidgets('a payment the server could not check is not confirmed, and the next start delivers it', (tester) async {
     final (:server, :log) = sale(verdict: refuse(503, 'account_storage_unavailable'));
     final store = FakeStore();

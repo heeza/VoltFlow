@@ -11,6 +11,7 @@ export const SUBSCRIPTIONS_STORE = Symbol('SUBSCRIPTIONS_STORE');
 export interface EffectiveSubscription {
   plan: Plan;
   expires_at: Date | null;
+  trial: boolean;
 }
 
 export interface SubscriptionsStore {

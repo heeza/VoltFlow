@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { DatabaseModule } from '../../database/database.module';
 import { POSTGRES_POOL } from '../../database/database.tokens';
+import { TeslaModule } from '../tesla/tesla.module';
 import { PROVIDER_HTTP, ProviderFetchHttpTransport } from '../users/provider-http';
 import { EntitlementService } from './entitlement.service';
 import { PurchaseVerificationService } from './purchase-verification.service';
@@ -11,7 +12,7 @@ import { SubscriptionsController } from './subscriptions.controller';
 import { PostgresSubscriptionsStore, SUBSCRIPTIONS_STORE } from './subscriptions.store';
 
 @Module({
-  imports: [DatabaseModule],
+  imports: [DatabaseModule, TeslaModule],
   controllers: [SubscriptionsController, StoreNotificationsController],
   providers: [
     { provide: PROVIDER_HTTP, useClass: ProviderFetchHttpTransport },

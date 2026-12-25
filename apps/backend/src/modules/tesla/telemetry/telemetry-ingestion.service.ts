@@ -12,6 +12,7 @@ import {
   type ParsedSample,
   type VehicleCacheSnapshot,
 } from './telemetry.types';
+import { TeslaUsageService } from '../usage/tesla-usage.service';
 import { TELEMETRY_REPOSITORY, TESLA_CONFIG, VEHICLE_STATE_CACHE, type TeslaConfig } from '../tesla.tokens';
 
 export interface VehicleStateCache {
@@ -100,6 +101,7 @@ export class TelemetryIngestionService {
     @Inject(TESLA_CONFIG) private readonly config: TeslaConfig,
     @Inject(TELEMETRY_REPOSITORY) private readonly repository: TelemetryRepository,
     @Inject(VEHICLE_STATE_CACHE) private readonly cache: VehicleStateCache,
+    private readonly usage: TeslaUsageService,
   ) {}
 
   async ingestPayload(payload: string, recordType?: TelemetryRecordType): Promise<IngestStatus> {
@@ -140,7 +142,7 @@ export class TelemetryIngestionService {
 
   private async writeBatch(entries: StreamEntry[]): Promise<BatchOutcome[]> {
     const outcomes: BatchOutcome[] = new Array<BatchOutcome>(entries.length).fill('failed');
-    const samplesByRef = new Map<string, Array<{ index: number; sample: ParsedSample }>>();
+    const samplesByRef = new Map<string, Array<{ index: number; sample: ParsedSample; signals: number }>>();
     const alertsByRef = new Map<string, Array<{ index: number; events: AlertEventInput[] }>>();
 
     entries.forEach((entry, index) => {
@@ -163,12 +165,13 @@ export class TelemetryIngestionService {
         outcomes[index] = 'invalid';
         return;
       }
-      append(samplesByRef, parsed.vehicleRef, { index, sample: parsed.sample });
+      append(samplesByRef, parsed.vehicleRef, { index, sample: parsed.sample, signals: parsed.signals });
     });
 
     const refs = [...new Set([...samplesByRef.keys(), ...alertsByRef.keys()])];
     const vehicleIds = await this.repository.findVehiclesByRefs(refs);
     const writes: TelemetryWrite[] = [];
+    const signals = new Map<string, number>();
     const alerts: AlertWrite[] = [];
     const cacheUpdates: Array<{ vehicleRef: string; snapshot: VehicleCacheSnapshot }> = [];
 
@@ -182,6 +185,7 @@ export class TelemetryIngestionService {
         continue;
       }
       if (samples.length > 0) {
+        signals.set(vehicleId, samples.reduce((sum, item) => sum + item.signals, 0));
         let snapshot = (await this.repository.loadSession(vehicleId)) ?? { currentState: 'ASLEEP' as const };
         let cached = await this.readCache(ref);
         for (const item of samples) {
@@ -227,6 +231,7 @@ export class TelemetryIngestionService {
     }
 
     const allowed = await this.repository.persistBatch({ writes: collapseVehicleStateEffects(writes), alerts });
+    await this.countSignals(signals);
     await this.writeCache(cacheUpdates, allowed);
     return outcomes;
   }
@@ -261,6 +266,7 @@ export class TelemetryIngestionService {
       next: reduced.next,
       effects: reduced.effects,
     });
+    await this.countSignals(new Map([[vehicle.id, parsed.signals]]));
     await this.writeCache([
       {
         vehicleRef: parsed.vehicleRef,
@@ -285,6 +291,15 @@ export class TelemetryIngestionService {
       },
     ], allowed);
     return { status: 'stored', vehicleId: vehicle.id, effectTypes: reduced.effects.map((effect) => effect.type) };
+  }
+
+  /** The samples are stored by now, so a lost count must not fail them. */
+  private async countSignals(signals: Map<string, number>): Promise<void> {
+    try {
+      await this.usage.addSignals(signals);
+    } catch {
+      console.error('tesla_signal_count_failed');
+    }
   }
 
   /** The samples are stored by now, so a lost cache write must not fail them. */

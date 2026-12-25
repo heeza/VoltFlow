@@ -10,6 +10,7 @@ import { OpenMeteoWeatherProvider } from '../src/modules/automation/weather-prov
 import { TeslaCommandService } from '../src/modules/tesla/commands/tesla-command.service';
 import type { HttpTransport } from '../src/modules/tesla/http/http-transport';
 import { loadTeslaConfig } from '../src/modules/tesla/tesla.config';
+import { unmetered } from './tesla-usage.fixture';
 
 const schedule = {
   name: 'Commute',
@@ -67,16 +68,19 @@ describe('automation API', () => {
     await expect(api.create(userId, vehicleId, input)).rejects.toMatchObject({ status: 400 });
   });
 
-  it('counts disabled rules across vehicles for Free and restores a slot after deletion', async () => {
-    const api = new AutomationController(new InMemoryAutomationStore(), entitlementsFor('FREE'));
-    const rule = await api.create(userId, vehicleId, { ...schedule, is_enabled: false });
-    const secondVehicle = randomUUID();
-    await expect(api.create(userId, secondVehicle, schedule)).rejects.toMatchObject({
-      status: 402, response: { error: 'plan_limit', feature: 'automationRules', limit: 1 },
+  it('needs a plan to create a rule and half an hour between runs that send a command', async () => {
+    const free = new AutomationController(new InMemoryAutomationStore(), entitlementsFor('FREE'));
+    await expect(free.create(userId, vehicleId, schedule)).rejects.toMatchObject({
+      status: 402, response: { error: 'plan_limit', feature: 'automationRules', limit: 0 },
     });
-    await expect(api.create(randomUUID(), randomUUID(), schedule)).resolves.toHaveProperty('id');
-    await api.remove(vehicleId, rule.id);
-    await expect(api.create(userId, secondVehicle, schedule)).resolves.toHaveProperty('id');
+    const pro = new AutomationController(new InMemoryAutomationStore(), entitlementsFor('PRO'));
+    const command = { ...schedule, actions: [{ type: 'TESLA_COMMAND', command: 'lock' }] };
+    await expect(pro.create(userId, vehicleId, { ...command, cooldown_mins: 29 })).rejects.toMatchObject({
+      status: 400, response: { error: 'invalid_automation_cooldown' },
+    });
+    await expect(pro.create(userId, vehicleId, { ...command, cooldown_mins: 30 })).resolves.toHaveProperty('id');
+    const push = { ...schedule, actions: [{ type: 'PUSH_NOTIFY', message: '알림' }], cooldown_mins: 1 };
+    await expect(pro.create(userId, vehicleId, push)).resolves.toHaveProperty('id');
   });
 
   it('limits concurrent creates to 20 rules', async () => {
@@ -154,6 +158,6 @@ describe('automation weather and schedule evaluation', () => {
 
 function memoryEngine(store: InMemoryAutomationStore) {
   const transport: HttpTransport = { request: async () => { throw new Error('unexpected_live_http'); } };
-  const tesla = new TeslaCommandService(loadTeslaConfig({}), transport, { findForDispatch: async () => null });
+  const tesla = new TeslaCommandService(loadTeslaConfig({}), transport, { findForDispatch: async () => null }, unmetered);
   return new AutomationEngine(store, new AutomationEvaluatorService(), { temperature: async () => null }, tesla);
 }

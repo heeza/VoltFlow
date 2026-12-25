@@ -1,5 +1,8 @@
 import { Body, Controller, Get, Header, HttpCode, HttpException, Inject, Post } from '@nestjs/common';
+import { errorCode } from '../common/log-error';
 import { CurrentUserId } from '../auth/current-user.decorator';
+import { TeslaUsageService } from '../tesla/usage/tesla-usage.service';
+import { VirtualKeyService } from '../tesla/virtual-key/virtual-key.service';
 import { EntitlementService } from './entitlement.service';
 import { invalidPurchase, PurchaseVerificationService, type VerifiedPurchase } from './purchase-verification.service';
 import { SUBSCRIPTIONS_STORE, type SubscriptionsStore } from './subscriptions.store';
@@ -14,13 +17,19 @@ export class SubscriptionsController {
     @Inject(SUBSCRIPTIONS_STORE) private readonly store: SubscriptionsStore,
     private readonly verification: PurchaseVerificationService,
     private readonly entitlements: EntitlementService,
+    private readonly usage: TeslaUsageService,
+    private readonly virtualKeys: VirtualKeyService,
   ) {}
 
   @Get()
   @Header('Cache-Control', 'no-store')
   async subscription(@CurrentUserId() userId: string) {
     // The app sells only through a store whose purchases this server can verify.
-    return { ...await this.entitlements.subscriptionFor(userId), stores: this.verification.enabledStores() };
+    return {
+      ...await this.entitlements.subscriptionFor(userId),
+      stores: this.verification.enabledStores(),
+      ...await this.usage.usageOf(userId),
+    };
   }
 
   @Post('apple')
@@ -48,6 +57,8 @@ export class SubscriptionsController {
 
   private async save(userId: string, purchase: VerifiedPurchase) {
     if (!await this.store.save(userId, purchase)) throw invalidPurchase();
+    // A car that was cut off when the trial ended streams again right after the payment. The hourly sweep repeats a failure.
+    void this.virtualKeys.syncOwner(userId).catch((error) => console.error('telemetry_resume_failed', { error: errorCode(error) }));
     return this.entitlements.subscriptionFor(userId);
   }
 }

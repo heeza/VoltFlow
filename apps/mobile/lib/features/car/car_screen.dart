@@ -9,6 +9,7 @@ import '../../widgets/bay.dart';
 import '../../widgets/car.dart';
 import '../../widgets/common.dart';
 import '../../widgets/icons.dart';
+import '../pro/pro_screen.dart';
 import 'commands.dart';
 import 'garage_sheet.dart';
 import 'sheets.dart';
@@ -44,8 +45,8 @@ class CarScreen extends ConsumerWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 24),
                     child: Problem(live.error!, onRetry: () => ref.invalidate(vehicleStateProvider)),
                   ),
-                Expanded(child: _Bay(state: state, asleep: asleep, now: now)),
-                if (!vehicle.virtualKeyPaired) _ApprovalNotice(vehicle),
+                Expanded(child: _Bay(state: state, asleep: asleep, cutOff: ref.watch(subscriptionProvider).value?.cutOff ?? false, now: now)),
+                _Notice(vehicle, now),
                 const _Actions(),
               ]),
             ),
@@ -118,9 +119,10 @@ class CarScreen extends ConsumerWidget {
 }
 
 class _Bay extends ConsumerWidget {
-  const _Bay({required this.state, required this.asleep, required this.now});
+  const _Bay({required this.state, required this.asleep, required this.cutOff, required this.now});
   final VehicleState? state;
   final bool asleep;
+  final bool cutOff;
   final DateTime now;
 
   static const _column = 108.0;
@@ -129,7 +131,7 @@ class _Bay extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final still = MediaQuery.disableAnimationsOf(context);
     return TweenAnimationBuilder<double>(
-      tween: Tween(end: asleep || state == null ? 0 : 1),
+      tween: Tween(end: asleep || cutOff || state == null ? 0 : 1),
       duration: still ? Duration.zero : const Duration(milliseconds: 600),
       builder: (context, lights, _) => Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         SizedBox(width: _column, child: _facts(context)),
@@ -180,12 +182,16 @@ class _Bay extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(24, 24, 4, 0),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (s == null) Text('차 상태를\n불러오는 중', style: sub),
-          if (s != null && asleep) ...[
+          if (s != null && cutOff) ...[
+            Text('연결 멈춤', style: Type.section.copyWith(fontSize: 22)),
+            const SizedBox(height: 4),
+            Text(seen == null ? '받은 기록이\n없습니다' : '마지막 기록을\n보여줍니다', style: sub),
+          ] else if (s != null && asleep) ...[
             Text('자는 중', style: Type.section.copyWith(fontSize: 22)),
             const SizedBox(height: 4),
             Text(seen == null ? '아직 받은\n기록이\n없습니다' : '깨우지 않고\n마지막 기록을\n보여줍니다', style: sub),
           ],
-          if (s != null && !asleep) ...[
+          if (s != null && !asleep && !cutOff) ...[
             if (s.charging) fact('지금', '충전 중'),
             if (s.driving) fact('지금', '주행 중'),
             if (s.insideTempC != null) fact('실내', '${s.insideTempC!.round()}°'),
@@ -275,23 +281,42 @@ class CarButtons extends ConsumerWidget {
   }
 }
 
-class _ApprovalNotice extends ConsumerWidget {
-  const _ApprovalNotice(this.vehicle);
+/// The one thing to do next, if there is one.
+class _Notice extends ConsumerWidget {
+  const _Notice(this.vehicle, this.now);
   final Vehicle vehicle;
+  final DateTime now;
+
+  static const _remindAt = 3;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Material(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final subscription = ref.watch(subscriptionProvider).value;
+    if (subscription != null && subscription.cutOff) {
+      return _row(context, '테슬라 연결이 멈췄습니다. Pro를 시작하면 다시 연결됩니다', () => openPro(context));
+    }
+    if (!vehicle.virtualKeyPaired) {
+      return _row(context, '차를 조작하려면 테슬라 앱에서 승인이 필요합니다', () => showGarageSheet<void>(context, (_) => ApprovalSheet(vehicle)));
+    }
+    if (subscription != null && subscription.trial) {
+      final days = subscription.trialDaysLeft(now);
+      if (days <= _remindAt) return _row(context, '무료 체험이 $days일 남았습니다', () => openPro(context));
+    }
+    return const SizedBox();
+  }
+
+  Widget _row(BuildContext context, String text, VoidCallback onTap) => Material(
         color: context.garage.panel,
         child: InkWell(
-          onTap: () => showGarageSheet<void>(context, (_) => ApprovalSheet(vehicle)),
+          onTap: onTap,
           child: IntrinsicHeight(
             child: Row(children: [
               const HazardStripe(),
               const SizedBox(width: 16),
-              const Expanded(
+              Expanded(
                 child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: 14),
-                  child: Prose('차를 조작하려면 테슬라 앱에서 승인이 필요합니다', style: Type.strong),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Prose(text, style: Type.strong),
                 ),
               ),
               const VfIconView(VfIcon.next, size: 20),

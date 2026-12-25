@@ -2,13 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
-import '../../core/messages.dart';
 import '../../core/models.dart' hide Page;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/icons.dart';
-import '../pro/pro_screen.dart';
 import 'charge_sheet.dart';
 import 'receipt_sheet.dart';
 
@@ -23,7 +21,7 @@ class ChargingScreen extends ConsumerWidget {
       child: RefreshIndicator(
         color: Garage.green,
         onRefresh: () async {
-          ref.invalidate(planProvider);
+          ref.invalidate(subscriptionProvider);
           try {
             ref.invalidate(chargesProvider);
           await ref.read(chargesProvider.future);
@@ -47,9 +45,6 @@ class ChargingScreen extends ConsumerWidget {
   Widget _header(BuildContext context, WidgetRef ref, ChargesView? data) {
     final month = ref.watch(shownMonthProvider);
     final now = Month.of(ref.watch(clockProvider)());
-    if (data?.limitedToDays case final days?) {
-      return ConstrainedBox(constraints: const BoxConstraints(minHeight: 48), child: Align(alignment: Alignment.centerLeft, child: Text('최근 $days일', style: Type.title)));
-    }
     void show(Month m) => ref.read(shownMonthProvider.notifier).show(m);
     return Row(children: [
       Text(month.year == now.year ? '${month.month}월' : '${month.year}년 ${month.month}월', style: Type.title),
@@ -76,7 +71,6 @@ class ChargingScreen extends ConsumerWidget {
         _inset(const Text('충전 기록이 없습니다', style: Type.section)),
         const SizedBox(height: 6),
         _inset(Prose('충전을 마치면 요금이 자동으로 계산되어 여기에 나타납니다.', style: sub)),
-        if (data.limitedToDays != null) ...[const SizedBox(height: 6), _inset(Prose(planMessage('chargeHistoryDays'), style: sub)), _inset(const ProLink())],
       ];
     }
     final night = _nightBand(ref);
@@ -99,7 +93,6 @@ class ChargingScreen extends ConsumerWidget {
       const SizedBox(height: 8),
       _inset(_axis(context, night)),
       for (final charge in data.items) _inset(_ChargeRow(charge, night: night)),
-      if (data.limitedToDays != null) ...[const SizedBox(height: 20), _inset(Prose('${planMessage('chargeHistoryDays')} 한 달 정산은 Pro 요금제에서 볼 수 있습니다.', style: sub)), _inset(const ProLink())],
     ];
   }
 

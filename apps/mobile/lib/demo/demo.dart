@@ -69,8 +69,8 @@ class DemoStore implements Store {
   Stream<List<Payment>> get payments => _payments.stream;
   @override
   Future<List<ProOffer>> offers() async => const [
-        ProOffer(term: Term.yearly, price: '₩49,000', amount: 49000, currency: 'KRW', trialDays: 14),
-        ProOffer(term: Term.monthly, price: '₩5,900', amount: 5900, currency: 'KRW', trialDays: 14),
+        ProOffer(term: Term.yearly, price: '₩49,000', amount: 49000, currency: 'KRW'),
+        ProOffer(term: Term.monthly, price: '₩5,900', amount: 5900, currency: 'KRW'),
       ];
   @override
   Future<void> buy(ProOffer offer, String userId) async => _payments.add(const [Payment(status: PaymentStatus.paid)]);
@@ -134,18 +134,14 @@ class _DemoControlsState extends ConsumerState<DemoControls> {
       const SizedBox(height: 8),
       InfoRow(
         divider: false,
-        title: '무료 요금제로 보기',
-        detail: '무엇이 막히는지, Pro 구독이 어떻게 보이는지',
+        title: '체험이 끝난 뒤로 보기',
+        detail: '무엇이 멈추는지, Pro를 어떻게 시작하는지',
         trailing: Semantics(
-          label: '무료 요금제로 보기',
+          label: '체험이 끝난 뒤로 보기',
           child: Switch(
-            value: !server.pro,
-            onChanged: (free) async {
-              if (free) {
-                server.endPro();
-              } else {
-                await server.post(Uri.parse('http://demo/api/v1/me/subscription/google'));
-              }
+            value: server.plan == DemoPlan.over,
+            onChanged: (over) {
+              server.showPlan(over ? DemoPlan.over : DemoPlan.trial);
               ref.invalidate(subscriptionProvider);
               ref.invalidate(drivesProvider);
               ref.invalidate(batteryHealthProvider);

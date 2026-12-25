@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import { decryptToken } from '../crypto/token-cipher';
 import type { HttpTransport } from '../http/http-transport';
 import type { TeslaAccountRepository } from '../oauth/tesla-account.repository';
+import { TeslaUsageService } from '../usage/tesla-usage.service';
 import { HTTP_TRANSPORT, POSTGRES_POOL, TESLA_ACCOUNT_REPOSITORY, TESLA_CONFIG, type TeslaConfig } from '../tesla.tokens';
 
 export const VEHICLES_LIST_PATH = '/api/1/vehicles';
@@ -74,7 +75,7 @@ export interface TeslaListedVehicle {
 
 export type VehicleSyncResult =
   | { attempted: true; synced: number; vehicleIds: string[] }
-  | { attempted: false; reason: 'live_tesla_api_disabled' | 'postgres_required' | 'tesla_account_not_found' | 'token_encryption_key_missing' }
+  | { attempted: false; reason: 'live_tesla_api_disabled' | 'postgres_required' | 'tesla_account_not_found' | 'token_encryption_key_missing' | 'request_limit_reached' }
   | { attempted: true; synced: 0; vehicleIds: []; reason: 'tesla_token_expired' | 'tesla_request_failed' | 'tesla_rejected' };
 
 /** Position 10 of a VIN: 2017 is H. I, O, Q, U, Z and 0 are never used. */
@@ -124,6 +125,7 @@ export class TeslaVehicleSyncService {
     @Inject(HTTP_TRANSPORT) private readonly transport: HttpTransport,
     @Inject(TESLA_ACCOUNT_REPOSITORY) private readonly accounts: TeslaAccountRepository,
     @Inject(POSTGRES_POOL) private readonly pool: Pool | null,
+    private readonly usage: TeslaUsageService,
   ) {}
 
   async syncUser(userId: string): Promise<VehicleSyncResult[]> {
@@ -143,6 +145,8 @@ export class TeslaVehicleSyncService {
     if (account.tokenExpiresAt.getTime() <= this.clock()) {
       return { attempted: true, synced: 0, vehicleIds: [], reason: 'tesla_token_expired' };
     }
+
+    if (!await this.usage.reserveRequest(account.userId)) return { attempted: false, reason: 'request_limit_reached' };
 
     let response;
     try {

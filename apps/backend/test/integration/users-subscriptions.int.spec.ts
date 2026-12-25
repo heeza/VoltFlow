@@ -200,12 +200,13 @@ describe.skipIf(!reachable)('users and subscriptions with Postgres', () => {
       for (let index = 0; index < 2; index++) {
         const verified = await call('POST', 'me/subscription/google', body, owner.accessToken);
         expect(verified.status).toBe(200);
-        expect(await verified.json()).toEqual({ plan: 'PRO', expires_at: expiryTime });
+        expect(await verified.json()).toEqual({ plan: 'PRO', expires_at: expiryTime, trial: false });
       }
       expect((await call('POST', 'me/subscription/google', body, other.accessToken)).status).toBe(400);
       const current = await call('GET', 'me/subscription', undefined, owner.accessToken);
       expect(current.status).toBe(200);
-      expect(await current.json()).toEqual({ plan: 'PRO', expires_at: expiryTime, stores: ['google'] });
+      expect(await current.json()).toEqual({ plan: 'PRO', expires_at: expiryTime, trial: false, stores: ['google'], trialAvailable: false,
+        usage: { commands: { used: 0, limit: 500 }, wakes: { used: 0, limit: 40 } } });
       const saved = await pool.query('SELECT store_purchase_id FROM subscriptions WHERE user_id = $1', [userId]);
       expect(saved.rows).toHaveLength(1);
       expect(saved.rows[0].store_purchase_id).toMatch(/^[0-9a-f]{64}$/);
@@ -225,8 +226,8 @@ describe.skipIf(!reachable)('users and subscriptions with Postgres', () => {
     expect(await store.save(owner, current)).toBe(true);
     expect(await store.save(owner, { ...current, plan: 'PRO', verifiedAt: new Date(0) })).toBe(true);
     expect(await store.save(other, current)).toBe(false);
-    expect(await store.effective(owner)).toEqual({ plan: 'FOUNDERS', expires_at: current.expiresAt });
-    expect(await store.effective(other)).toEqual({ plan: 'FREE', expires_at: null });
+    expect(await store.effective(owner)).toEqual({ plan: 'FOUNDERS', expires_at: current.expiresAt, trial: false });
+    expect(await store.effective(other)).toEqual({ plan: 'FREE', expires_at: null, trial: false });
   });
 
   it('lets a refund end only the period it is about, and a later payment start Pro again', async () => {
@@ -239,19 +240,19 @@ describe.skipIf(!reachable)('users and subscriptions with Postgres', () => {
 
     // A refund for last month, reported later than the current period.
     await store.save(user, { ...base, ended: 'revoked', expiresAt: at(-20), periodEnd: at(-10), verifiedAt: at(-4) });
-    expect(await store.effective(user)).toEqual({ plan: 'PRO', expires_at: at(300) });
+    expect(await store.effective(user)).toEqual({ plan: 'PRO', expires_at: at(300), trial: false });
 
     const refund = { ...base, ended: 'revoked', expiresAt: at(-3), periodEnd: at(300), verifiedAt: at(-3) } as const;
     await store.save(user, refund);
-    expect(await store.effective(user)).toEqual({ plan: 'FREE', expires_at: null });
+    expect(await store.effective(user)).toEqual({ plan: 'FREE', expires_at: null, trial: false });
     // The phone still holds the receipt from before the refund.
     await store.save(user, { ...base, expiresAt: at(300), verifiedAt: at(-5) });
-    expect(await store.effective(user)).toEqual({ plan: 'FREE', expires_at: null });
+    expect(await store.effective(user)).toEqual({ plan: 'FREE', expires_at: null, trial: false });
 
     await store.save(user, { ...base, expiresAt: at(30), verifiedAt: at(-2) });
-    expect(await store.effective(user)).toEqual({ plan: 'PRO', expires_at: at(30) });
+    expect(await store.effective(user)).toEqual({ plan: 'PRO', expires_at: at(30), trial: false });
     await store.save(user, refund);
-    expect(await store.effective(user)).toEqual({ plan: 'PRO', expires_at: at(30) });
+    expect(await store.effective(user)).toEqual({ plan: 'PRO', expires_at: at(30), trial: false });
   });
 
   it('follows Google Play notifications without the app, and takes them only from the configured sender', async () => {
@@ -304,11 +305,11 @@ describe.skipIf(!reachable)('users and subscriptions with Postgres', () => {
       expect((await notify(renewal, bearer())).status).toBe(503);
       playStatus = 200;
       expect((await notify(renewal, bearer())).status).toBe(204);
-      expect(await store.effective(user)).toEqual({ plan: 'PRO', expires_at: new Date(expiryTime) });
+      expect(await store.effective(user)).toEqual({ plan: 'PRO', expires_at: new Date(expiryTime), trial: false });
 
       state = 'EXPIRED';
       expect((await notify({ voidedPurchaseNotification: { purchaseToken: token, productType: 1, refundType: 1 } }, bearer())).status).toBe(204);
-      expect(await store.effective(user)).toEqual({ plan: 'FREE', expires_at: null });
+      expect(await store.effective(user)).toEqual({ plan: 'FREE', expires_at: null, trial: false });
 
       const unknown = { subscriptionNotification: { notificationType: 4, purchaseToken: testId('new-') } };
       expect((await notify(unknown, bearer())).status).toBe(204);

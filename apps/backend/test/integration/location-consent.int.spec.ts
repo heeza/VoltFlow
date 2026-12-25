@@ -12,6 +12,7 @@ import { PostgresTelemetryRepository } from '../../src/modules/tesla/telemetry/t
 import type { VirtualKeyService } from '../../src/modules/tesla/virtual-key/virtual-key.service';
 import { VehicleStateService } from '../../src/modules/vehicles/vehicle-state.service';
 import { probePostgres, requireOrSkip, testId } from './helpers';
+import { unmetered } from '../tesla-usage.fixture';
 
 const DATABASE_URL = process.env.INTEGRATION_DATABASE_URL;
 const reachable = await probePostgres(DATABASE_URL);
@@ -30,7 +31,7 @@ describe.skipIf(!reachable)('Location consent against Postgres', () => {
   let ingestion: TelemetryIngestionService;
   let store: LocationConsentStore;
   let consent: LocationConsentService;
-  let synced: string[];
+  let sweeps: number;
   const users: string[] = [];
 
   beforeAll(() => { pool = new Pool({ connectionString: DATABASE_URL, max: 4, application_name: 'voltflow-itest' }); });
@@ -42,7 +43,7 @@ describe.skipIf(!reachable)('Location consent against Postgres', () => {
   beforeEach(async () => {
     userId = randomUUID();
     vin = testId('ITEST');
-    synced = [];
+    sweeps = 0;
     users.push(userId);
     await pool.query(`INSERT INTO users (id, email, auth_provider) VALUES ($1, $2, 'itest')`, [userId, `${testId('itest-')}@example.invalid`]);
     vehicleId = (await pool.query(
@@ -53,9 +54,9 @@ describe.skipIf(!reachable)('Location consent against Postgres', () => {
     )).rows[0].id;
     cache = new InMemoryVehicleStateCache();
     telemetry = new PostgresTelemetryRepository(pool);
-    ingestion = new TelemetryIngestionService(loadTeslaConfig({ NODE_ENV: 'test', TELEMETRY_DISTANCE_UNIT: 'km' }), telemetry, cache);
+    ingestion = new TelemetryIngestionService(loadTeslaConfig({ NODE_ENV: 'test', TELEMETRY_DISTANCE_UNIT: 'km' }), telemetry, cache, unmetered);
     store = new LocationConsentStore(pool);
-    const keys = { live: true, syncTelemetryConfig: async (id: string) => void synced.push(id) } as unknown as VirtualKeyService;
+    const keys = { syncOutdated: async () => void (sweeps += 1) } as unknown as VirtualKeyService;
     consent = new LocationConsentService(store, telemetry, cache, keys);
   });
 
@@ -177,13 +178,10 @@ describe.skipIf(!reachable)('Location consent against Postgres', () => {
     expect(await cache.get(vin)).toMatchObject({ lat: null, lng: null });
   });
 
-  it('asks Tesla for a new config only for cars whose last one no longer matches', async () => {
-    await pool.query('UPDATE vehicles SET telemetry_has_location = FALSE WHERE id = $1', [vehicleId]);
-    await consent.sweep();
-    expect(synced).not.toContain(vehicleId);
+  it('brings the telemetry configs in line right after a change of mind', async () => {
     await consent.change(userId, 'AGREED');
     await consent.sweep();
-    expect(synced).toContain(vehicleId);
+    expect(sweeps).toBeGreaterThan(0);
   });
 
   it('keeps use records for six months, pages them by hour and logs what the owner looked at', async () => {

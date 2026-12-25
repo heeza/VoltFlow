@@ -16,6 +16,7 @@ import {
 } from '../src/modules/tesla/telemetry/telemetry-stream';
 import { shouldSweepParkHolds } from '../src/modules/tesla/telemetry/redis-telemetry';
 import type { TelemetryRow } from '../src/modules/tesla/telemetry/telemetry.types';
+import { unmetered } from './tesla-usage.fixture';
 
 const REF = 'vehicle-ref-alpha';
 
@@ -38,7 +39,7 @@ function alertEntry(): StreamEntry {
 function ingestionWith(repository: InMemoryTelemetryRepository): TelemetryIngestionService {
   const config = loadTeslaConfig({ NODE_ENV: 'test', TELEMETRY_DISTANCE_UNIT: 'km' });
   repository.seed(REF, 'vehicle-1');
-  return new TelemetryIngestionService(config, repository, new InMemoryVehicleStateCache());
+  return new TelemetryIngestionService(config, repository, new InMemoryVehicleStateCache(), unmetered);
 }
 
 class BatchFailingRepository extends InMemoryTelemetryRepository {
@@ -75,7 +76,7 @@ describe('Telemetry batch ingestion', () => {
       connect: async () => client,
     } as never);
     const config = loadTeslaConfig({ NODE_ENV: 'test', TELEMETRY_DISTANCE_UNIT: 'km' });
-    const ingestion = new TelemetryIngestionService(config, repository, new InMemoryVehicleStateCache());
+    const ingestion = new TelemetryIngestionService(config, repository, new InMemoryVehicleStateCache(), unmetered);
 
     const outcomes = await ingestion.ingestBatch([
       vehicleEntry('2026-01-01T00:00:00.000Z', { Gear: 'D', Odometer: 1000 }),
@@ -193,7 +194,7 @@ describe('Telemetry batch ingestion', () => {
     const config = loadTeslaConfig({ NODE_ENV: 'test', TELEMETRY_DISTANCE_UNIT: 'km' });
     repository.seed(REF, 'vehicle-1');
     const cache = new InMemoryVehicleStateCache();
-    const ingestion = new TelemetryIngestionService(config, repository, cache);
+    const ingestion = new TelemetryIngestionService(config, repository, cache, unmetered);
 
     await ingestion.ingestBatch([
       vehicleEntry('2026-01-01T00:00:00.000Z', { Gear: 'D', Odometer: 1000, BatteryLevel: 80 }),

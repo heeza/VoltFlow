@@ -3,7 +3,7 @@ import type { Pool } from 'pg';
 import { UUID_PATTERN } from '../users/users.store';
 import {
   DELETE_OLD_USE_LOG_SQL, ERASE_SAMPLE_LOCATIONS_SQL, ERASE_TRIP_LOCATIONS_SQL, FINISH_ERASURE_SQL, GET_CONSENT_SQL,
-  LIST_USE_LOG_SQL, LOCK_CONSENT_SQL, OUTDATED_CONFIGS_SQL, OWN_VEHICLE_REFS_SQL, PENDING_ERASURES_SQL, SET_CONSENT_SQL,
+  LIST_USE_LOG_SQL, LOCK_CONSENT_SQL, OWN_VEHICLE_REFS_SQL, PENDING_ERASURES_SQL, SET_CONSENT_SQL,
 } from './location-consent-sql';
 import { LOG_ACCOUNT_VIEW_SQL, LOG_LOCATION_USE_SQL, type LocationUseKind } from './location-use-sql';
 
@@ -68,11 +68,6 @@ export class LocationConsentStore {
 
   async deleteOldRecords(): Promise<void> {
     await this.pool?.query(DELETE_OLD_USE_LOG_SQL);
-  }
-
-  async outdatedConfigs(): Promise<string[]> {
-    if (!this.pool) return [];
-    return (await this.pool.query<{ id: string }>(OUTDATED_CONFIGS_SQL)).rows.map(({ id }) => id);
   }
 
   async records(userId: string, before: string | null, limit: number): Promise<LocationUseRecord[]> {

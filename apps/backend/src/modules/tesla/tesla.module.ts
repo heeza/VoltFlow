@@ -35,6 +35,7 @@ import { RedisVehicleStateCache } from './telemetry/redis-vehicle-state.cache';
 import { TelemetryWorkerService } from './telemetry/telemetry-worker.service';
 import { NestVehicleCredentialLookup } from './virtual-key/vehicle-credential.lookup';
 import { NestVehicleFlagStore } from './virtual-key/vehicle-flag.store';
+import { TeslaUsageService } from './usage/tesla-usage.service';
 import { VirtualKeyController } from './virtual-key/virtual-key.controller';
 import { VirtualKeyService } from './virtual-key/virtual-key.service';
 
@@ -93,10 +94,11 @@ import { VirtualKeyService } from './virtual-key/virtual-key.service';
     },
     TelemetryIngestionService,
     TelemetryWorkerService,
+    TeslaUsageService,
     TeslaCommandService,
     TeslaVehicleSyncService,
     TeslaTokenRefreshWorker,
   ],
-  exports: [TELEMETRY_REPOSITORY, VirtualKeyService, TeslaPublicKeyService, TESLA_CONFIG, HTTP_TRANSPORT, TeslaCommandService, TeslaVehicleSyncService],
+  exports: [TELEMETRY_REPOSITORY, VirtualKeyService, TeslaPublicKeyService, TESLA_CONFIG, HTTP_TRANSPORT, TeslaCommandService, TeslaVehicleSyncService, TeslaUsageService],
 })
 export class TeslaModule {}

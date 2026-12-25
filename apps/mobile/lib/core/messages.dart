@@ -15,10 +15,9 @@ String messageFor(Object error) {
 }
 
 String planMessage(String? feature) => switch (feature) {
-      'automationRules' => '무료 요금제에서는 자동화를 1개까지 만들 수 있습니다.',
-      'temporaryKeysPerMonth' => '무료 요금제에서는 키를 한 달에 1번 빌려줄 수 있습니다.',
-      'driveHistoryDays' || 'chargeHistoryDays' => '무료 요금제에서는 최근 7일 기록을 볼 수 있습니다.',
-      'safetyAlertTypes' => '무료 요금제에서는 안전 알림을 하나만 받을 수 있습니다.',
+      'automationRules' => '자동화는 체험 기간이나 Pro에서 만들 수 있습니다.',
+      'temporaryKeysPerMonth' => '키는 체험 기간이나 Pro에서 빌려줄 수 있습니다.',
+      'safetyAlertTypes' => '체험 기간이나 Pro가 아니면 안전 알림을 하나만 켤 수 있습니다.',
       _ => 'Pro 요금제에서 쓸 수 있는 기능입니다.',
     };
 
@@ -46,6 +45,11 @@ String commandFailure(CommandResult result) => switch (result.reason) {
       'live_tesla_api_disabled' => '서버에서 차 조작이 꺼져 있습니다.',
       'tesla_token_expired' => '테슬라 연결이 끊겼습니다. 설정에서 다시 연결해 주세요.',
       'vehicle_ref_not_stored' => '차 정보를 찾지 못했습니다. 설정에서 테슬라 계정을 다시 연결해 주세요.',
+      'plan_required' => '테슬라 연결이 멈춰 있습니다. Pro를 시작하면 다시 조작할 수 있습니다.',
+      'connection_unfinished' => '차 연결을 아직 마치지 않았습니다. 테슬라 앱에서 승인을 마쳐 주세요.',
+      'command_limit_reached' => '이번 달에 쓸 수 있는 조작을 모두 썼습니다. 다음 달 1일에 다시 쓸 수 있습니다.',
+      'wake_limit_reached' => '이번 달에 차를 깨울 수 있는 횟수를 모두 썼습니다. 차가 깨어 있을 때는 계속 조작할 수 있습니다.',
+      'service_budget_reached' => '지금은 VoltFlow에서 차를 조작할 수 없습니다. 급하면 테슬라 앱을 써 주세요.',
       'tesla_request_failed' => '실행됐는지 확인하지 못했습니다. 차를 직접 확인해 주세요.',
       _ => '차가 요청을 거절했습니다. 차 상태를 확인하고 다시 눌러 주세요.',
     };

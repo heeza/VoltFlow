@@ -50,6 +50,8 @@ export interface TeslaConfig {
   telemetryStreamMaxLen: number;
   telemetryDistanceUnit: TelemetryDistanceUnit;
   telemetryRedisBlockMs: number;
+  /** What a month of Tesla calls may cost, before Tesla's own $10 discount. Commands stop just below it. */
+  monthlyBudgetUsd: number;
 }
 
 export class TeslaConfigError extends Error {
@@ -128,6 +130,7 @@ export function loadTeslaConfig(env: NodeJS.ProcessEnv): TeslaConfig {
     telemetryStreamMaxLen: positiveInt(env.TELEMETRY_STREAM_MAXLEN, 50_000, 'TELEMETRY_STREAM_MAXLEN'),
     telemetryDistanceUnit: parseDistanceUnit(env.TELEMETRY_DISTANCE_UNIT),
     telemetryRedisBlockMs: positiveInt(env.TELEMETRY_REDIS_BLOCK_MS, 2_000, 'TELEMETRY_REDIS_BLOCK_MS'),
+    monthlyBudgetUsd: positiveInt(env.TESLA_MONTHLY_BUDGET_USD, 10, 'TESLA_MONTHLY_BUDGET_USD'),
   };
 }
 

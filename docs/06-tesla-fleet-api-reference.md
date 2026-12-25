@@ -76,6 +76,7 @@ VoltFlow가 요청하는 스코프는 `openid offline_access vehicle_device_data
 | `POST /api/1/vehicles/fleet_status` | 본문 `vehicle_command_protocol_required` 등. 차량이 명령 프로토콜을 요구하는지 판별 | 미구현 |
 | `GET /api/1/vehicles/{vin}/fleet_telemetry_config` | 적용된 텔레메트리 설정과 `synced` | 미구현 |
 | `POST /api/1/vehicles/fleet_telemetry_config` | 차량 측 설정. **vehicle-command 프록시 경유 필수**(프록시가 JWS로 서명) | 구현(`fleet/fleet-api.client.ts`, `TESLA_FLEET_API_ENABLED` 게이트) |
+| `DELETE /api/1/vehicles/{vin}/fleet_telemetry_config` | 차의 텔레메트리 설정을 지워 스트림을 멈춤 | 구현(`fleet/fleet-api.client.ts`). 실제 Tesla에서 시험하지 않음 |
 | `GET /api/1/vehicles/{vin}/fleet_telemetry_errors` | 차량별 텔레메트리 오류 | 미구현 |
 | `GET /api/1/vehicles/{vin}/service_data` | 서비스 상태 | 미구현 |
 | `GET /api/1/vehicles/{vin}/nearby_charging_sites` | 현재 위치 근처 충전소 | 미구현 (국내 사업자 DB와 병행 가능) |

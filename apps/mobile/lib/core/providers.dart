@@ -110,10 +110,9 @@ class ShownMonth extends Notifier<Month> {
 final shownMonthProvider = NotifierProvider<ShownMonth, Month>(ShownMonth.new);
 
 class ChargesView {
-  const ChargesView(this.totals, this.items, this.limitedToDays);
+  const ChargesView(this.totals, this.items);
   final ChargeTotals totals;
   final List<Charge> items;
-  final int? limitedToDays;
 }
 
 final chargesProvider = FutureProvider.autoDispose<ChargesView>((ref) async {
@@ -122,14 +121,14 @@ final chargesProvider = FutureProvider.autoDispose<ChargesView>((ref) async {
   final page = m.Page.fromJson(
       await api.get('/vehicles/$id/charges', query: {
         'limit': '100',
-        // The free plan sees the last days, whatever month they fall in.
-        if (!free) 'from': month.start.toIso8601String(),
-        if (!free) 'to': month.next.start.subtract(const Duration(milliseconds: 1)).toIso8601String(),
+        'from': month.start.toIso8601String(),
+        'to': month.next.start.subtract(const Duration(milliseconds: 1)).toIso8601String(),
       }) as Json,
       Charge.fromJson);
-  if (free) return ChargesView(ChargeTotals.of(page.items), page.items, page.limitedToDays);
+  // The server's own monthly total is part of Pro.
+  if (free) return ChargesView(ChargeTotals.of(page.items), page.items);
   final summary = await api.get('/vehicles/$id/charges/monthly-summary', query: {'month': month.param}) as Json;
-  return ChargesView(ChargeTotals.fromJson(summary), page.items, null);
+  return ChargesView(ChargeTotals.fromJson(summary), page.items);
 }, retry: (_, _) => null);
 
 final chargingProvidersProvider = FutureProvider<List<ChargingProvider>>((ref) async => [
@@ -161,7 +160,7 @@ class Drives extends AsyncNotifier<m.Page<Drive>> {
           await ref.read(apiProvider).get('/vehicles/$id/drives', query: {'limit': '30', 'cursor': current!.nextCursor}) as Json,
           Drive.fromJson);
       if (!ref.mounted || !identical(state.value, current)) return;
-      state = AsyncData(m.Page([...current.items, ...next.items], next.nextCursor, next.limitedToDays));
+      state = AsyncData(m.Page([...current.items, ...next.items], next.nextCursor));
     } finally {
       _loading = false;
     }
@@ -229,7 +228,7 @@ class LocationUses extends AsyncNotifier<m.Page<LocationUse>> {
       final next = m.Page.fromJson(
           await ref.read(apiProvider).get('/me/location-records', query: {'before': current!.nextCursor}) as Json, LocationUse.fromJson);
       if (ref.mounted && identical(state.value, current)) {
-        state = AsyncData(m.Page([...current.items, ...next.items], next.nextCursor, null));
+        state = AsyncData(m.Page([...current.items, ...next.items], next.nextCursor));
       }
     } on ApiError {
       // The button stays, so the next tap tries again.

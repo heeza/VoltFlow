@@ -9,15 +9,12 @@ DateTime? _time(dynamic v) => v is String ? DateTime.tryParse(v)?.toUtc() : null
 List<T> _list<T>(dynamic v, T Function(Json) parse) => [for (final e in (v as List? ?? const [])) parse(e as Json)];
 
 class Page<T> {
-  const Page(this.items, this.nextCursor, this.limitedToDays);
+  const Page(this.items, this.nextCursor);
   final List<T> items;
   final String? nextCursor;
 
-  /// Set when the free plan cuts the history short.
-  final int? limitedToDays;
-
   static Page<T> fromJson<T>(Json json, T Function(Json) parse) =>
-      Page(_list(json['items'], parse), json['nextCursor'] as String?, _int(json['historyLimitedToDays']));
+      Page(_list(json['items'], parse), json['nextCursor'] as String?);
 }
 
 class Vehicle {
@@ -81,6 +78,10 @@ class CommandResult {
         reason = j['reason'] as String?,
         retryAfter = Duration(seconds: _int(j['retryAfterSec']) ?? 15);
 
+  const CommandResult.refused(this.reason)
+      : status = 'NOT_SENT',
+        retryAfter = Duration.zero;
+
   final String status;
   final String? reason;
   final Duration retryAfter;
@@ -94,6 +95,10 @@ class Subscription {
   Subscription.fromJson(Json j)
       : plan = (j['plan'] as String).toUpperCase(),
         expiresAt = _time(j['expires_at']),
+        trial = j['trial'] == true,
+        trialAvailable = j['trialAvailable'] as bool?,
+        commands = Quota.of(j, 'commands'),
+        wakes = Quota.of(j, 'wakes'),
         stores = {...(j['stores'] as List? ?? const []).cast<String>()};
 
   /// FREE, PRO or FOUNDERS.
@@ -103,7 +108,35 @@ class Subscription {
   /// Stores ('apple', 'google') whose purchases the server can verify now.
   final Set<String> stores;
 
+  /// The first 14 days, which nobody pays for. [plan] is PRO meanwhile.
+  final bool trial;
+
+  /// True until a car of this account has started its trial. Null from a server that has no trials.
+  final bool? trialAvailable;
+
+  /// What Tesla bills for, counted per month.
+  final Quota? commands, wakes;
+
   bool get free => plan == 'FREE';
+  bool get paid => !free && !trial;
+
+  /// The server has stopped the car's connection. Only the records so far are left to see.
+  bool get cutOff => free && trialAvailable == false;
+
+  int trialDaysLeft(DateTime now) => expiresAt == null ? 0 : math.max(0, (expiresAt!.difference(now).inMinutes / Duration.minutesPerDay).ceil());
+}
+
+class Quota {
+  const Quota(this.used, this.limit);
+  final int used, limit;
+
+  static Quota? of(Json subscription, String name) => switch (subscription['usage']) {
+        {'commands': _} && final Map usage => switch (usage[name]) {
+            {'used': final int used, 'limit': final int limit} => Quota(used, limit),
+            _ => null,
+          },
+        _ => null,
+      };
 }
 
 class Charge {

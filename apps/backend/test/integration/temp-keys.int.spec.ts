@@ -142,23 +142,11 @@ describe.skipIf(!postgresReady)('Temporary keys HTTP API and Postgres', () => {
     }
   });
 
-  it('limits a Free account to one key per KST month across its vehicles, even under concurrent creates', async () => {
-    const account = await insertOwner(pool, freeId);
-    const vehicles = [await insertVehicle(pool, account), await insertVehicle(pool, account)];
+  it('issues no key to an account without a plan', async () => {
+    const vehicle = await insertVehicle(pool, await insertOwner(pool, freeId));
     const jwt = signAccessToken({ userId: freeId, issuer }, secret);
-    const create = (vehicle: string) => call(ownerPath(vehicle), { method: 'POST', jwt, body: createBody });
-    const responses = await Promise.all(vehicles.map(create));
-    expect(responses.map(({ status }) => status).sort()).toEqual([201, 402]);
-    expect(responses.find(({ status }) => status === 402)!.body)
-      .toEqual({ error: 'plan_limit', feature: 'temporaryKeysPerMonth', limit: 1 });
-    const { rows } = await pool.query('SELECT id, vehicle_id FROM temporary_keys WHERE created_by = $1', [freeId]);
-    expect(rows).toHaveLength(1);
-    expect((await call(`${ownerPath(rows[0].vehicle_id)}/${rows[0].id}`, { method: 'DELETE', jwt })).status).toBe(204);
-    // Revoking does not refund the monthly allowance.
-    expect((await create(vehicles[0])).status).toBe(402);
-    // A key from a previous KST month no longer counts.
-    await pool.query(`UPDATE temporary_keys SET created_at = created_at - interval '32 days' WHERE created_by = $1`, [freeId]);
-    expect((await create(vehicles[0])).status).toBe(201);
+    const response = await call(ownerPath(vehicle), { method: 'POST', jwt, body: createBody });
+    expect(response).toMatchObject({ status: 402, body: { error: 'plan_limit', feature: 'temporaryKeysPerMonth', limit: 0 } });
   });
 
   it('caps concurrent issuance at ten and frees slots for expired or revoked keys', async () => {

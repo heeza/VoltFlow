@@ -18,11 +18,11 @@ API 경로는 모두 `/api/v1` 아래에 있습니다. 예외는 Tesla 공개 �
 |---|---|---|
 | 소셜 로그인 | `POST /auth/apple`, `/auth/google`, `/auth/kakao` (@Public) | ID 토큰을 JWKS로 검증합니다(aud, iss, exp, nonce). Apple은 nonce가 필수이고, Apple·Google ID 토큰은 한 번만 세션으로 바꿀 수 있습니다. 성공하면 액세스 토큰과 리프레시 토큰을 발급합니다. |
 | 토큰 갱신 · 로그아웃 | `POST /auth/refresh` (@Public), `POST /auth/logout` | 리프레시 토큰은 쓸 때마다 교체됩니다. |
-| 내 계정 | `GET /me`, `DELETE /me` | 탈퇴하면 구독, 세션, Tesla 계정, 차량 데이터, 장소가 함께 삭제됩니다. |
+| 내 계정 | `GET /me`, `DELETE /me` | 탈퇴하면 먼저 Tesla에 등록한 차의 텔레메트리 설정을 지우고, 구독, 세션, Tesla 계정, 차량 데이터, 장소를 함께 삭제합니다. Tesla가 응답하지 않아도 탈퇴는 됩니다(로그 `telemetry_left_running`). |
 | 데이터 백업 (Pro) | `GET /me/export` | 내 계정 데이터를 JSON 파일(`voltflow-backup.json`)로 내려받습니다. 프로필, 차량(판 차는 `retired: true`), 주행 요약(경로 제외), 충전, 배터리 건강도(하루 1건), 장소, 자동화 규칙, 임시 키 정보, 알림, 알림 설정이 들어 있습니다. Tesla 토큰, 리프레시 토큰, 푸시 토큰, 임시 키 토큰, 게스트 사용 기록(IP)은 넣지 않습니다. 항목마다 최대 건수가 있고, 넘으면 최신 건만 넣고 `truncated`에 항목 이름을 적습니다. |
 | 차 위치 동의 | `GET·PUT·DELETE /me/location-consent` | `PUT`의 `status`는 `AGREED`(동의, 다시 시작)나 `PAUSED`(잠시 멈춤)입니다. 동의하지 않은 계정은 차의 좌표를 저장하지 않고, 요금 계산, 자동화, 알림에서도 쓰지 않습니다. `DELETE`는 동의를 거두고 저장한 위치와 이용 기록을 지웁니다. 주행 거리, 충전 금액, 등록한 장소는 남습니다. |
 | 위치 이용 기록 | `GET /me/location-records?before=` | 위치를 받고 쓰고 보낸 때와 목적입니다. 좌표는 없고 6개월 뒤 지웁니다. |
-| 구독 상태 | `GET /me/subscription` | 플랜은 FREE, PRO, FOUNDERS 중 하나입니다. `stores`는 이 서버가 결제를 검증할 수 있는 스토어(`apple`, `google`)입니다. |
+| 구독 상태 | `GET /me/subscription` | 플랜은 FREE, PRO, FOUNDERS 중 하나입니다. 14일 체험은 `plan: 'PRO'`에 `trial: true`이고, 아직 체험을 시작하지 않았으면 `trialAvailable: true`입니다. `usage`는 이번 달 조작과 깨우기의 사용량과 한도입니다. `stores`는 이 서버가 결제를 검증할 수 있는 스토어(`apple`, `google`)입니다. |
 | 인앱 결제 검증 | `POST /me/subscription/apple`, `/google` | Apple JWS 인증서 체인과 Google Play subscriptionsv2로 검증합니다. 구매는 사용자 UUID에 묶입니다. 돈이 나가지 않는 시험 결제(TestFlight, 애플 심사, Play 라이선스 테스터)는 `STORE_TEST_PURCHASES_ENABLED=true`일 때만 받습니다. |
 | 스토어 알림 | `POST /store-notifications/apple`, `/google` | 갱신, 만료, 환불을 앱 없이 반영합니다. 애플은 서명과 인증서 체인을, 구글은 Pub/Sub 토큰의 대상과 서비스 계정을 확인한 뒤 Google Play에 현재 상태를 다시 묻습니다. 늦게 온 알림과 지난 기간의 환불은 현재 구독을 바꾸지 않습니다. |
 | 이용약관, 개인정보 처리방침 | `GET /terms`, `GET /privacy` (`/api/v1` 밖) | 운영자 정보(`LEGAL_*`)가 비어 있으면 초안이라고 표시합니다. 공개 전에 할 일은 docs/10-legal.md에 있습니다. |
@@ -118,26 +118,49 @@ CSV 내보내기 규칙 (주행·충전 공통):
 
 `src/modules/subscriptions/entitlements.ts`에 정의되어 있고, 각 모듈이 `EntitlementService`로 적용합니다. 구독이 없으면 FREE입니다.
 
+### 8.1 14일 체험
+
+- 차의 첫 텔레메트리 설정을 Tesla가 받아들인 때 시작합니다. 결제 정보가 필요 없고 자동 결제도 없습니다. 구독 표에 `pro_trial`로 남습니다.
+- 한 사람에 한 번, 차 한 대에 한 번입니다. 차대번호의 해시를 `trial_vehicles`에 남겨 새로 가입해도 다시 시작되지 않습니다. 구독한 적이 있으면 체험이 없습니다.
+- 끝나면 한 시간마다 도는 점검이 Tesla에서 텔레메트리 설정을 지웁니다. 구독하면 바로 다시 등록합니다.
+
+### 8.2 Tesla 사용 한도
+
+한 사람의 모든 차가 함께 쓰고, 한국 시간으로 매달 1일에 다시 셉니다. 조작은 `{status:'NOT_SENT', reason}`으로 거절합니다.
+
+| 항목 | 한도 | 넘으면 |
+|---|---|---|
+| 조작 (앱, 자동화, 임시 키, 길 보내기) | 월 500번 | `command_limit_reached` |
+| 깨우기 | 월 40번 | `wake_limit_reached`. 90초 안에 다시 깨우는 요청은 세지 않고 보내지도 않습니다 |
+| 텔레메트리 시그널 | 월 12만 개 | 다음 달까지 가벼운 설정으로 바꿉니다. 기록은 이어집니다 |
+| 차 목록, 설정 요청 | 월 300번 | `request_limit_reached` |
+| 서비스 전체 | `TESLA_MONTHLY_BUDGET_USD`의 90% | `service_budget_reached` |
+| 구독과 체험이 없는 차 | 0 | `plan_required`, 연결 전이면 `connection_unfinished` |
+
+조작이 들어 있는 자동화는 같은 규칙을 30분에 한 번까지만 실행합니다.
+
+### 8.3 기능 제한
+
 | 적용 위치 | FREE 사용자가 받는 응답 |
 |---|---|
-| 자동화 규칙 생성 | 402 `{error:'plan_limit', feature:'automationRules', limit:1}`. 계정 전체 기준이고, 동시 요청도 계정 잠금으로 막습니다. 판 차의 규칙은 세지 않습니다. |
-| 임시 키 생성 | 402 `{error:'plan_limit', feature:'temporaryKeysPerMonth', limit:1}`. KST 월 기준이며, 회수해도 횟수는 돌아오지 않습니다. |
-| 주행 목록·요약, 충전 목록 | 시작 시각을 최근 7일로 당기고 `historyLimitedToDays: 7`을 붙입니다. |
-| 7일 지난 주행 경로 | 402 `{error:'plan_limit', feature:'driveHistoryDays', limit:7}` |
+| 자동화 규칙 생성 | 402 `{error:'plan_limit', feature:'automationRules', limit:0}` |
+| 임시 키 생성 | 402 `{error:'plan_limit', feature:'temporaryKeysPerMonth', limit:0}` |
+| 주행과 충전 기록 | 제한 없이 볼 수 있습니다. 새 기록은 쌓이지 않습니다. |
 | 배터리 SOH | 최신 값만 주고(`series: null`, 백분위 없음) `upgradeRequired: true`를 붙입니다. |
 | 알림함 | 경고 코드 안내(`guide`)를 빼고 보냅니다. |
 | 서비스 모드 이동 감지 | 안전 알림 워커가 유료 플랜 차량만 검사합니다. FREE 차량에는 알림을 만들지 않습니다. |
 | 안전 알림 푸시 | 방전(`PHANTOM_DRAIN`)과 미충전 리마인더(`UNPLUGGED_REMINDER`) 중 1종만 보냅니다. 기본은 방전이고, 알림 설정에서 방전을 끄면 미충전 리마인더를 보냅니다. 나머지 1종은 푸시 워커가 `suppressed`로 끝내고 알림함에는 남깁니다. 두 종류를 모두 켜는 `PUT /notification-preferences`는 402 `{error:'plan_limit', feature:'safetyAlertTypes', limit:1}`입니다. |
 | 안전 알림 분석 | 402 `{error:'plan_limit', feature:'safetyAlertAnalysis', limit:0}` |
-| 월간 충전 리포트 | 402 `{error:'plan_limit', feature:'monthlyChargeReport', limit:0}`. 충전 목록은 위 7일 규칙대로 열려 있습니다. |
+| 월간 충전 리포트 | 402 `{error:'plan_limit', feature:'monthlyChargeReport', limit:0}`. 충전 목록은 열려 있습니다. |
 | CSV 내보내기 | 402 `{error:'plan_limit', feature:'csvExport', limit:0}` |
 | 데이터 백업 | 402 `{error:'plan_limit', feature:'dataBackup', limit:0}` |
 
 | 항목 | FREE | PRO / FOUNDERS | 서버 적용 |
 |---|---|---|---|
-| 충전 · 주행 이력 | 최근 7일 | 전체 | 적용 |
-| 자동화 규칙 | 1개 | 무제한 | 적용 |
-| 임시 키 | 월 1개 | 무제한 | 적용 |
+| 테슬라 연결 | 없음 (체험 14일) | 있음 | 적용 |
+| 충전 · 주행 이력 | 쌓인 기록 전체 | 전체 | 적용 |
+| 자동화 규칙 | 0개 | 무제한 (차마다 20개) | 적용 |
+| 임시 키 | 0개 | 무제한 | 적용 |
 | SOH | 현재 값만 | 추세와 백분위 포함 | 적용 |
 | 경고 코드 해설 | — | 제공 | 적용 |
 | 서비스 모드 감지 | — | 제공 | 적용 |

@@ -6,6 +6,7 @@ import { encryptToken } from '../../src/modules/tesla/crypto/token-cipher';
 import { PostgresTeslaAccountRepository } from '../../src/modules/tesla/oauth/tesla-account.repository';
 import { loadTeslaConfig } from '../../src/modules/tesla/tesla.config';
 import { TeslaVehicleSyncService } from '../../src/modules/tesla/vehicles/tesla-vehicle-sync.service';
+import { unmetered } from '../tesla-usage.fixture';
 import { probePostgres, requireOrSkip, testId } from './helpers';
 
 const DATABASE_URL = process.env.INTEGRATION_DATABASE_URL;
@@ -35,7 +36,7 @@ describe.skipIf(!reachable)('Vehicle sync on resale', () => {
   function syncService(accessType?: string): TeslaVehicleSyncService {
     const config = loadTeslaConfig({ NODE_ENV: 'test', TESLA_FLEET_API_ENABLED: 'true', TESLA_CLIENT_ID: 'client', TOKEN_ENCRYPTION_KEY: KEY.toString('hex') });
     const body = JSON.stringify({ response: [{ vin, id: 4242, display_name: '새 차', ...(accessType ? { access_type: accessType } : {}) }] });
-    return new TeslaVehicleSyncService(config, { request: async () => ({ status: 200, body, headers: {} }) }, new PostgresTeslaAccountRepository(pool), pool);
+    return new TeslaVehicleSyncService(config, { request: async () => ({ status: 200, body, headers: {} }) }, new PostgresTeslaAccountRepository(pool), pool, unmetered);
   }
 
   beforeAll(async () => {

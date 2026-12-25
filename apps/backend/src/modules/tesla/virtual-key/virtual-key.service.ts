@@ -1,7 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { FleetTelemetryClient } from '../fleet/fleet-api.client';
-import { buildFleetTelemetryConfig, fleetTelemetryConfigView } from '../fleet/fleet-telemetry-config';
+import { buildFleetTelemetryConfig, fleetTelemetryConfigView, type TelemetryMode } from '../fleet/fleet-telemetry-config';
 import { TESLA_CONFIG, VEHICLE_CREDENTIAL_LOOKUP, VEHICLE_FLAG_STORE, type TeslaConfig } from '../tesla.tokens';
+import { TeslaUsageService } from '../usage/tesla-usage.service';
 import type { VehicleCredentialLookup, VehicleDispatchCredentials } from './vehicle-credential.lookup';
 import type { VehicleFlagStore } from './vehicle-flag.store';
 import { buildPublicKeyUrl, buildVirtualKeyDeepLink, VIRTUAL_KEY_APPROVAL_TEXT } from './virtual-key-link';
@@ -41,6 +42,7 @@ export class VirtualKeyService {
     private readonly fleet: FleetTelemetryClient,
     @Inject(VEHICLE_FLAG_STORE) private readonly flags: VehicleFlagStore,
     @Inject(VEHICLE_CREDENTIAL_LOOKUP) private readonly credentials: VehicleCredentialLookup,
+    private readonly usage: TeslaUsageService,
   ) {}
 
   pairingLink(vehicleId: string): VirtualKeyLink {
@@ -124,7 +126,20 @@ export class VirtualKeyService {
     }
 
     base = describe(found.locationAllowed);
-    const dispatch = await this.dispatch(vehicleId, found);
+    const mode = await this.usage.modeFor(vehicleId);
+    const refused = mode === 'OFF' ? 'plan_required'
+      : await this.usage.reserveRequestFor(vehicleId, { limited: true }) ? null : 'request_limit_reached';
+    if (refused) {
+      return {
+        ...base,
+        virtualKeyPairedLocally: true,
+        telemetryEnabledLocally: true,
+        telemetryDispatched: false,
+        teslaAccepted: false,
+        reason: refused,
+      };
+    }
+    const dispatch = await this.dispatch(vehicleId, found, mode);
     return {
       ...base,
       virtualKeyPairedLocally: true,
@@ -139,20 +154,50 @@ export class VirtualKeyService {
     return this.config.fleetApiEnabled;
   }
 
-  /** After the owner agreed, paused or withdrew. A car that cannot be reached now is tried again on the next sweep. */
-  async syncTelemetryConfig(vehicleId: string): Promise<void> {
+  /** Brings every car's config in line with its owner's consent, plan and usage. */
+  async syncOutdated(): Promise<void> {
     if (!this.live) return;
-    const found = await this.credentials.findForDispatch(vehicleId, this.clock());
-    if (found && found !== 'expired') await this.dispatch(vehicleId, found);
+    for (const id of await this.usage.outdatedConfigs()) await this.syncTelemetryConfig(id);
   }
 
-  private async dispatch(vehicleId: string, found: VehicleDispatchCredentials) {
-    const result = await this.fleet.configure({
-      accessToken: found.accessToken,
-      vehicleRefs: [found.vehicleRef],
-      config: buildFleetTelemetryConfig(this.config, found.locationAllowed),
-    });
-    if (result.teslaAccepted) await this.flags.markLocationInConfig(vehicleId, found.locationAllowed);
+  /** The same for one owner at once, such as after a payment. */
+  async syncOwner(userId: string): Promise<void> {
+    if (!this.live) return;
+    for (const id of await this.usage.outdatedConfigs(userId)) await this.syncTelemetryConfig(id);
+  }
+
+  /** Before an account is deleted. Its cars would go on streaming at VoltFlow's cost, with no token left to stop them. */
+  async disconnectOwner(userId: string): Promise<void> {
+    if (!this.live) return;
+    await Promise.all((await this.usage.streamingCars(userId)).map(async (vehicleId) => {
+      const found = await this.credentials.findForDispatch(vehicleId, this.clock());
+      const stopped = found && found !== 'expired' && (await this.dispatch(vehicleId, found, 'OFF')).teslaAccepted;
+      if (!stopped) console.error('telemetry_left_running', { vehicleId });
+    }));
+  }
+
+  /** A car that cannot be reached now is tried again on a later sweep. */
+  async syncTelemetryConfig(vehicleId: string): Promise<void> {
+    const found = await this.credentials.findForDispatch(vehicleId, this.clock());
+    if (!found || found === 'expired') return;
+    const mode = await this.usage.modeFor(vehicleId);
+    await this.usage.reserveRequestFor(vehicleId, { limited: false });
+    await this.dispatch(vehicleId, found, mode);
+  }
+
+  private async dispatch(vehicleId: string, found: VehicleDispatchCredentials, mode: TelemetryMode) {
+    const { accessToken, vehicleRef, locationAllowed } = found;
+    const result = mode === 'OFF'
+      ? await this.fleet.remove({ accessToken, vehicleRef })
+      : await this.fleet.configure({
+        accessToken, vehicleRefs: [vehicleRef], config: buildFleetTelemetryConfig(this.config, locationAllowed, mode),
+      });
+    if (!result.teslaAccepted) {
+      await this.flags.markConfigFailed(vehicleId);
+      return result;
+    }
+    await this.flags.markConfigAccepted(vehicleId, mode, mode !== 'OFF' && locationAllowed);
+    if (mode !== 'OFF') await this.usage.startTrial(vehicleId);
     return result;
   }
 }

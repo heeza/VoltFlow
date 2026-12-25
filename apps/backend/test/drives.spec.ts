@@ -183,31 +183,13 @@ describe('DrivesService', () => {
     expect(summary).toEqual({ driveCount: 2, totalDistanceKm: 100, totalEnergyKwh: 30, avgEfficiencyWhPerKm: 300 });
   });
 
-  it('clamps Free lists and summaries and gates older paths at the same boundary', async () => {
-    const { store, service: pro } = seeded();
+  it('shows every stored drive and its path without a plan', async () => {
+    const { store } = seeded();
     const free = new DrivesService(store, entitlementsFor('FREE'));
-    const range = parseDateRange('2026-01-01', undefined);
-    vi.useFakeTimers({ toFake: ['Date'] });
-    try {
-      vi.setSystemTime(new Date('2026-01-10T00:00:00.000Z'));
-      const page = await free.list(TEST_USER_ID, VEHICLE_ID, range, 20, null);
-      expect(page).toMatchObject({ historyLimitedToDays: 7, nextCursor: null });
-      expect(page.items.map((item) => item.startedAt)).toEqual(['2026-01-03T00:00:00.000Z']);
-      await expect(free.summarize(TEST_USER_ID, VEHICLE_ID, { from: null, to: null }))
-        .resolves.toMatchObject({ driveCount: 1, historyLimitedToDays: 7 });
-      await expect(free.list(TEST_USER_ID, VEHICLE_ID, parseDateRange(undefined, '2026-01-02'), 20, null))
-        .resolves.toEqual({ items: [], nextCursor: null, historyLimitedToDays: 7 });
-      await expect(free.path(TEST_USER_ID, VEHICLE_ID, DRIVE_ID)).rejects.toMatchObject({
-        status: 402, response: { error: 'plan_limit', feature: 'driveHistoryDays', limit: 7 },
-      });
-      await expect(free.path(TEST_USER_ID, VEHICLE_ID, page.items[0].id)).resolves.toHaveProperty('points');
-      await expect(pro.path(TEST_USER_ID, VEHICLE_ID, DRIVE_ID)).resolves.toHaveProperty('points');
-      const paidPage = await pro.list(TEST_USER_ID, VEHICLE_ID, range, 20, null);
-      expect(paidPage.items).toHaveLength(3);
-      expect(paidPage).not.toHaveProperty('historyLimitedToDays');
-    } finally {
-      vi.useRealTimers();
-    }
+    const page = await free.list(TEST_USER_ID, VEHICLE_ID, parseDateRange('2026-01-01', undefined), 20, null);
+    expect(page.items).toHaveLength(3);
+    expect(page).not.toHaveProperty('historyLimitedToDays');
+    await expect(free.path(TEST_USER_ID, VEHICLE_ID, DRIVE_ID)).resolves.toHaveProperty('points');
   });
 
   it('answers 404 for a drive that is not under this vehicle', async () => {
