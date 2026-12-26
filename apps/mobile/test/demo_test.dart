@@ -73,6 +73,20 @@ void main() {
     expect(find.text('잠겨 있음'), findsOneWidget);
   });
 
+  testWidgets('a car near the end of its time in a charging bay is told to move, unless the owner says it need not', (tester) async {
+    final server = await open(tester, height: 2600);
+    server.showCar(DemoCar.charging, since: const Duration(hours: 13));
+    await settle(tester);
+    await tap(tester, find.textContaining(keepWords('오늘 저녁 7:00까지 차를 옮기세요')));
+    expect(find.text('오늘 저녁 7:00까지 옮기세요'), findsOneWidget);
+    await tap(tester, find.byType(Switch));
+    await tester.tapAt(const Offset(195, 20));
+    await settle(tester);
+    expect(find.textContaining(keepWords('차를 옮기세요')), findsNothing);
+    server.showCar(DemoCar.driving);
+    await settle(tester);
+  });
+
   testWidgets('every tab has something to show, and the free plan can be tried', (tester) async {
     await open(tester, height: 2600);
     await tap(tester, find.text('충전'));

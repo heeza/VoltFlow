@@ -58,7 +58,8 @@ ORDER BY s.recorded_date DESC, s.vehicle_id LIMIT $2`;
 export const EXPORT_LOCATIONS_SQL = `
 SELECT l.id, l.name, l.location_type AS "locationType", ST_Y(l.location::geometry) AS lat,
        ST_X(l.location::geometry) AS lng, l.radius_meters AS "radiusMeters", p.code AS "providerCode",
-       l.custom_price_krw::float8 AS "customPriceKrw", l.use_tou_tariff AS "useTouTariff"
+       l.custom_price_krw::float8 AS "customPriceKrw", l.use_tou_tariff AS "useTouTariff",
+       l.charging_limit_applies AS "chargingLimitApplies"
 FROM user_saved_locations l LEFT JOIN kr_charging_providers p ON p.id = l.provider_id
 WHERE l.user_id = $1 ORDER BY l.name, l.id LIMIT $2`;
 

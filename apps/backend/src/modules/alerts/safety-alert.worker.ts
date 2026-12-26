@@ -13,8 +13,8 @@ function intervalMs(): number {
 }
 
 /**
- * Polls stored telemetry for phantom drain, service-mode movement and unplugged
- * vehicles at home during the reminder hour.
+ * Polls stored telemetry for phantom drain, service-mode movement, cars about to
+ * overstay in a charging bay and unplugged vehicles at home during the reminder hour.
  */
 @Injectable()
 export class SafetyAlertWorker implements OnModuleInit, OnModuleDestroy {

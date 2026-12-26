@@ -8,6 +8,7 @@ import '../../core/models.dart' hide Page;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../widgets/common.dart';
+import '../car/bay_limit.dart';
 
 /// One month of charging, day by day. Only settled sessions count.
 class MonthCosts {
@@ -336,8 +337,12 @@ class ChargePlan {
 }
 
 class ChargingPane extends StatelessWidget {
-  const ChargingPane({super.key, required this.plan, required this.charging, required this.onTarget, required this.onSend});
+  const ChargingPane({super.key, required this.plan, required this.charging, required this.onTarget, required this.onSend, this.bay, this.now});
   final ChargePlan plan;
+
+  /// The limit of the bay the car stands in. Its clock then takes the place of the cost on the floor.
+  final ChargingBay? bay;
+  final DateTime? now;
   final bool charging;
   final ValueChanged<int> onTarget;
 
@@ -363,9 +368,18 @@ class ChargingPane extends StatelessWidget {
       Prose(
           basis == null || plan.unitPrice == null
               ? '한 번 충전하고 나면 그 단가로 금액을 미리 계산합니다'
-              : '${plan.here ? '이곳' : '최근'} 단가 ${thousands(plan.unitPrice!)}원${time == null ? '' : '과 지난번 속도'}로 어림한 값입니다',
+              : '${bay != null && plan.cost != null && !plan.reached ? '약 ${won(plan.cost!)}. ' : ''}${plan.here ? '이곳' : '최근'} 단가 ${thousands(plan.unitPrice!)}원${time == null ? '' : '과 지난번 속도'}로 어림한 값입니다',
           style: sub),
-      const SizedBox(height: 12),
+      if (bay case final bay?)
+        InfoRow(
+          divider: false,
+          title: bay.over(now!) ? '충전 구역에서 차를 옮기세요' : '${bay.deadline(now!)}까지 옮기세요',
+          detail: '${bay.kindName} 충전 구역은 ${bay.limitHours}시간까지입니다',
+          trailing: Text('자세히', style: sub),
+          onTap: () => showGarageSheet<void>(context, (_) => const BayLimitSheet()),
+        )
+      else
+        const SizedBox(height: 12),
       Row(spacing: 8, children: [
         for (final target in targets)
           Expanded(

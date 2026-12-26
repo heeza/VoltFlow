@@ -22,6 +22,8 @@ export interface SavedLocation {
   providerId: string | null;
   customPriceKrw: number | null;
   useTouTariff: boolean;
+  /** False where parking too long in a charging bay is not fined: a house, or a complex under 100 homes. */
+  chargingLimitApplies: boolean;
 }
 
 export interface SavedLocationInput {
@@ -33,6 +35,7 @@ export interface SavedLocationInput {
   providerId: string | null;
   customPriceKrw: number | null;
   useTouTariff: boolean;
+  chargingLimitApplies: boolean;
 }
 
 /** Every field optional: only the keys present in the request body are validated and applied. */
@@ -90,8 +93,8 @@ function parseCustomPrice(value: unknown): number | null {
   return value;
 }
 
-function parseUseTouTariff(value: unknown): boolean {
-  if (typeof value !== 'boolean') throw bad('invalid_use_tou_tariff');
+function parseFlag(value: unknown, error: string): boolean {
+  if (typeof value !== 'boolean') throw bad(error);
   return value;
 }
 
@@ -114,7 +117,10 @@ export function parseLocationBody(body: unknown, partial: boolean): SavedLocatio
   if ('radiusMeters' in raw) out.radiusMeters = parseRadius(raw.radiusMeters);
   if ('providerId' in raw) out.providerId = parseProviderId(raw.providerId ?? null);
   if ('customPriceKrw' in raw) out.customPriceKrw = parseCustomPrice(raw.customPriceKrw ?? null);
-  if ('useTouTariff' in raw) out.useTouTariff = parseUseTouTariff(raw.useTouTariff);
+  if ('useTouTariff' in raw) out.useTouTariff = parseFlag(raw.useTouTariff, 'invalid_use_tou_tariff');
+  if ('chargingLimitApplies' in raw) {
+    out.chargingLimitApplies = parseFlag(raw.chargingLimitApplies, 'invalid_charging_limit_applies');
+  }
 
   if (partial) {
     if (Object.keys(out).length === 0) throw bad('empty_location_patch');
@@ -132,5 +138,6 @@ export function parseLocationBody(body: unknown, partial: boolean): SavedLocatio
     providerId: out.providerId ?? null,
     customPriceKrw: out.customPriceKrw ?? null,
     useTouTariff: out.useTouTariff ?? true,
+    chargingLimitApplies: out.chargingLimitApplies ?? true,
   };
 }

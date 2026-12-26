@@ -150,6 +150,7 @@ CSV 내보내기 규칙 (주행·충전 공통):
 | 알림함 | 경고 코드 안내(`guide`)를 빼고 보냅니다. |
 | 서비스 모드 이동 감지 | 안전 알림 워커가 유료 플랜 차량만 검사합니다. FREE 차량에는 알림을 만들지 않습니다. |
 | 안전 알림 푸시 | 방전(`PHANTOM_DRAIN`)과 미충전 리마인더(`UNPLUGGED_REMINDER`) 중 1종만 보냅니다. 기본은 방전이고, 알림 설정에서 방전을 끄면 미충전 리마인더를 보냅니다. 나머지 1종은 푸시 워커가 `suppressed`로 끝내고 알림함에는 남깁니다. 두 종류를 모두 켜는 `PUT /notification-preferences`는 402 `{error:'plan_limit', feature:'safetyAlertTypes', limit:1}`입니다. |
+| 충전 구역 과태료 알림(`CHARGING_BAY_LIMIT`) | 급속은 1시간 한도 10분 전, 완속은 14시간 한도 1시간 전에 알리고(밤 10시~아침 8시에 걸리면 전날 밤 9시 30분), 한도를 넘기면 한 번 더 알립니다. 위 1종 제한에 들지 않습니다. `GET /vehicles/:id/charging-bay`가 남은 시간의 근거를 주고, 저장 장소의 `chargingLimitApplies: false`는 과태료 대상이 아닌 곳을 뜻합니다. DB에 `14-charging-bay.sql`이 필요합니다. |
 | 안전 알림 분석 | 402 `{error:'plan_limit', feature:'safetyAlertAnalysis', limit:0}` |
 | 월간 충전 리포트 | 402 `{error:'plan_limit', feature:'monthlyChargeReport', limit:0}`. 충전 목록은 열려 있습니다. |
 | CSV 내보내기 | 402 `{error:'plan_limit', feature:'csvExport', limit:0}` |

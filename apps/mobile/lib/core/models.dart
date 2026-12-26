@@ -274,13 +274,47 @@ class Place {
         type = j['locationType'] as String,
         point = GeoPoint.of(j['lat'], j['lng'])!,
         radiusMeters = _int(j['radiusMeters']) ?? 150,
-        customPriceKrw = _num(j['customPriceKrw']);
+        customPriceKrw = _num(j['customPriceKrw']),
+        bayLimitApplies = j['chargingLimitApplies'] != false;
   final String id;
   final String name;
   final String type;
   final GeoPoint point;
   final int radiusMeters;
   final double? customPriceKrw;
+
+  /// False where the owner said that overstaying in a charging bay is not fined.
+  final bool bayLimitApplies;
+}
+
+/// The car stands where it charged, and the law limits for how long.
+class ChargingBay {
+  ChargingBay.fromJson(Json j)
+      : fast = j['kind'] == 'FAST',
+        since = _time(j['since'])!,
+        limitAt = _time(j['limitAt'])!,
+        placeId = j['placeId'] as String?,
+        placeName = j['placeName'] as String?,
+        applies = j['limitApplies'] != false;
+
+  final bool fast;
+  final DateTime since, limitAt;
+  final String? placeId, placeName;
+  final bool applies;
+
+  static const _newsFor = Duration(hours: 6), _soon = Duration(hours: 2);
+
+  int get limitHours => limitAt.difference(since).inHours;
+  String get kindName => fast ? '급속' : '완속';
+  bool over(DateTime now) => !now.isBefore(limitAt);
+
+  /// Whether to show the limit at all. Long after it has passed it is no news.
+  bool shownAt(DateTime now) => applies && now.isBefore(limitAt.add(_newsFor));
+  bool urgentAt(DateTime now) => shownAt(now) && limitAt.difference(now) <= _soon;
+
+  /// Whole minutes left, rounded up.
+  int minutesLeft(DateTime now) => math.max(0, (limitAt.difference(now).inSeconds / 60).ceil());
+  String deadline(DateTime now) => dayAndClock(limitAt, now);
 }
 
 class LocationConsent {

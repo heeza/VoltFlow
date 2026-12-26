@@ -108,6 +108,8 @@ export type SessionEffect =
       endLng: number | null;
     }
   | { type: 'start_charge'; charge: ChargeSession }
+  /** The charger turned out to be a fast one, or the place became known, after the session opened. */
+  | { type: 'update_charge'; charge: ChargeSession }
   | {
       type: 'complete_charge';
       charge: ChargeSession;

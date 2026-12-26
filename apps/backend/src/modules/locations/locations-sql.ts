@@ -9,7 +9,8 @@ const LOCATION_RETURN_COLUMNS = `
   radius_meters,
   provider_id,
   custom_price_krw,
-  use_tou_tariff
+  use_tou_tariff,
+  charging_limit_applies
 `.trim();
 
 /** Same columns, qualified with the `l` alias used by the SELECT queries. */
@@ -22,7 +23,8 @@ const LOCATION_COLUMNS = `
   l.radius_meters,
   l.provider_id,
   l.custom_price_krw,
-  l.use_tou_tariff
+  l.use_tou_tariff,
+  l.charging_limit_applies
 `.trim();
 
 export const LIST_LOCATIONS_SQL = `
@@ -50,11 +52,11 @@ WHERE user_id = $1
 
 export const PROVIDER_EXISTS_SQL = 'SELECT 1 FROM kr_charging_providers WHERE id = $1';
 
-/** $1 = user, $2 = lng, $3 = lat, $4 = radius, $5 = name, $6 = type, $7 = provider, $8 = price, $9 = use TOU. */
+/** $1 = user, $2 = lng, $3 = lat, $4 = radius, $5 = name, $6 = type, $7 = provider, $8 = price, $9 = use TOU, $10 = bay limit applies. */
 export const INSERT_LOCATION_SQL = `
 INSERT INTO user_saved_locations
-  (user_id, name, location_type, location, radius_meters, provider_id, custom_price_krw, use_tou_tariff)
-VALUES ($1, $5, $6, ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography, $4, $7, $8, $9)
+  (user_id, name, location_type, location, radius_meters, provider_id, custom_price_krw, use_tou_tariff, charging_limit_applies)
+VALUES ($1, $5, $6, ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography, $4, $7, $8, $9, $10)
 RETURNING ${LOCATION_RETURN_COLUMNS}
 `.trim();
 
@@ -68,6 +70,7 @@ export const UPDATABLE_LOCATION_COLUMNS: Record<string, string> = {
   providerId: 'provider_id',
   customPriceKrw: 'custom_price_krw',
   useTouTariff: 'use_tou_tariff',
+  chargingLimitApplies: 'charging_limit_applies',
 };
 
 /** lat/lng always move together: one geography point built from both. */

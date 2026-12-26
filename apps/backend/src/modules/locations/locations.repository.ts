@@ -98,6 +98,7 @@ function toLocation(row: Record<string, unknown>): SavedLocation | null {
     providerId: toText(row.provider_id),
     customPriceKrw: toNumber(row.custom_price_krw),
     useTouTariff: toBoolean(row.use_tou_tariff) ?? true,
+    chargingLimitApplies: toBoolean(row.charging_limit_applies) ?? true,
   };
 }
 
@@ -135,6 +136,7 @@ export class PostgresSavedLocationStore implements SavedLocationStore {
       input.providerId,
       input.customPriceKrw,
       input.useTouTariff,
+      input.chargingLimitApplies,
     ]);
     const row = toLocation(result.rows[0]);
     if (!row) throw new Error('location_insert_failed');

@@ -119,7 +119,9 @@ class _GarageState extends ConsumerState<_Garage> {
 
     // Once the connection is stopped, the last state is only a record.
     final subscription = ref.watch(subscriptionProvider).value, cutOff = subscription?.cutOff ?? false;
-    final notice = CarNotice.textFor(vehicle, subscription, ref.read(clockProvider)()) != null;
+    final now = ref.read(clockProvider)(), stay = ref.watch(chargingBayProvider).value;
+    final notice = CarNotice.textFor(vehicle, subscription, now, stay) != null;
+    final bay = !cutOff && stay != null && stay.shownAt(now) ? stay : null;
     final charging = !cutOff && (state?.charging ?? false);
     final plan = ChargePlan.of(
       target: _target,
@@ -136,13 +138,21 @@ class _GarageState extends ConsumerState<_Garage> {
       ..plugged = charging
       ..dimmed = cutOff
       ..goal = _target / 100;
-    if (_view == GarageView.charging) {
+    if (_view == GarageView.charging && bay != null) {
       _garage
+        ..minutes = bay.minutesLeft(now)
+        ..urgent = bay.urgentAt(now)
+        ..figure = true
+        ..caption = bay.over(now) ? '옮길 시간이 지났습니다' : '과태료까지 남은 시간';
+    } else if (_view == GarageView.charging) {
+      _garage
+        ..minutes = null
         ..money = plan.cost?.toDouble() ?? 0
         ..figure = plan.cost != null && !plan.reached
         ..caption = '$_target%까지 드는 금액';
     } else {
       _garage
+        ..minutes = null
         ..money = spent.cost.toDouble()
         ..figure = charges.hasValue
         ..caption = costs.charges.isEmpty
@@ -217,6 +227,8 @@ class _GarageState extends ConsumerState<_Garage> {
                       GarageView.battery => BatteryPane(state: state, costs: costs),
                       GarageView.charging => ChargingPane(
                           plan: plan,
+                          bay: bay,
+                          now: now,
                           charging: charging,
                           onTarget: (to) {
                             _garage.wake();

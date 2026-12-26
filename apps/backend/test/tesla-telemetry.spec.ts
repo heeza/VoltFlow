@@ -170,6 +170,18 @@ describe('Fleet telemetry ingestion', () => {
     expect(done.next.charge).toBeUndefined();
   });
 
+  it('tells the stored charge when a later record shows a fast charger or the place', () => {
+    const ids = { driveId: 'drive-1', chargeId: 'charge-1' };
+    const updates = (reduced: ReturnType<typeof reduceSession>) => reduced.effects.filter((effect) => effect.type === 'update_charge');
+    const opened = reduceSession({ currentState: 'ONLINE_IDLE' }, at('2026-01-01T01:00:00.000Z', { chargeState: 'Charging', lat: null, lng: null }), ids);
+    expect(updates(opened)).toEqual([]);
+    const fast = reduceSession(opened.next, at('2026-01-01T01:00:20.000Z', { chargeState: 'Charging', dcCharging: true, lat: null, lng: null }), ids);
+    expect(updates(fast)).toMatchObject([{ charge: { id: 'charge-1', chargeType: 'DC_FAST', lat: null } }]);
+    const placed = reduceSession(fast.next, at('2026-01-01T01:00:30.000Z', { chargeState: 'Charging', dcCharging: true, lat: 37.5, lng: 127 }), ids);
+    expect(updates(placed)).toMatchObject([{ charge: { chargeType: 'DC_FAST', lat: 37.5 } }]);
+    expect(updates(reduceSession(placed.next, at('2026-01-01T01:00:40.000Z', { chargeState: 'Charging', dcCharging: true, lat: 37.5, lng: 127 }), ids))).toEqual([]);
+  });
+
   it('marks service mode without dropping an open drive', () => {
     const reduced = reduceSession(
       { currentState: 'ASLEEP' },

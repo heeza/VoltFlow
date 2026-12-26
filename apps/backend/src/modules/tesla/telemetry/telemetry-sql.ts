@@ -114,6 +114,16 @@ WHERE id = $1 AND status = 'IN_PROGRESS'`,
       ],
     };
   }
+  if (effect.type === 'update_charge') {
+    return {
+      text: `UPDATE charges SET
+  charge_type = $2,
+  location = COALESCE(location,
+    CASE WHEN $3::float8 IS NULL OR $4::float8 IS NULL THEN NULL ELSE ST_SetSRID(ST_MakePoint($4::float8, $3::float8), 4326)::geography END)
+WHERE id = $1 AND status = 'IN_PROGRESS'`,
+      values: [effect.charge.id, effect.charge.chargeType, effect.charge.lat, effect.charge.lng],
+    };
+  }
   if (effect.type === 'complete_charge') {
     return {
       text: `UPDATE charges SET

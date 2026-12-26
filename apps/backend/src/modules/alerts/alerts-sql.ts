@@ -138,3 +138,45 @@ WHERE EXISTS (
     AND ST_Distance(a.location, b.location) > 300
 )
 ORDER BY c.vehicle_id LIMIT $2`;
+
+/**
+ * Cars still standing where they charged: the first charge since the last drive began. A drive that
+ * began later means the car has left. A stay is forgotten 40 hours after its first charge.
+ * The place is matched only while the owner agrees to location use. $1 = now.
+ */
+const bayStays = (where: string) => `
+SELECT v.id AS vehicle_id, a.user_id, c.started_at AS charge_started_at, c.charge_type, c.location,
+       drive.ended_at AS parked_at, vehicle_location_allowed(v.id) AS allowed
+FROM vehicles v
+JOIN tesla_accounts a ON a.id = v.tesla_account_id
+LEFT JOIN LATERAL (
+  SELECT d.started_at, d.ended_at FROM drives d WHERE d.vehicle_id = v.id ORDER BY d.started_at DESC LIMIT 1
+) drive ON TRUE
+JOIN LATERAL (
+  SELECT s.started_at, s.charge_type, s.location FROM charges s
+  WHERE s.vehicle_id = v.id AND s.started_at > COALESCE(drive.started_at, '-infinity')
+  ORDER BY s.started_at LIMIT 1
+) c ON c.started_at BETWEEN $1::timestamptz - INTERVAL '40 hours' AND $1::timestamptz
+WHERE ${where}`;
+
+const BAY_PLACE = `
+LEFT JOIN LATERAL (
+  SELECT l.id, l.name, l.charging_limit_applies FROM user_saved_locations l
+  WHERE s.allowed AND l.user_id = s.user_id AND ST_DWithin(l.location, s.location, l.radius_meters)
+  ORDER BY l.radius_meters, l.id LIMIT 1
+) place ON TRUE`;
+const BAY_COLUMNS = `s.vehicle_id, s.charge_started_at, s.charge_type, s.parked_at,
+       place.id AS place_id, place.name AS place_name, COALESCE(place.charging_limit_applies, TRUE) AS limit_applies`;
+
+/** $2 = limit. */
+export const BAY_STAYS_SQL = `
+WITH stays AS MATERIALIZED (${bayStays('TRUE')}
+), checked AS (
+  SELECT user_id, vehicle_id FROM stays WHERE allowed AND location IS NOT NULL
+), ${LOG_CHECKED}
+SELECT ${BAY_COLUMNS} FROM stays s ${BAY_PLACE}
+ORDER BY s.charge_started_at, s.vehicle_id LIMIT $2`;
+
+/** $2 = vehicle. The controller logs the view. */
+export const BAY_STAY_SQL = `
+SELECT ${BAY_COLUMNS} FROM (${bayStays('v.id = $2')}) s ${BAY_PLACE}`;

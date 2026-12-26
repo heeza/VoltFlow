@@ -72,7 +72,7 @@ export function withoutLocation<T extends Pick<TelemetryWrite, 'next' | 'effects
     effects: write.effects.map((effect): SessionEffect => {
       if (effect.type === 'complete_drive') return { ...effect, drive: driveWithoutLocation(effect.drive), endLat: null, endLng: null };
       if (effect.type === 'start_drive') return { ...effect, drive: driveWithoutLocation(effect.drive) };
-      if (effect.type === 'start_charge' || effect.type === 'complete_charge') {
+      if (effect.type === 'start_charge' || effect.type === 'update_charge' || effect.type === 'complete_charge') {
         return { ...effect, charge: { ...effect.charge, lat: null, lng: null } };
       }
       return effect;
@@ -269,6 +269,11 @@ export class InMemoryTelemetryRepository implements TelemetryRepository {
         maxPowerKw: effect.charge.maxPowerKw,
         chargeType: effect.charge.chargeType,
       });
+      return;
+    }
+    if (effect.type === 'update_charge') {
+      const charge = this.charges.find((row) => row.id === effect.charge.id);
+      if (charge) charge.chargeType = effect.charge.chargeType;
       return;
     }
     if (effect.type === 'complete_charge') {

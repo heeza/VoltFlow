@@ -51,7 +51,12 @@ class DemoServer extends http.BaseClient {
   /// Whatever Tesla would bill for works.
   bool get _pro => _plan == DemoPlan.trial || _plan == DemoPlan.pro;
 
-  void showCar(DemoCar car) {
+  /// Plugged in since the evening, at a slow charger.
+  DateTime? _pluggedAt;
+
+  void showCar(DemoCar car, {Duration since = const Duration(hours: 1, minutes: 20)}) {
+    if (car == DemoCar.charging) _pluggedAt ??= _clock().subtract(since);
+    if (car == DemoCar.driving) _pluggedAt = null;
     _car = car;
     _changed();
   }
@@ -66,6 +71,7 @@ class DemoServer extends http.BaseClient {
   void _reset() {
     final now = _clock();
     _car = DemoCar.parked;
+    _pluggedAt = null;
     _seenAt = now;
     _level = 72;
     _locked = _sentry = true;
@@ -246,6 +252,7 @@ class DemoServer extends http.BaseClient {
       ('PUT', ['notification-preferences']) => _ok(_preferences = body),
       ('GET', ['locations']) => _ok(_places),
       ('POST', ['locations']) => _ok(_addPlace(body)),
+      ('PATCH', ['locations', final id]) => _ok(_places.firstWhere((p) => p['id'] == id)..addAll(body)),
       ('DELETE', ['locations', final id]) => _charges.any((c) => c['placeId'] == id)
           ? (409, {'error': 'location_in_use'})
           : _remove(_places, id),
@@ -262,6 +269,7 @@ class DemoServer extends http.BaseClient {
 
   (int, Object?) _vehicle(String method, List<String> path, Map<String, String> query, Json body) => switch ((method, path)) {
         ('GET', ['state']) => _ok(_state()),
+        ('GET', ['charging-bay']) => _ok({'bay': _bay()}),
         ('GET', ['virtual-key']) => _ok({'deepLink': 'https://tesla.com/_ak/demo'}),
         ('POST', ['telemetry', 'enable']) => _approve(),
         ('POST', ['commands', final command]) => _ok(_command(command, body)),
@@ -281,6 +289,15 @@ class DemoServer extends http.BaseClient {
         ('POST', ['temp-keys']) => _addKey(body),
         ('DELETE', ['temp-keys', final id]) => _ok(_keys.firstWhere((k) => k['id'] == id)..['revoked_at'] = _iso(_clock())),
         _ => _ok(),
+      };
+
+  Json? _bay() => switch (_pluggedAt) {
+        null => null,
+        final since => {
+            'kind': 'SLOW', 'since': _iso(since), 'limitAt': _iso(since.add(const Duration(hours: 14))),
+            'placeId': 'home', 'placeName': '우리 아파트',
+            'limitApplies': _places.where((p) => p['id'] == 'home').firstOrNull?['chargingLimitApplies'] != false,
+          },
       };
 
   (int, Object?) _subscription() => _ok({

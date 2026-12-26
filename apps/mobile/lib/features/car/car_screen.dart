@@ -10,6 +10,7 @@ import '../../widgets/car.dart';
 import '../../widgets/common.dart';
 import '../../widgets/icons.dart';
 import '../pro/pro_screen.dart';
+import 'bay_limit.dart';
 import 'commands.dart';
 import 'garage_sheet.dart';
 import 'sheets.dart';
@@ -292,22 +293,31 @@ class CarNotice extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final subscription = ref.watch(subscriptionProvider).value;
-    final text = textFor(vehicle, subscription, now);
+    final bay = ref.watch(chargingBayProvider).value;
+    final text = textFor(vehicle, subscription, now, bay);
     if (text == null) return const SizedBox();
+    if (text == _bayText(bay, now)) return _row(context, text, () => showGarageSheet<void>(context, (_) => const BayLimitSheet()));
     final approve = !vehicle.virtualKeyPaired && !(subscription?.cutOff ?? false);
     return _row(context, text, () => approve ? showGarageSheet<void>(context, (_) => ApprovalSheet(vehicle)) : openPro(context));
   }
 
   /// Null when there is nothing to do.
-  static String? textFor(Vehicle vehicle, Subscription? subscription, DateTime now) {
+  static String? textFor(Vehicle vehicle, Subscription? subscription, DateTime now, [ChargingBay? bay]) {
     if (subscription != null && subscription.cutOff) return '테슬라 연결이 멈췄습니다. Pro를 시작하면 다시 연결됩니다';
     if (!vehicle.virtualKeyPaired) return '차를 조작하려면 테슬라 앱에서 승인이 필요합니다';
+    if (_bayText(bay, now) case final text?) return text;
     if (subscription != null && subscription.trial) {
       final days = subscription.trialDaysLeft(now);
       if (days <= _remindAt) return '무료 체험이 $days일 남았습니다';
     }
     return null;
   }
+
+  static String? _bayText(ChargingBay? bay, DateTime now) => bay == null || !bay.urgentAt(now)
+      ? null
+      : bay.over(now)
+          ? '충전 구역 제한 시간이 지났습니다. 차를 옮기세요'
+          : '${bay.deadline(now)}까지 차를 옮기세요. 넘기면 과태료 대상입니다';
 
   Widget _row(BuildContext context, String text, VoidCallback onTap) => Material(
         color: context.garage.panel,

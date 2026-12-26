@@ -45,6 +45,7 @@ describe('Saved location validation', () => {
       providerId: null,
       customPriceKrw: null,
       useTouTariff: true,
+      chargingLimitApplies: true,
     });
   });
 
@@ -64,6 +65,7 @@ describe('Saved location validation', () => {
     expect(errorOf(() => parseLocationBody({ ...HOME, customPriceKrw: 0 }, false)).error).toBe('invalid_custom_price_krw');
     expect(errorOf(() => parseLocationBody({ ...HOME, customPriceKrw: 2001 }, false)).error).toBe('invalid_custom_price_krw');
     expect(errorOf(() => parseLocationBody({ ...HOME, useTouTariff: 'yes' }, false)).error).toBe('invalid_use_tou_tariff');
+    expect(errorOf(() => parseLocationBody({ chargingLimitApplies: 1 }, true)).error).toBe('invalid_charging_limit_applies');
   });
 
   it('keeps a patch to the keys it carries and refuses an empty or half-moved point', () => {

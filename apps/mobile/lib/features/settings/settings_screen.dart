@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../car/bay_limit.dart';
 import '../../core/api_client.dart';
 import '../../core/config.dart';
 import '../../core/messages.dart';
@@ -99,6 +100,7 @@ class _NotificationSettings extends ConsumerWidget {
   static const _types = {
     'PHANTOM_DRAIN': '주차 중 배터리가 빨리 줄 때',
     'UNPLUGGED_REMINDER': '집에서 충전기가 빠져 있을 때',
+    'CHARGING_BAY_LIMIT': '충전 구역 과태료가 가까울 때',
     'SERVICE_MODE_MOVE': '정비 중에 차가 움직일 때',
     'VEHICLE_ALERT_CODE': '차에 고장 코드가 뜰 때',
   };
@@ -208,7 +210,8 @@ class _Places extends ConsumerWidget {
             InfoRow(
               divider: i > 0,
               title: place.name,
-              detail: place.customPriceKrw == null ? '충전소 요금대로 계산' : '1 kWh에 ${place.customPriceKrw!.round()}원',
+              detail: '${place.customPriceKrw == null ? '충전소 요금대로 계산' : '1 kWh에 ${place.customPriceKrw!.round()}원'}${place.bayLimitApplies ? '' : ', 과태료 알림 끔'}',
+              onTap: () => showGarageSheet<void>(context, (_) => _PlaceSheet(place.id)),
               trailing: IconButton(
                 tooltip: '${place.name} 지우기',
                 icon: Text('지우기', style: Type.small.copyWith(color: context.garage.danger)),
@@ -226,6 +229,17 @@ class _Places extends ConsumerWidget {
           const SizedBox(height: 12),
           BigButton.quiet(context, '지금 차가 있는 곳 등록하기', onPressed: () => showGarageSheet<void>(context, (_) => const _NewPlaceSheet())),
         ]));
+  }
+}
+
+class _PlaceSheet extends ConsumerWidget {
+  const _PlaceSheet(this.id);
+  final String id;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final place = (ref.watch(placesProvider).value ?? const <Place>[]).where((p) => p.id == id).firstOrNull;
+    return SheetBody(title: place?.name ?? '장소', children: [if (place != null) BayLimitSwitch(place)]);
   }
 }
 

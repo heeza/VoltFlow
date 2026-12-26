@@ -106,7 +106,7 @@ describe('SafetyAlertService.sweep', () => {
 
     const result = await new SafetyAlertService(store).sweep(REMINDER_NOW, 21);
 
-    expect(result).toEqual({ phantomDrain: 1, unpluggedReminder: 1 });
+    expect(result).toEqual({ phantomDrain: 1, unpluggedReminder: 1, chargingBay: 0 });
     const saved = [...store.alerts.values()];
     expect(saved.map(({ alert }) => alert.metadata.dedupe_key).sort()).toEqual([
       `phantom_drain:${PARK}`,

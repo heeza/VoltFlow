@@ -234,7 +234,8 @@ CREATE TABLE user_saved_locations (
     radius_meters       INTEGER NOT NULL DEFAULT 150,
     provider_id         UUID REFERENCES kr_charging_providers(id),
     custom_price_krw    NUMERIC(8,2),       -- 아파트 고정 단가 직접 입력 시
-    use_tou_tariff      BOOLEAN NOT NULL DEFAULT TRUE
+    use_tou_tariff      BOOLEAN NOT NULL DEFAULT TRUE,
+    charging_limit_applies BOOLEAN NOT NULL DEFAULT TRUE -- FALSE: 충전 구역 과태료 대상이 아닌 곳
 );
 CREATE INDEX idx_user_locations_geo ON user_saved_locations USING GIST (location);
 ```
@@ -258,7 +259,7 @@ CREATE TABLE automation_rules (
 CREATE TABLE alert_events (
     id              UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     vehicle_id      UUID NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
-    alert_type      TEXT NOT NULL,          -- 'UNPLUGGED_REMINDER', 'PHANTOM_DRAIN', 'SERVICE_MODE_MOVE', 'VEHICLE_ALERT_CODE'
+    alert_type      TEXT NOT NULL,          -- 'UNPLUGGED_REMINDER', 'PHANTOM_DRAIN', 'SERVICE_MODE_MOVE', 'CHARGING_BAY_LIMIT', 'VEHICLE_ALERT_CODE'
     severity        TEXT NOT NULL,          -- 'INFO', 'WARNING', 'CRITICAL'
     title           TEXT NOT NULL,
     body            TEXT NOT NULL,

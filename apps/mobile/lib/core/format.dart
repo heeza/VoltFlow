@@ -30,11 +30,12 @@ String dayPart(int hour) => switch (hour) {
 
 int _dayNumber(DateTime korean) => DateTime.utc(korean.year, korean.month, korean.day).millisecondsSinceEpoch ~/ 86400000;
 
-/// '오늘', '어제', '12월 14일'
+/// '오늘', '내일', '어제', '12월 14일'
 String day(DateTime time, DateTime now) {
   final t = kst(time);
   return switch (_dayNumber(kst(now)) - _dayNumber(t)) {
     0 => '오늘',
+    -1 => '내일',
     1 => '어제',
     _ => '${t.month}월 ${t.day}일',
   };

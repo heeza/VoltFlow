@@ -96,6 +96,7 @@ export function reduceSession(
   }
 
   if (charge && !chargeDone) {
+    const { chargeType, lat } = charge;
     if (sample.chargerPowerKw != null) {
       charge.maxPowerKw =
         charge.maxPowerKw == null ? sample.chargerPowerKw : Math.max(charge.maxPowerKw, sample.chargerPowerKw);
@@ -106,6 +107,9 @@ export function reduceSession(
     if (charge.lat == null && sample.lat != null && sample.lng != null) {
       charge.lat = sample.lat;
       charge.lng = sample.lng;
+    }
+    if (prev.charge && (charge.chargeType !== chargeType || charge.lat !== lat)) {
+      effects.push({ type: 'update_charge', charge: { ...charge } });
     }
   }
 

@@ -7,6 +7,7 @@ import 'package:voltflow/core/providers.dart';
 import 'package:voltflow/core/theme.dart';
 import 'package:voltflow/features/car/car_screen.dart';
 import 'package:voltflow/features/garage3d/garage_panes.dart';
+import 'package:voltflow/widgets/common.dart' show keepWords;
 
 import 'support.dart';
 
@@ -100,6 +101,30 @@ void main() {
     expect(CarNotice.textFor(car(paired: true), plan('PRO', days: 2), now), isNull);
   });
 
+  group('the limit of a charging bay', () {
+    ChargingBay bay(Duration left, {String kind = 'SLOW', bool applies = true}) => ChargingBay.fromJson({
+          'kind': kind, 'limitAt': now.add(left).toIso8601String(), 'placeId': 'home', 'placeName': '우리 아파트', 'limitApplies': applies,
+          'since': now.add(left).subtract(Duration(hours: kind == 'FAST' ? 1 : 14)).toIso8601String(),
+        });
+    String? notice(ChargingBay b) => CarNotice.textFor(
+        Vehicle.fromJson({'id': 'car', 'virtualKeyPaired': true, 'telemetryEnabled': true}), null, now, b);
+
+    test('is told early on the charging view and pressed only near the end', () {
+      expect(bay(const Duration(hours: 12, minutes: 30)).minutesLeft(now), 750);
+      expect(bay(const Duration(hours: 12)).shownAt(now), isTrue);
+      expect(notice(bay(const Duration(hours: 12))), isNull);
+      expect(notice(bay(const Duration(hours: 1))), startsWith('오늘 저녁 7:00까지 차를 옮기세요'));
+      expect(notice(bay(const Duration(minutes: 50), kind: 'FAST')), isNotNull);
+      expect(notice(bay(-const Duration(minutes: 5))), contains('지났습니다'));
+      expect(bay(-const Duration(minutes: 5)).minutesLeft(now), 0);
+    });
+
+    test('is silent where it does not apply, and once it is old', () {
+      expect(notice(bay(const Duration(hours: 1), applies: false)), isNull);
+      expect(notice(bay(-const Duration(hours: 7))), isNull);
+    });
+  });
+
   for (final width in const [320.0, 412.0]) {
     testWidgets('the panes fit a $width wide phone', (tester) async {
       tester.view
@@ -127,6 +152,12 @@ void main() {
       expect(find.text('80%까지 약 2시간 40분'), findsOneWidget);
       await tester.tap(find.text('90%'));
       expect(targets, [90]);
+
+      await show(ChargingPane(
+          plan: ChargePlan(target: 80, level: 60, basis: charges.first, unitPrice: 189, cost: 3000), charging: true, onTarget: targets.add, onSend: () {}, now: now,
+          bay: ChargingBay.fromJson({'kind': 'SLOW', 'since': at(const Duration(hours: 1)), 'limitAt': at(-const Duration(hours: 13))})));
+      expect(find.text('내일 아침 7:00까지 옮기세요'), findsOneWidget);
+      expect(find.textContaining(keepWords('약 3,000원')), findsOneWidget);
     });
   }
 }

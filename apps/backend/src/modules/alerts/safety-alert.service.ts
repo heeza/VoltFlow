@@ -1,6 +1,7 @@
 import { errorCode as errorMessage } from '../common/log-error';
 import { Inject, Injectable } from '@nestjs/common';
 import type { AlertEventInput } from '../tesla/telemetry/alerts-record.mapper';
+import { bayAlert } from './charging-bay';
 import { SAFETY_ALERT_STORE } from './alerts.tokens';
 import type { SafetyAlertStore } from './safety-alert.repository';
 import {
@@ -23,6 +24,7 @@ export function unpluggedReminderKstHour(raw = process.env.UNPLUGGED_REMINDER_KS
 export interface SafetyAlertSweepResult {
   phantomDrain: number;
   unpluggedReminder: number;
+  chargingBay: number;
 }
 
 /**
@@ -44,7 +46,12 @@ export class SafetyAlertService {
         title: '서비스 모드 중 차량 이동', body: '최근 30분 안에 차량이 300m를 넘게 이동했습니다.',
         metadata: { dedupe_key: dedupeKey }, createdAt: nowIso, dedupeKey });
     }
-    return { phantomDrain, unpluggedReminder };
+    let chargingBay = 0;
+    for (const stay of await this.store.loadBayStays(nowIso, SWEEP_BATCH_SIZE)) {
+      const alert = bayAlert(stay, nowIso);
+      if (alert && (await this.save(stay.vehicleId, alert))) chargingBay += 1;
+    }
+    return { phantomDrain, unpluggedReminder, chargingBay };
   }
 
   private async sweepPhantomDrain(nowIso: string): Promise<number> {

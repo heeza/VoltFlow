@@ -98,6 +98,28 @@ final vehicleStateProvider = StreamProvider.autoDispose<VehicleState>((ref) asyn
   }
 }, retry: (_, _) => null);
 
+/// The limit of the charging bay the car stands in. Null away from one, and from a server that does not know bays.
+final chargingBayProvider = FutureProvider.autoDispose<ChargingBay?>((ref) async {
+  final api = _api(ref), id = _vehicleId(ref);
+  // It begins with a charge and ends with a drive.
+  final state = ref.watch(vehicleStateProvider.select((s) => s.value?.state));
+  if (state == null || !ref.watch(foregroundProvider)) return null;
+  final Object? json;
+  try {
+    json = (await api.get('/vehicles/$id/charging-bay') as Json)['bay'];
+  } on ApiError catch (error) {
+    if (error.status == 404) return null;
+    rethrow;
+  }
+  if (json == null) return null;
+  // The car may tell only later that the charger is a fast one.
+  if (ref.mounted) {
+    final again = Timer(const Duration(minutes: 1), ref.invalidateSelf);
+    ref.onDispose(again.cancel);
+  }
+  return ChargingBay.fromJson(json as Json);
+}, retry: (_, _) => null);
+
 /// Ticks so that '3분 전' and the sleep guess stay true without new data.
 final minuteProvider = StreamProvider.autoDispose<int>((ref) => Stream.periodic(const Duration(seconds: 30), (i) => i));
 

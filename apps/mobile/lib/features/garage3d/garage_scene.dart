@@ -102,6 +102,10 @@ class GarageScene {
   bool warm = false;
   bool still = false;
 
+  /// Minutes painted as a clock in place of the money, or null.
+  int? minutes;
+  bool urgent = false;
+
   /// The text under the money.
   String caption = '';
 
@@ -451,7 +455,7 @@ class GarageScene {
   // ---- motion ----
   double _time = 0, _intro = 0, _flash = 0, _pulse = 0;
   bool _recentre = false;
-  double _lights = 0, _scan = 0, _wire = 0, _standby = 0, _level = 0, _won = 0, _glowing = 0, _aim = 0, _drlNow = 0;
+  double _lights = 0, _scan = 0, _wire = 0, _standby = 0, _level = 0, _won = 0, _left = 0, _glowing = 0, _aim = 0, _drlNow = 0;
   double _yaw = .95, _pitch = .12, _distance = 9.5, _x = 0, _y = .7, _z = 1.5, _dolly = 1;
   late vm.Vector3 _body = _linear(paint.color);
   late double _bodyMetal = paint.metallic, _bodyRough = paint.roughness;
@@ -529,8 +533,10 @@ class GarageScene {
 
     _won = damp(_won, _intro > 1.1 ? money : 0, _intro < 4 ? 1.9 : (charging ? 9 : 6));
     if ((_won - money).abs() < .02) _won = money;
+    // A new minute rolls over; a clock that appears starts at its time.
+    _left = minutes == null ? 0 : _left == 0 || (_left - minutes!).abs() < .02 ? minutes!.toDouble() : damp(_left, minutes!.toDouble(), 5);
     _figure.update(
-      value: _won, caption: caption, shown: control || battery || !figure ? 0 : 1, night: charging, light: _lights, step: (a, b) => damp(a, b, 5));
+      value: _won, minutes: minutes == null ? null : _left, urgent: urgent, caption: caption, shown: control || battery || !figure ? 0 : 1, night: charging, light: _lights, step: (a, b) => damp(a, b, 5));
 
     _charge(charging, damp);
     _lamplight(charging, battery, control, damp, dt);
@@ -616,7 +622,7 @@ class GarageScene {
   }
 }
 
-/// The amount of money painted on the floor. Its digits roll like a counter.
+/// The amount of money painted on the floor, or the time left as '12:30'. Its digits roll like a counter.
 class FloorMoney {
   FloorMoney(this._art, Node room) {
     Node flat(double w, double d, UnlitMaterial material) {
@@ -637,8 +643,9 @@ class FloorMoney {
       _digits.add((node: flat(.48, 1.28, material), material: material));
     }
     _comma = flat(.2, 1.28, ink(_art.comma));
+    _colon = flat(.2, 1.28, ink(_art.colon));
     _unit = flat(.52, 1.28, ink(_art.unit));
-    for (final node in [..._digits.map((d) => d.node), _comma, _unit]) {
+    for (final node in [..._digits.map((d) => d.node), _comma, _colon, _unit]) {
       _row.add(node);
     }
     _captionInk = UnlitMaterial(colorTexture: _art.blank)
@@ -654,22 +661,25 @@ class FloorMoney {
   final _row = Node(name: 'money');
   final _digits = <({Node node, UnlitMaterial material})>[];
   final _inks = <UnlitMaterial>[];
-  late final Node _comma, _unit, _captionNode;
+  late final Node _comma, _colon, _unit, _captionNode;
   late final UnlitMaterial _captionInk;
   double _opacity = 0;
   String? _caption;
-  bool _night = false;
+  bool _night = false, _clock = false;
 
   static final _sideways = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), math.pi / 2);
 
   void update({
-    required double value, required String caption, required double shown, required bool night, required double light,
+    required double value, required double? minutes, required bool urgent, required String caption, required double shown, required bool night, required double light,
     required double Function(double from, double to) step,
   }) {
-    // The figure lies in front of the car by day and beside it at night. It moves while it cannot be seen.
-    final moved = night != _night && shown > 0;
+    // The figure lies in front of the car by day and beside it at night. It moves, and turns into a clock, while it cannot be seen.
+    final clock = minutes != null, moved = (night != _night || clock != _clock) && shown > 0;
     _opacity = step(_opacity, moved ? 0 : shown);
-    if (moved && _opacity < .06) _night = night;
+    if (moved && _opacity < .06) {
+      _night = night;
+      _clock = clock;
+    }
     final seen = _opacity > .01;
     _row.visible = _captionNode.visible = seen;
     if (!seen) return;
@@ -684,14 +694,48 @@ class FloorMoney {
     for (final ink in _inks) {
       ink.baseColorFactor = vm.Vector4(white, white, white, _opacity * .95);
     }
-    _captionInk.baseColorFactor = _night ? vm.Vector4(.03, 1.1, .5, _opacity) : vm.Vector4(1.0, .50, .004, _opacity);
+    _captionInk.baseColorFactor = _clock && urgent ? vm.Vector4(1.7, .42, .02, _opacity) : _night ? vm.Vector4(.03, 1.1, .5, _opacity) : vm.Vector4(1.0, .50, .004, _opacity);
     if (caption != _caption) {
       _caption = caption;
       _art.caption(caption).then((texture) {
         if (_caption == caption) _captionInk.baseColorTexture = texture;
       });
     }
-    _roll(value);
+    _colon.visible = _clock;
+    if (!_clock) {
+      _roll(value);
+    } else if (minutes != null) {
+      _tell(minutes);
+    }
+  }
+
+  void _show(int i, double shown, double x) {
+    final digit = _digits[i];
+    digit.material.baseColorTextureTransform = TextureTransform(offset: vm.Vector2(0, shown / 11), scale: vm.Vector2(1, 1 / 11));
+    digit.node.position = vm.Vector3(x, 0, 0);
+  }
+
+  void _tell(double minutes) {
+    const wide = .43, colon = .2;
+    final whole = (minutes + 1e-6).floor(), hours = whole ~/ 60, count = hours > 9 ? 4 : 3;
+    _unit.visible = _comma.visible = false;
+    var x = (count * wide + colon) / 2;
+    for (final (i, digit) in _digits.indexed) {
+      digit.node.visible = i < count;
+      if (i >= count) continue;
+      if (i == 2) {
+        _colon.position = vm.Vector3(x - colon / 2, 0, 0);
+        x -= colon;
+      }
+      final shown = switch (i) {
+        0 => whole % 10 + _clamp(minutes - whole),
+        1 => (whole % 60 ~/ 10).toDouble(),
+        2 => (hours % 10).toDouble(),
+        _ => (hours ~/ 10).toDouble(),
+      };
+      _show(i, shown, x - wide / 2);
+      x -= wide;
+    }
   }
 
   void _roll(double value) {
@@ -700,6 +744,7 @@ class FloorMoney {
     var x = (count * wide + (count > 3 ? .14 : 0) + .5) / 2;
     _unit.position = vm.Vector3(x - .25, 0, 0);
     x -= .5;
+    _unit.visible = true;
     _comma.visible = count > 3;
     for (final (i, digit) in _digits.indexed) {
       digit.node.visible = i < count;
@@ -711,9 +756,7 @@ class FloorMoney {
       final place = math.pow(10, i).toDouble(), raw = value / place;
       final below = i == 0 ? raw - raw.floor() : (value % place) / place;
       final roll = i == 0 ? below : _clamp((below - (1 - 1 / place)) * place);
-      digit.material.baseColorTextureTransform =
-          TextureTransform(offset: vm.Vector2(0, (raw.floor() % 10 + roll) / 11), scale: vm.Vector2(1, 1 / 11));
-      digit.node.position = vm.Vector3(x - wide / 2, 0, 0);
+      _show(i, raw.floor() % 10 + roll, x - wide / 2);
       x -= wide;
     }
   }

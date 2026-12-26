@@ -27,6 +27,7 @@
 - MVP 안전 알림 워커(`SafetyAlertWorker`, `src/modules/alerts`)도 기본값이 꺼짐이다. `SAFETY_ALERT_WORKER_ENABLED=true`로 켜면 `SAFETY_ALERT_INTERVAL_MS`(기본 60초)마다 저장된 텔레메트리만 읽어 판정하고(차량을 깨우지 않음) `alert_events`에 기록한다. 푸시는 `PushDispatchWorker`(`PUSH_ENABLED`, `PUSH_WORKER_ENABLED`)가 FCM/APNs로 보내며, 생성 6시간 이내 알림만 보낸다. `TESLA_PERSISTENCE=postgres`일 때만 동작한다.
   - 팬텀 드레인(`PHANTOM_DRAIN`): 마지막으로 끝난 주행·충전 이후 4시간 이상 주차한 차량(`ASLEEP`/`ONLINE_IDLE`, 진행 중 세션 없음)이 대상이다. 최신 SOC와, 그보다 4시간 이상 앞선 마지막 SOC 기록(주차 시작보다 앞서면 주차 시작 시점)을 비교해 시간당 감소율을 낸다. 차량이 계속 보고 중이면 구간은 약 4시간이고, 잠들어 보고가 끊겼으면 구간이 길어져 감소율이 희석된다(주말 2% 손실을 4시간 급감으로 오판하지 않음). 센트리 최신 상태가 꺼짐이면 2%p 이상이면서 시간당 0.5%p 이상, 켜짐 또는 미확인이면 시간당 1.5%p 초과일 때 알린다. 주차 구간당 한 행(`dedupe_key = phantom_drain:<주차 시작>`)이고, 같은 내용의 반복 기록은 쓰지 않는다.
   - 충전 미연결(`UNPLUGGED_REMINDER`): KST `UNPLUGGED_REMINDER_KST_HOUR`(기본 21시) 한 시간 동안만 검사한다. 신호별 마지막 값(위치·SOC·충전 상태)으로 소유자의 `HOME` 저장 위치 반경 안, SOC 50% 이하, `Disconnected`이면 알린다. 값이 하나라도 없으면 알리지 않는다. 하루 한 행이다(`unplugged_reminder:<KST 날짜>`). 조건 필터는 SQL에서 먼저 걸러 배치 한도(500대)가 대상 차량에만 쓰이게 한다.
+  - 충전 구역 한도(`CHARGING_BAY_LIMIT`): 마지막 주행이 시작된 뒤의 첫 충전부터 다음 주행까지를 한 번의 주차로 본다. 시간은 주차와 충전 시작 중 빠른 쪽부터 센다. 기준이 어느 쪽인지 안내문에 없기 때문이다. 기준 시간은 생활법령정보(2026-12-26 확인)이고, 0~6시 제외는 플러그인 하이브리드에만 적용된다.
 - 워커를 재시작하면 진행 중인 `drives` / `charges` 행은 다시 불러와 같은 세션을 이어 간다. 주차 2분 타이머(`pendingParkSince`)만 메모리에 있어서 그 시점부터 다시 2분을 센다. 프로세스가 살아있는 동안 추가 샘플이 없어도 2분이 지나면 주행을 마감한다.
 - 데모 상태 API는 없어졌다. `GET /api/v1/vehicles/:vehicleId/state`는 소유한 실제 차량만 답한다(남의 차량·없는 차량은 404).
 - 나머지 워커(자동화, 배터리 SOH, 푸시)와 전체 환경 변수는 [08. 서버 기능 목록](08-server-feature-list.md) 9–10절에 있다.

@@ -10,9 +10,9 @@ import 'package:flutter_scene/scene.dart';
 class GarageArt {
   GarageArt._(List<Texture2D> t)
       : grain = t[0], sign = t[1], plate = t[2], digits = t[3], comma = t[4], unit = t[5], curb = t[6], guard = t[7],
-        glow = t[8], shadow = t[9], beam = t[10], blank = t[11];
+        glow = t[8], shadow = t[9], beam = t[10], blank = t[11], colon = t[12];
 
-  final Texture2D grain, sign, plate, digits, comma, unit, curb, guard, glow, shadow, beam, blank;
+  final Texture2D grain, sign, plate, digits, comma, unit, curb, guard, glow, shadow, beam, blank, colon;
 
   static const _once = TextureSampling(addressMode: SamplerAddressMode.clampToEdge);
 
@@ -37,6 +37,7 @@ class GarageArt {
         Future.value(Texture2D.fromPixels(pixels(96, 192, _contactShadow, white: 0), 96, 192, sampling: _once)),
         Future.value(Texture2D.fromPixels(pixels(64, 128, _beam), 64, 128, sampling: _once)),
         Future.value(Texture2D.fromPixels(Uint8List(16), 2, 2, sampling: _once)),
+        _picture(106, 256, (canvas) => _text(canvas, ':', const Offset(53, 112), 230, FontWeight.w900)),
       ]));
 
   /// One line of lettering, as wide as the floor caption.
