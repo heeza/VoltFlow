@@ -282,4 +282,4 @@ CREATE TABLE temporary_keys (
 );
 ```
 
-`alert_events`는 Tesla `alerts` 레코드도 받는다. `alert_type = 'VEHICLE_ALERT_CODE'`이고 `metadata`에 `source`/`alert_name`/`audiences`/`started_at`/`ended_at`/`dedupe_key`가 들어간다. `alerts` 레코드는 최근 알림 모음이라 같은 알림이 반복 전송되므로 `infra/db/init/02-tesla-live.sql`의 `uq_alert_events_dedupe`(`vehicle_id`, `metadata->>'dedupe_key'`)로 한 행만 유지하고, `ended_at`이 채워지면 그 행을 갱신한다. `severity`는 `vehicle_alert_dictionary`(docs/04 §2.5.3)가 없어서 현재 `WARNING` 고정이다.
+`alert_events`는 Tesla `alerts` 레코드도 받는다. `alert_type = 'VEHICLE_ALERT_CODE'`이고 `metadata`에 `source`/`alert_name`/`audiences`/`started_at`/`ended_at`/`dedupe_key`가 들어간다. `alerts` 레코드는 최근 알림 모음이라 같은 알림이 반복 전송되므로 `infra/db/init/02-tesla-live.sql`의 `uq_alert_events_dedupe`(`vehicle_id`, `metadata->>'dedupe_key'`)로 한 행만 유지하고, `ended_at`이 채워지면 그 행을 갱신한다. 행에는 차가 보낸 코드를 그대로 두고, 알림함과 푸시가 읽을 때 `vehicle_alert_dictionary`(`infra/db/init/15-alert-words.sql`)의 쉬운 제목·설명·심각도로 바꾼다. 코드 전체 이름, 짧은 코드(`UI_a002`), 차의 부분(`UI`) 순서로 찾는다.

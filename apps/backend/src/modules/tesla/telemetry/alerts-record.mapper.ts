@@ -29,9 +29,8 @@ export type AlertsParseResult =
 export const VEHICLE_ALERT_TYPE = 'VEHICLE_ALERT_CODE';
 
 /**
- * Every vehicle alert starts at WARNING. A name-specific severity and a Korean
- * action guide need `vehicle_alert_dictionary` (docs/04 §2.5.3), which does not
- * exist yet; guessing from the audience would over- or under-alarm the driver.
+ * Stored as the car sent it. The inbox and pushes replace severity, title and body with
+ * the words of `vehicle_alert_dictionary` when they read the row (alert-inbox-sql.ts).
  */
 export const VEHICLE_ALERT_SEVERITY = 'WARNING';
 

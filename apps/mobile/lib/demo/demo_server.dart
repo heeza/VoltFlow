@@ -90,13 +90,13 @@ class DemoServer extends http.BaseClient {
     _drives = _madeUpDrives(now);
     _alerts = [
       {
-        'id': 'a1', 'type': 'PHANTOM_DRAIN', 'severity': 'WARNING', 'title': '대기 전력 누수 감지', 'guide': null, 'isRead': false,
+        'id': 'a1', 'type': 'PHANTOM_DRAIN', 'severity': 'WARNING', 'title': '주차 중에 배터리가 빨리 줄었습니다', 'guide': null, 'isRead': false,
         'body': '주차 중 4시간 동안 배터리가 3% 줄었습니다(시간당 0.8%). 감시 모드가 켜져 있습니다.',
         'createdAt': _iso(now.subtract(const Duration(hours: 3))),
       },
       {
-        'id': 'a2', 'type': 'UNPLUGGED_REMINDER', 'severity': 'WARNING', 'title': '충전 케이블 미연결', 'guide': null, 'isRead': true,
-        'body': '우리 아파트에 주차 중이고 배터리가 46%입니다. 충전 케이블을 연결하세요.',
+        'id': 'a2', 'type': 'UNPLUGGED_REMINDER', 'severity': 'WARNING', 'title': '충전기가 꽂혀 있지 않습니다', 'guide': null, 'isRead': true,
+        'body': '우리 아파트에 주차 중이고 배터리가 46%입니다. 충전기를 꽂아 주세요.',
         'createdAt': _iso(now.subtract(const Duration(hours: 26))),
       },
     ];
