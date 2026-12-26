@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { resolveNominalCapacityKwh } from '../battery-health/soh-estimator';
 import type { DriveRow, DriveSummaryRow } from './drives-mapper';
 import { FIND_DRIVE_SQL, LIST_DRIVES_SQL, LOAD_DRIVE_PATH_SQL, SUMMARY_DRIVES_SQL } from './drives-sql';
 
@@ -36,6 +37,12 @@ function iso(value: unknown): string | null {
   return null;
 }
 
+/** Tesla does not report the pack size, so it usually comes from the model. */
+function packKwh(row: Record<string, unknown>): number | null {
+  const text = (value: unknown) => (typeof value === 'string' ? value : null);
+  return resolveNominalCapacityKwh(num(row.battery_capacity_kwh), text(row.model_code), text(row.trim_badging));
+}
+
 function toDriveRow(row: Record<string, unknown>): DriveRow | null {
   const id = typeof row.id === 'string' ? row.id : null;
   const startedAt = iso(row.started_at);
@@ -52,7 +59,7 @@ function toDriveRow(row: Record<string, unknown>): DriveRow | null {
     startLng: num(row.start_lng),
     endLat: num(row.end_lat),
     endLng: num(row.end_lng),
-    batteryCapacityKwh: num(row.battery_capacity_kwh),
+    batteryCapacityKwh: packKwh(row),
   };
 }
 
@@ -74,12 +81,14 @@ export class PostgresDrivesStore implements DrivesStore {
   async summarizeDrives(vehicleId: string, from: string | null, to: string | null): Promise<DriveSummaryRow> {
     const result = await this.pool.query(SUMMARY_DRIVES_SQL, [vehicleId, from, to]);
     const row = result.rows[0] ?? {};
+    const pack = packKwh(row);
+    const energy = (socUsed: unknown) => (pack == null ? 0 : ((num(socUsed) ?? 0) / 100) * pack);
     return {
       driveCount: num(row.drive_count) ?? 0,
       totalDistanceKm: num(row.total_distance_km) ?? 0,
-      totalEnergyKwh: num(row.total_energy_kwh) ?? 0,
-      efficiencyDistanceKm: num(row.efficiency_distance_km) ?? 0,
-      efficiencyEnergyKwh: num(row.efficiency_energy_kwh) ?? 0,
+      totalEnergyKwh: energy(row.total_soc_used),
+      efficiencyDistanceKm: pack == null ? 0 : (num(row.efficiency_distance_km) ?? 0),
+      efficiencyEnergyKwh: energy(row.efficiency_soc_used),
     };
   }
 
@@ -114,6 +123,7 @@ export class InMemoryDrivesStore implements DrivesStore {
   private matches(row: DriveRow, query: DriveListQuery): boolean {
     if (query.from && row.startedAt < query.from) return false;
     if (query.to && row.startedAt > query.to) return false;
+    if (row.distanceKm !== null && row.distanceKm < 0.1) return false;
     if (!query.cursor) return true;
     return (
       row.startedAt < query.cursor.startedAt ||

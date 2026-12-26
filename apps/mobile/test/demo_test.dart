@@ -88,7 +88,7 @@ void main() {
   });
 
   testWidgets('every tab has something to show, and the free plan can be tried', (tester) async {
-    await open(tester, height: 2600);
+    await open(tester, height: 3600);
     await tap(tester, find.text('충전'));
     expect(find.textContaining('휘발유였다면'), findsOneWidget);
     await tap(tester, find.text('주행'));

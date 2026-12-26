@@ -139,6 +139,24 @@ describe.skipIf(!reachable)('Drives against Postgres/PostGIS', () => {
     expect(summary).toEqual({ driveCount: 2, totalDistanceKm: 100, totalEnergyKwh: 30, avgEfficiencyWhPerKm: 300 });
   });
 
+  it('leaves out a gear change in the parking bay', async () => {
+    const id = await insertDrive(vehicleId, at(300), { distanceKm: 0.04, startSoc: 60 });
+    const page = await service.list(TEST_USER_ID, vehicleId, { from: null, to: null }, 20, null);
+    expect(page.items.map((item) => item.id)).not.toContain(id);
+    expect((await service.summarize(TEST_USER_ID, vehicleId, { from: null, to: null })).driveCount).toBe(3);
+  });
+
+  it('takes the pack size from the model when the car has none stored', async () => {
+    await pool.query("UPDATE vehicles SET battery_capacity_kwh = NULL, model_code = 'Y L' WHERE id = $1", [vehicleId]);
+    try {
+      const all = { from: null, to: null };
+      expect((await service.list(TEST_USER_ID, vehicleId, all, 20, null)).items[0]).toMatchObject({ energyUsedKwh: 17.64, efficiencyWhPerKm: 352.8 });
+      expect(await service.summarize(TEST_USER_ID, vehicleId, all)).toMatchObject({ totalEnergyKwh: 52.92, avgEfficiencyWhPerKm: 352.8 });
+    } finally {
+      await pool.query('UPDATE vehicles SET battery_capacity_kwh = 75, model_code = NULL WHERE id = $1', [vehicleId]);
+    }
+  });
+
   it('returns a downsampled path with timestamps and a polyline', async () => {
     const path = await service.path(TEST_USER_ID, vehicleId, driveIds[0]);
     expect(path.points.length).toBeGreaterThan(1);

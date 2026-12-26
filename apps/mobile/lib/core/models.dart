@@ -229,6 +229,7 @@ class Drive {
         distanceKm = _num(j['distanceKm']),
         durationMin = _num(j['durationMin']),
         whPerKm = _num(j['efficiencyWhPerKm']),
+        percentUsed = _num(j['socUsed'])?.round(),
         outsideTempC = _num(j['avgOutsideTempC']),
         start = GeoPoint.of(j['startLat'], j['startLng']),
         end = GeoPoint.of(j['endLat'], j['endLng']);
@@ -238,6 +239,9 @@ class Drive {
   final double? distanceKm;
   final double? durationMin;
   final double? whPerKm;
+
+  /// Battery the drive took, in percent of a full one. Below zero after a long way down.
+  final int? percentUsed;
   final double? outsideTempC;
   final GeoPoint? start;
   final GeoPoint? end;

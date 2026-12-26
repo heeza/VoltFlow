@@ -14,6 +14,16 @@ String thousands(num value) {
 String won(num value) => '${thousands(value)}원';
 String oneDecimal(double value) => value.toStringAsFixed(1);
 
+/// '39.3 km', and '300 m' under a kilometre
+String distance(double km) => km < .95 ? '${(km * 10).round() * 100} m' : '${oneDecimal(km)} km';
+
+/// '35분', '1시간 17분'
+String duration(double minutes) {
+  final all = minutes.round();
+  if (all < 60) return '$all분';
+  return all % 60 == 0 ? '${all ~/ 60}시간' : '${all ~/ 60}시간 ${all % 60}분';
+}
+
 /// '아침 8:09', '밤 9:00'
 String clock(DateTime time) {
   final t = kst(time), hour = t.hour % 12 == 0 ? 12 : t.hour % 12;

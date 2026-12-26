@@ -112,6 +112,11 @@ describe('Drive item mapping', () => {
     expect(toDriveItem(row({ startSoc: null })).socUsed).toBeNull();
   });
 
+  it('gives no efficiency when too little charge was used to tell', () => {
+    expect(toDriveItem(row({ distanceKm: 7, startSoc: 80, endSoc: 78 }))).toMatchObject({ socUsed: 2, efficiencyWhPerKm: null });
+    expect(toDriveItem(row({ distanceKm: 18, startSoc: 80, endSoc: 77 })).efficiencyWhPerKm).toBe(125);
+  });
+
   it('weights the summary efficiency by distance', () => {
     const summary = toDriveSummary({
       driveCount: 2,

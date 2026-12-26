@@ -2,6 +2,7 @@
  * Drives read model. $1 = vehicleId, $2 = from (nullable), $3 = to (nullable),
  * $4 = cursor started_at (nullable), $5 = cursor id (nullable), $6 = limit.
  * Only completed drives with an end time; newest first, (started_at, id) keyset.
+ * Under 0.1 km the car only changed gear or moved within its bay, which nobody calls a drive.
  */
 export const LIST_DRIVES_SQL = `
 SELECT d.id,
@@ -15,12 +16,15 @@ SELECT d.id,
        ST_X(d.start_location::geometry) AS start_lng,
        ST_Y(d.end_location::geometry) AS end_lat,
        ST_X(d.end_location::geometry) AS end_lng,
-       v.battery_capacity_kwh
+       v.battery_capacity_kwh,
+       v.model_code,
+       v.trim_badging
 FROM drives d
 JOIN vehicles v ON v.id = d.vehicle_id
 WHERE d.vehicle_id = $1
   AND d.status = 'COMPLETED'
   AND d.ended_at IS NOT NULL
+  AND (d.distance_km IS NULL OR d.distance_km >= 0.1)
   AND ($2::timestamptz IS NULL OR d.started_at >= $2::timestamptz)
   AND ($3::timestamptz IS NULL OR d.started_at <= $3::timestamptz)
   AND ($4::timestamptz IS NULL OR (d.started_at, d.id) < ($4::timestamptz, $5::uuid))
@@ -32,18 +36,18 @@ LIMIT $6
 export const SUMMARY_DRIVES_SQL = `
 SELECT count(*)::int AS drive_count,
        COALESCE(SUM(d.distance_km), 0) AS total_distance_km,
-       COALESCE(SUM(energy.used_kwh), 0) AS total_energy_kwh,
-       COALESCE(SUM(d.distance_km) FILTER (WHERE d.distance_km >= 0.5 AND energy.used_kwh IS NOT NULL), 0) AS efficiency_distance_km,
-       COALESCE(SUM(energy.used_kwh) FILTER (WHERE d.distance_km >= 0.5 AND energy.used_kwh IS NOT NULL), 0) AS efficiency_energy_kwh
+       COALESCE(SUM(d.start_soc - d.end_soc), 0) AS total_soc_used,
+       COALESCE(SUM(d.distance_km) FILTER (WHERE d.distance_km >= 0.5 AND d.start_soc IS NOT NULL AND d.end_soc IS NOT NULL), 0) AS efficiency_distance_km,
+       COALESCE(SUM(d.start_soc - d.end_soc) FILTER (WHERE d.distance_km >= 0.5), 0) AS efficiency_soc_used,
+       max(v.battery_capacity_kwh) AS battery_capacity_kwh,
+       max(v.model_code) AS model_code,
+       max(v.trim_badging) AS trim_badging
 FROM drives d
 JOIN vehicles v ON v.id = d.vehicle_id
-LEFT JOIN LATERAL (
-  SELECT ((d.start_soc - d.end_soc)::numeric / 100) * v.battery_capacity_kwh AS used_kwh
-  WHERE d.start_soc IS NOT NULL AND d.end_soc IS NOT NULL AND v.battery_capacity_kwh IS NOT NULL
-) energy ON TRUE
 WHERE d.vehicle_id = $1
   AND d.status = 'COMPLETED'
   AND d.ended_at IS NOT NULL
+  AND (d.distance_km IS NULL OR d.distance_km >= 0.1)
   AND ($2::timestamptz IS NULL OR d.started_at >= $2::timestamptz)
   AND ($3::timestamptz IS NULL OR d.started_at <= $3::timestamptz)
 `.trim();
