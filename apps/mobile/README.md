@@ -70,6 +70,14 @@ BLE 직접 제어, 홈 화면 위젯과 워치, iOS 공유 메뉴에서 바로 �
 2. `google-services.json`을 받아 `android/app/`에 둡니다(git에 올라가지 않음). 없으면 앱은 켜지지만 푸시가 나오지 않고 "켜기"도 보이지 않습니다.
 3. Firebase 서비스 계정 키의 값을 서버의 `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL`, `FCM_PRIVATE_KEY`에 넣습니다.
 
+Google 조직 정책이 서비스 계정 키를 막으면(`Key creation is not allowed`) 정책은 그대로 두고 키 없는 방식(Workload Identity Federation)을 씁니다.
+
+1. `roles/firebasecloudmessaging.admin`만 가진 서비스 계정을 만들고 그 주소를 `FCM_CLIENT_EMAIL`에 넣습니다.
+2. 서버에서 RSA 키를 만들어 개인 키를 `FCM_PRIVATE_KEY`에 넣습니다. 개인 키는 서버 밖으로 내보내지 않습니다.
+3. 워크로드 아이덴티티 풀에 OIDC 제공업체를 만듭니다. 발급자는 `https://voltflow.co.kr`, JWKS는 위 공개 키(`kid`는 `voltflow-push`), 매핑은 `google.subject=assertion.sub`입니다.
+4. 서비스 계정의 `roles/iam.workloadIdentityUser`를 `principal://iam.googleapis.com/projects/<번호>/locations/global/workloadIdentityPools/<풀>/subject/voltflow-server`에만 줍니다.
+5. 제공업체의 전체 이름을 `FCM_WORKLOAD_PROVIDER`에 넣습니다.
+
 iOS:
 
 1. 애플 개발자 사이트에서 앱 ID `kr.voltflow.app`의 Push Notifications를 켭니다.

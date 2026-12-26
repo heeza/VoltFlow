@@ -6,6 +6,10 @@ export type Delivery = 'sent' | 'invalid' | 'failed' | 'disabled';
 export interface PushSender { send(token: string, message: PushMessage): Promise<Delivery> }
 
 const OAUTH_URL = 'https://oauth2.googleapis.com/token';
+const STS_URL = 'https://sts.googleapis.com/v1/token';
+const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
+/** The identity this server presents to Google when no service account key exists (apps/mobile/README.md, 푸시 알림). */
+export const FCM_WORKLOAD = { issuer: 'https://voltflow.co.kr', subject: 'voltflow-server', keyId: 'voltflow-push' };
 const now = () => Math.floor(Date.now() / 1000);
 
 function jwt(alg: 'ES256' | 'RS256', key: string, claims: object, kid?: string): string {
@@ -24,17 +28,45 @@ export class FcmSender implements PushSender {
   private async accessToken(email: string, key: string): Promise<string> {
     const time = now();
     if (this.cached && this.cached.expires > time + 60) return this.cached.value;
-    const assertion = jwt('RS256', key, { iss: email, scope: 'https://www.googleapis.com/auth/firebase.messaging',
-      aud: OAUTH_URL, iat: time, exp: time + 3600 });
-    const response = await this.post(OAUTH_URL, { method: 'POST', signal: AbortSignal.timeout(10_000), redirect: 'error',
-      body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }) });
-    if (!response.ok) throw new Error('fcm_auth_failed');
-    const data = await response.json();
-    if (typeof data.access_token !== 'string' || !data.access_token || !Number.isFinite(data.expires_in)) {
-      throw new Error('fcm_invalid_auth_response');
-    }
-    this.cached = { value: data.access_token, expires: time + Math.min(3600, data.expires_in) };
+    const provider = this.env.FCM_WORKLOAD_PROVIDER;
+    const token = provider ? await this.federatedToken(provider, email, key, time) : await this.serviceAccountToken(email, key, time);
+    if (!token.value || !Number.isFinite(token.expires)) throw new Error('fcm_invalid_auth_response');
+    this.cached = { value: token.value, expires: Math.min(time + 3600, token.expires) };
     return this.cached.value;
+  }
+
+  private async serviceAccountToken(email: string, key: string, time: number) {
+    const assertion = jwt('RS256', key, { iss: email, scope: FCM_SCOPE, aud: OAUTH_URL, iat: time, exp: time + 3600 });
+    const data = await this.authPost(OAUTH_URL, new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }));
+    return { value: data.access_token, expires: time + data.expires_in };
+  }
+
+  /**
+   * Workload identity federation, for Google organizations that forbid service account keys. FCM_PRIVATE_KEY is this
+   * server's own key; Google holds only its public half and lets it act as the push-only service account.
+   */
+  private async federatedToken(provider: string, email: string, key: string, time: number) {
+    const audience = '//iam.googleapis.com/' + provider;
+    const subjectToken = jwt('RS256', key, { iss: FCM_WORKLOAD.issuer, sub: FCM_WORKLOAD.subject, aud: audience,
+      iat: time, exp: time + 600 }, FCM_WORKLOAD.keyId);
+    const federated = await this.authPost(STS_URL, JSON.stringify({ audience, subjectToken,
+      grantType: 'urn:ietf:params:oauth:grant-type:token-exchange',
+      requestedTokenType: 'urn:ietf:params:oauth:token-type:access_token',
+      subjectTokenType: 'urn:ietf:params:oauth:token-type:jwt',
+      scope: 'https://www.googleapis.com/auth/cloud-platform' }));
+    if (typeof federated.access_token !== 'string') throw new Error('fcm_invalid_auth_response');
+    const data = await this.authPost('https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/'
+      + encodeURIComponent(email) + ':generateAccessToken', JSON.stringify({ scope: [FCM_SCOPE], lifetime: '3600s' }),
+    federated.access_token);
+    return { value: data.accessToken, expires: Math.floor(Date.parse(data.expireTime) / 1000) };
+  }
+
+  private async authPost(url: string, body: string | URLSearchParams, bearer?: string) {
+    const response = await this.post(url, { method: 'POST', signal: AbortSignal.timeout(10_000), redirect: 'error', body,
+      headers: { ...(typeof body === 'string' && { 'content-type': 'application/json' }), ...(bearer && { authorization: 'Bearer ' + bearer }) } });
+    if (!response.ok) throw new Error('fcm_auth_failed');
+    return response.json();
   }
 
   async send(token: string, m: PushMessage): Promise<Delivery> {

@@ -1,6 +1,6 @@
 import { generateKeyPairSync, verify, type KeyObject } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
-import { ApnsSender, FcmSender } from '../src/modules/notifications/push-senders';
+import { ApnsSender, FCM_WORKLOAD, FcmSender } from '../src/modules/notifications/push-senders';
 
 const message = { id: 'alert', vehicleId: 'car', title: '차량 알림', body: '내용' };
 function verified(token: string, key: KeyObject, alg: 'RS256' | 'ES256') {
@@ -30,6 +30,43 @@ it('exchanges a signed RS256 assertion, caches the access token and recognizes u
   expect(await sender.send('device', message)).toBe('invalid');
   expect(await sender.send('device', message)).toBe('invalid');
   expect(post).toHaveBeenCalledTimes(3);
+});
+
+it('sends without a service account key through workload identity federation and caches the token', async () => {
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const provider = 'projects/1/locations/global/workloadIdentityPools/pool/providers/server';
+  const urls: string[] = [];
+  const sender = new FcmSender({ PUSH_ENABLED: 'true', FCM_PROJECT_ID: 'example', FCM_CLIENT_EMAIL: 'push@example.invalid',
+    FCM_WORKLOAD_PROVIDER: provider, FCM_PRIVATE_KEY: privateKey.export({ format: 'pem', type: 'pkcs8' }).toString() },
+  async (input, request) => {
+    const url = String(input); urls.push(url);
+    const headers = request!.headers as Record<string, string>;
+    if (url === 'https://sts.googleapis.com/v1/token') {
+      const body = JSON.parse(String(request!.body));
+      expect(body.audience).toBe('//iam.googleapis.com/' + provider);
+      expect(verified(body.subjectToken, publicKey, 'RS256')).toMatchObject({ iss: FCM_WORKLOAD.issuer,
+        sub: FCM_WORKLOAD.subject, aud: body.audience });
+      return Response.json({ access_token: 'federated', expires_in: 3600 });
+    }
+    if (url.startsWith('https://iamcredentials.')) {
+      expect(url).toContain('/serviceAccounts/push%40example.invalid:generateAccessToken');
+      expect(headers.authorization).toBe('Bearer federated');
+      expect(JSON.parse(String(request!.body)).scope).toEqual(['https://www.googleapis.com/auth/firebase.messaging']);
+      return Response.json({ accessToken: 'access', expireTime: new Date(Date.now() + 3600_000).toISOString() });
+    }
+    expect(headers.authorization).toBe('Bearer access');
+    return Response.json({ name: 'sent' });
+  });
+  expect(await sender.send('device', message)).toBe('sent');
+  expect(await sender.send('device', message)).toBe('sent');
+  expect(urls).toHaveLength(4);
+});
+
+it('fails when the federation step is refused', async () => {
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const sender = new FcmSender({ PUSH_ENABLED: 'true', FCM_PROJECT_ID: 'p', FCM_CLIENT_EMAIL: 'e', FCM_WORKLOAD_PROVIDER: 'x',
+    FCM_PRIVATE_KEY: privateKey.export({ format: 'pem', type: 'pkcs8' }).toString() }, async () => new Response('{}', { status: 403 }));
+  await expect(sender.send('device', message)).rejects.toThrow('fcm_auth_failed');
 });
 
 it('sends raw ES256 signatures to the sandbox, reuses the JWT and distinguishes invalid tokens from server errors', async () => {
