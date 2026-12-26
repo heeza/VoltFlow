@@ -5,6 +5,7 @@ import 'package:voltflow/core/format.dart';
 import 'package:voltflow/core/models.dart' hide Page;
 import 'package:voltflow/core/providers.dart';
 import 'package:voltflow/core/theme.dart';
+import 'package:voltflow/features/car/car_screen.dart';
 import 'package:voltflow/features/garage3d/garage_panes.dart';
 
 import 'support.dart';
@@ -43,9 +44,8 @@ void main() {
     test('names the span that has no charge', () {
       final today = DateTime.utc(2026, 12, 26);
       final now = MonthCosts.of(const [], const Month(2026, 12), today);
-      expect(now.emptyText(null), '이번 달 충전 기록이 없습니다');
-      expect(now.emptyText(7), '최근 7일 충전 기록이 없습니다');
-      expect(MonthCosts.of(const [], const Month(2026, 11), today).emptyText(null), '11월 충전 기록이 없습니다');
+      expect(now.emptyText, '이번 달 충전 기록이 없습니다');
+      expect(MonthCosts.of(const [], const Month(2026, 11), today).emptyText, '11월 충전 기록이 없습니다');
     });
     test('an earlier month runs to its last day', () {
       expect(MonthCosts.of(const [], const Month(2026, 11), kst(now)).days, 30);
@@ -87,6 +87,19 @@ void main() {
     });
   });
 
+  test('the notice names the one thing to do, a stopped connection first', () {
+    Vehicle car({required bool paired}) => Vehicle.fromJson({'id': 'car', 'displayName': '모델 Y', 'virtualKeyPaired': paired, 'telemetryEnabled': paired});
+    Subscription plan(String name, {bool trial = false, int days = 9}) => Subscription.fromJson({
+          'plan': name, 'trial': trial, 'trialAvailable': false, 'stores': <String>[],
+          'expires_at': name == 'FREE' ? null : now.add(Duration(days: days)).toIso8601String(),
+        });
+    expect(CarNotice.textFor(car(paired: false), plan('FREE'), now), contains('연결이 멈췄습니다'));
+    expect(CarNotice.textFor(car(paired: false), plan('PRO'), now), contains('승인이 필요합니다'));
+    expect(CarNotice.textFor(car(paired: true), plan('PRO', trial: true, days: 3), now), '무료 체험이 3일 남았습니다');
+    expect(CarNotice.textFor(car(paired: true), plan('PRO', trial: true), now), isNull);
+    expect(CarNotice.textFor(car(paired: true), plan('PRO', days: 2), now), isNull);
+  });
+
   for (final width in const [320.0, 412.0]) {
     testWidgets('the panes fit a $width wide phone', (tester) async {
       tester.view
@@ -103,7 +116,7 @@ void main() {
             ),
           ));
 
-      await show(MoneyPane(charges: AsyncData(ChargesView(ChargeTotals.of(charges), charges, null)), costs: costs, day: 19, onDay: days.add));
+      await show(MoneyPane(charges: AsyncData(ChargesView(ChargeTotals.of(charges), charges)), costs: costs, day: 19, onDay: days.add));
       expect(find.text('25,000원'), findsNothing);
       expect(find.text('35,000원'), findsOneWidget);
       await tester.drag(find.text('1일'), const Offset(60, 0));

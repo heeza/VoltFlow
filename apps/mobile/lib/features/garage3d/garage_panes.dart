@@ -45,10 +45,7 @@ class MonthCosts {
     return (count: count, cost: cost, gasoline: gasoline, last: last);
   }
 
-  /// Says that there is no charge. The free plan knows only the last [limited] days.
-  String emptyText(int? limited) => limited != null
-      ? '최근 $limited일 충전 기록이 없습니다'
-      : '${isNow ? '이번 달' : '${month.month}월'} 충전 기록이 없습니다';
+  String get emptyText => '${isNow ? '이번 달' : '${month.month}월'} 충전 기록이 없습니다';
 
   /// Share of energy from fast chargers, or null without any charge.
   double? get fastShare {
@@ -70,10 +67,9 @@ class MoneyPane extends ConsumerWidget {
     final sub = Type.small.copyWith(color: context.garage.sub);
     final until = costs.until(day), whole = costs.until(31), last = until.last;
     final most = math.max(1, whole.gasoline);
-    final limited = charges.value!.limitedToDays;
     if (costs.charges.isEmpty) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(costs.emptyText(limited), style: Type.title.copyWith(fontSize: 21)),
+        Text(costs.emptyText, style: Type.title.copyWith(fontSize: 21)),
         const SizedBox(height: 4),
         Prose('충전이 끝나면 낸 금액과 휘발유였다면 들었을 금액이 여기에 저절로 적힙니다.', style: sub),
       ]);
@@ -86,11 +82,9 @@ class MoneyPane extends ConsumerWidget {
         overflow: TextOverflow.ellipsis,
       ),
       Text(
-        limited != null
-            ? '무료 요금제는 최근 $limited일만 보입니다'
-            : last?.unitPriceKrw == null
-                ? '아래 손잡이를 밀면 날짜를 옮깁니다'
-                : '1 kWh에 ${thousands(last!.unitPriceKrw!)}원, 이달 ${until.count}번째 충전',
+        last?.unitPriceKrw == null
+            ? '아래 손잡이를 밀면 날짜를 옮깁니다'
+            : '1 kWh에 ${thousands(last!.unitPriceKrw!)}원, 이달 ${until.count}번째 충전',
         style: sub,
       ),
       const SizedBox(height: 10),

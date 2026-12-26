@@ -66,7 +66,7 @@ class _Garage extends ConsumerStatefulWidget {
 }
 
 class _GarageState extends ConsumerState<_Garage> {
-  static const _sheet = 322.0, _fade = 44.0;
+  static const _sheet = 322.0, _noticeHeight = 64.0, _fade = 44.0;
   static bool _hinted = false;
 
   GarageScene get _garage => widget.garage;
@@ -117,7 +117,10 @@ class _GarageState extends ConsumerState<_Garage> {
     final day = math.min(_day ?? costs.days, costs.days);
     final spent = costs.until(day);
 
-    final charging = state?.charging ?? false;
+    // Once the connection is stopped, the last state is only a record.
+    final subscription = ref.watch(subscriptionProvider).value, cutOff = subscription?.cutOff ?? false;
+    final notice = CarNotice.textFor(vehicle, subscription, ref.read(clockProvider)()) != null;
+    final charging = !cutOff && (state?.charging ?? false);
     final plan = ChargePlan.of(
       target: _target,
       state: state,
@@ -131,6 +134,7 @@ class _GarageState extends ConsumerState<_Garage> {
       ..fill = (state?.batteryLevel ?? 0) / 100
       ..health = (health?.sohPercent ?? 100) / 100
       ..plugged = charging
+      ..dimmed = cutOff
       ..goal = _target / 100;
     if (_view == GarageView.charging) {
       _garage
@@ -142,13 +146,13 @@ class _GarageState extends ConsumerState<_Garage> {
         ..money = spent.cost.toDouble()
         ..figure = charges.hasValue
         ..caption = costs.charges.isEmpty
-            ? costs.emptyText(charges.value?.limitedToDays)
+            ? costs.emptyText
             : (spent.gasoline > spent.cost ? '휘발유였다면 ${won(spent.gasoline)}' : '${costs.month.month}월 $day일까지 충전한 금액');
     }
 
     final whole = MediaQuery.sizeOf(context).height;
     return LayoutBuilder(builder: (context, box) {
-      final sheet = math.min(_sheet, box.maxHeight * .58);
+      final sheet = math.min(_sheet + (notice ? _noticeHeight : 0), box.maxHeight * .58);
       final visible = box.maxHeight - sheet + _fade;
       return Stack(children: [
         Positioned(
@@ -178,7 +182,7 @@ class _GarageState extends ConsumerState<_Garage> {
             ),
           ),
         ),
-        Positioned(left: 0, right: 0, top: 0, child: _header(context, vehicle, state, health)),
+        Positioned(left: 0, right: 0, top: 0, child: _header(context, vehicle, state, health, cutOff: cutOff, charging: charging)),
         Positioned(
           left: 0,
           right: 0,
@@ -223,11 +227,12 @@ class _GarageState extends ConsumerState<_Garage> {
                               : () => runCommand(context, 'charge_limit',
                                   params: {'percent': _target}, action: '충전 한도 바꾸기', done: '차가 $_target%까지만 충전합니다.'),
                         ),
-                      GarageView.control => ControlPane(garage: _garage, vehicle: vehicle, onChanged: () => setState(() {})),
+                      GarageView.control => ControlPane(garage: _garage, cutOff: cutOff, onChanged: () => setState(() {})),
                     },
                   ),
                 ),
               ),
+              CarNotice(vehicle, ref.read(clockProvider)()),
             ]),
           ),
         ),
@@ -262,7 +267,7 @@ class _GarageState extends ConsumerState<_Garage> {
     return step;
   }
 
-  Widget _header(BuildContext context, Vehicle vehicle, VehicleState? state, BatteryHealth? health) {
+  Widget _header(BuildContext context, Vehicle vehicle, VehicleState? state, BatteryHealth? health, {required bool cutOff, required bool charging}) {
     final sub = Type.small.copyWith(color: context.garage.sub);
     final now = ref.read(clockProvider)();
     final level = state?.batteryLevel, range = state?.rangeKm;
@@ -298,6 +303,7 @@ class _GarageState extends ConsumerState<_Garage> {
                           const SizedBox(width: 4),
                           const VfIconView(VfIcon.down, size: 18),
                         ]),
+                        if (cutOff) Text('연결 멈춤', style: sub.copyWith(color: Garage.yellow, fontWeight: FontWeight.w800)),
                         if (state?.lastSeenAt case final seen?) Text('${ago(seen, now)} 기록', style: sub),
                       ]),
                     ),
@@ -306,7 +312,7 @@ class _GarageState extends ConsumerState<_Garage> {
               ),
               switch (_view) {
                 GarageView.battery when health?.sohPercent != null => figure(oneDecimal(health!.sohPercent!), '%', '새 차 때와 비교'),
-                GarageView.charging when state?.charging ?? false => figure(level?.toString() ?? '--', '%', '충전하는 중'),
+                GarageView.charging when charging => figure(level?.toString() ?? '--', '%', '충전하는 중'),
                 _ => figure(level?.toString() ?? '--', '%', range == null ? '' : '약 ${range.round()} km'),
               },
             ]),
@@ -367,9 +373,9 @@ class _GarageState extends ConsumerState<_Garage> {
 
 /// Buttons for the car, laid out for the thumb.
 class ControlPane extends ConsumerWidget {
-  const ControlPane({super.key, required this.garage, required this.vehicle, required this.onChanged});
+  const ControlPane({super.key, required this.garage, required this.cutOff, required this.onChanged});
   final GarageScene garage;
-  final Vehicle vehicle;
+  final bool cutOff;
   final VoidCallback onChanged;
 
   @override
@@ -404,15 +410,13 @@ class ControlPane extends ConsumerWidget {
     }
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text(locked == null ? '차 상태를 기다리는 중' : (locked ? '문이 잠겨 있습니다' : '문이 열려 있습니다'), style: Type.title.copyWith(fontSize: 21)),
-      if (!vehicle.virtualKeyPaired)
-        InkWell(
-          onTap: () => showGarageSheet<void>(context, (_) => ApprovalSheet(vehicle)),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Prose('차를 조작하려면 테슬라 앱에서 승인이 필요합니다', style: Type.body.copyWith(color: Garage.yellow)),
-          ),
-        ),
+      Text(
+          cutOff
+              ? '지금은 조작할 수 없습니다'
+              : locked == null
+                  ? '차 상태를 기다리는 중'
+                  : (locked ? '문이 잠겨 있습니다' : '문이 열려 있습니다'),
+          style: Type.title.copyWith(fontSize: 21)),
       const SizedBox(height: 10),
       Row(spacing: 8, children: [
         if (locked ?? false)

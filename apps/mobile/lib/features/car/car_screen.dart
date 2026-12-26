@@ -46,7 +46,7 @@ class CarScreen extends ConsumerWidget {
                     child: Problem(live.error!, onRetry: () => ref.invalidate(vehicleStateProvider)),
                   ),
                 Expanded(child: _Bay(state: state, asleep: asleep, cutOff: ref.watch(subscriptionProvider).value?.cutOff ?? false, now: now)),
-                _Notice(vehicle, now),
+                CarNotice(vehicle, now),
                 const _Actions(),
               ]),
             ),
@@ -282,8 +282,8 @@ class CarButtons extends ConsumerWidget {
 }
 
 /// The one thing to do next, if there is one.
-class _Notice extends ConsumerWidget {
-  const _Notice(this.vehicle, this.now);
+class CarNotice extends ConsumerWidget {
+  const CarNotice(this.vehicle, this.now, {super.key});
   final Vehicle vehicle;
   final DateTime now;
 
@@ -292,17 +292,21 @@ class _Notice extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final subscription = ref.watch(subscriptionProvider).value;
-    if (subscription != null && subscription.cutOff) {
-      return _row(context, '테슬라 연결이 멈췄습니다. Pro를 시작하면 다시 연결됩니다', () => openPro(context));
-    }
-    if (!vehicle.virtualKeyPaired) {
-      return _row(context, '차를 조작하려면 테슬라 앱에서 승인이 필요합니다', () => showGarageSheet<void>(context, (_) => ApprovalSheet(vehicle)));
-    }
+    final text = textFor(vehicle, subscription, now);
+    if (text == null) return const SizedBox();
+    final approve = !vehicle.virtualKeyPaired && !(subscription?.cutOff ?? false);
+    return _row(context, text, () => approve ? showGarageSheet<void>(context, (_) => ApprovalSheet(vehicle)) : openPro(context));
+  }
+
+  /// Null when there is nothing to do.
+  static String? textFor(Vehicle vehicle, Subscription? subscription, DateTime now) {
+    if (subscription != null && subscription.cutOff) return '테슬라 연결이 멈췄습니다. Pro를 시작하면 다시 연결됩니다';
+    if (!vehicle.virtualKeyPaired) return '차를 조작하려면 테슬라 앱에서 승인이 필요합니다';
     if (subscription != null && subscription.trial) {
       final days = subscription.trialDaysLeft(now);
-      if (days <= _remindAt) return _row(context, '무료 체험이 $days일 남았습니다', () => openPro(context));
+      if (days <= _remindAt) return '무료 체험이 $days일 남았습니다';
     }
-    return const SizedBox();
+    return null;
   }
 
   Widget _row(BuildContext context, String text, VoidCallback onTap) => Material(

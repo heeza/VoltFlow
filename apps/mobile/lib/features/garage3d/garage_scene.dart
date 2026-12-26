@@ -109,6 +109,8 @@ class GarageScene {
   bool figure = true;
 
   /// The charger is feeding the car.
+  /// Most lamps are out: the car is not connected.
+  bool dimmed = false;
   bool plugged = false;
 
   /// The level the charging view aims for, 0 to 1. Up to there the bay is painted faintly.
@@ -466,7 +468,7 @@ class GarageScene {
     final charging = view == GarageView.charging, battery = view == GarageView.battery, control = view == GarageView.control;
 
     // Lamps come on one after another, then flicker once.
-    _lights = damp(_lights, shot.light * _smooth(_clamp((_intro - .35) / 1.6)), 3);
+    _lights = damp(_lights, shot.light * (dimmed ? .35 : 1) * _smooth(_clamp((_intro - .35) / 1.6)), 3);
     final (cameraY, cameraZ) = _moveCamera(shot, dt, damp);
     final lampsSeen = _clamp((3.15 - cameraY) * 1.6);
     for (final lamp in _lamps) {
