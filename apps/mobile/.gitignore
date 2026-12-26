@@ -53,3 +53,4 @@ app.*.map.json
 /ios/Flutter/Keys.xcconfig
 /app_config.json
 *.iml
+/android/.kotlin/
