@@ -101,7 +101,7 @@ class GarageArt {
         ..color = const Color(0xFF23394A)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 7);
-    _text(canvas, '123가 4568', const Offset(520, 112), 158, FontWeight.w800, color: const Color(0xFF122430));
+    _text(canvas, 'VOLTFLOW', const Offset(520, 112), 158, FontWeight.w800, color: const Color(0xFF122430));
   }
 
   static void _stripes(Canvas canvas, double width, double height, double step) {
