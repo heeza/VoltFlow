@@ -237,7 +237,69 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('링크 만들기'));
     await tester.pumpAndSettle();
-    expect(find.textContaining(RegExp('한\u2060? 달에')), findsOneWidget);
+    expect(find.textContaining('체험 기간이나 Pro에서'), findsOneWidget);
+  });
+
+  group('the 14-day trial', () {
+    String inDays(int days) => now.add(Duration(days: days)).toIso8601String();
+    const usage = {
+      'commands': {'used': 12, 'limit': 500},
+      'wakes': {'used': 3, 'limit': 40},
+    };
+
+    testWidgets('is promised before the car is approved, and starts with the approval', (tester) async {
+      var approved = false;
+      final server = FakeServer(garage(plan: 'FREE', more: {
+        'GET /vehicles': (_) => ok([
+              {'id': 'car', 'displayName': '모델 Y', 'virtualKeyPaired': approved, 'telemetryEnabled': approved},
+            ]),
+        'GET /me/subscription': (_) => ok({
+              'plan': approved ? 'PRO' : 'FREE', 'expires_at': approved ? inDays(14) : null, 'stores': <String>[],
+              'trial': approved, 'trialAvailable': !approved, 'usage': usage,
+            }),
+        'POST /vehicles/car/telemetry/enable': (_) {
+          approved = true;
+          return ok({'teslaAccepted': true});
+        },
+      }));
+      await pumpApp(tester, server);
+      await tester.tap(find.textContaining(keepWords('승인이 필요합니다')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(keepWords('14일 무료 체험이 시작됩니다')), findsOneWidget);
+      await tester.tap(find.text('이미 승인했습니다'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(keepWords('승인이 필요합니다')), findsNothing);
+      expect(server.to('GET /me/subscription').length, greaterThan(1));
+    });
+
+    for (final (days, shown) in const [(4, false), (3, true)]) {
+      testWidgets('with $days days left the car screen ${shown ? 'says so' : 'stays quiet'}', (tester) async {
+        await pumpApp(tester, FakeServer(garage(subscription: {'expires_at': inDays(days), 'trial': true, 'trialAvailable': false, 'usage': usage})));
+        expect(find.textContaining(keepWords('무료 체험이')), shown ? findsOneWidget : findsNothing);
+      });
+    }
+
+    testWidgets('after it, the car is not asked for anything and Pro is one tap away', (tester) async {
+      final server = FakeServer(garage(plan: 'FREE', subscription: {'trial': false, 'trialAvailable': false, 'usage': usage}));
+      await pumpApp(tester, server);
+      expect(find.text('연결 멈춤'), findsOneWidget);
+      await tester.tap(find.text('잠겨 있음'));
+      await tester.pumpAndSettle();
+      expect(server.calls.where((c) => c.path.contains('/commands/')), isEmpty);
+      await tester.tap(find.textContaining(keepWords('테슬라 연결이 멈췄습니다')));
+      await tester.pumpAndSettle();
+      expect(prose('Pro로 다시 연결하기'), findsOneWidget);
+      expect(prose('한 달에 조작 500번, 깨우기 40번까지'), findsOneWidget);
+    });
+
+    testWidgets('a used-up month is explained', (tester) async {
+      await pumpApp(tester, FakeServer(garage(more: {
+        'POST /vehicles/car/commands/unlock': (_) => ok({'status': 'NOT_SENT', 'reason': 'command_limit_reached'}),
+      })));
+      await tester.tap(find.text('잠겨 있음'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('이번 달에 쓸 수 있는 조작을 모두 썼습니다'), findsOneWidget);
+    });
   });
 
   group('charging', () {
@@ -261,15 +323,16 @@ void main() {
       expect(server.to('GET /vehicles/car/charges').single.query['from'], '2026-11-30T15:00:00.000Z');
     });
 
-    testWidgets('free sums the visible days and never asks for the monthly summary', (tester) async {
+    testWidgets('without a plan the month is summed from its records, not asked from the server', (tester) async {
       final server = FakeServer(garage(plan: 'FREE', more: {
-        'GET /vehicles/car/charges': (_) => ok({'items': [charge], 'nextCursor': null, 'historyLimitedToDays': 7}),
+        'GET /vehicles/car/charges': (_) => ok({'items': [charge], 'nextCursor': null}),
       }));
       await pumpApp(tester, server);
       await tester.tap(find.text('충전'));
       await tester.pumpAndSettle();
       expect(find.text('8,064 원', findRichText: true), findsOneWidget);
-      expect(server.to('GET /vehicles/car/charges').single.query.containsKey('from'), isFalse);
+      expect(server.to('GET /vehicles/car/charges').single.query['from'], '2026-11-30T15:00:00.000Z');
+      expect(server.to('GET /vehicles/car/charges/monthly-summary'), isEmpty);
     });
 
     testWidgets('a corrected price outside the allowed range is not sent', (tester) async {
@@ -316,8 +379,8 @@ void main() {
 
   group('every tab fits', () {
     final data = garage(plan: 'FREE', vehicle: {'virtualKeyPaired': false}, more: {
-      'GET /vehicles/car/charges': (_) => ok({'items': [], 'nextCursor': null, 'historyLimitedToDays': 7}),
-      'GET /vehicles/car/drives': (_) => ok({'items': [], 'nextCursor': null, 'historyLimitedToDays': 7}),
+      'GET /vehicles/car/charges': (_) => ok({'items': [], 'nextCursor': null}),
+      'GET /vehicles/car/drives': (_) => ok({'items': [], 'nextCursor': null}),
       'GET /vehicles/car/battery-health': (_) => ok({'latest': null, 'series': []}),
       'GET /vehicles/car/alerts': (_) => ok({'items': [], 'nextCursor': null}),
       'GET /vehicles/car/automations': (_) => ok([]),

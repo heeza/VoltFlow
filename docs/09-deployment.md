@@ -64,6 +64,28 @@ docker compose exec -e TESLA_PARTNER_REGISTER_CONFIRM=yes api node dist/modules/
 
 차주 연결과 Virtual Key 승인은 `docs/05` §5–§6을 따른다.
 
+### 3.1 Tesla 요금 한도
+
+모든 사용자의 Tesla 사용료가 운영자의 개발자 계정으로 청구된다. 한도는 두 겹으로 둔다.
+
+1. `.env`의 `TESLA_MONTHLY_BUDGET_USD`(기본 10달러). 서버가 정가로 센 이번 달 사용료가 80%를 넘으면 로그에 `tesla_budget_warning`을 남기고, 90%를 넘으면 모든 차의 조작과 깨우기를 다음 달까지 멈춘다. 차가 보내는 데이터는 계속 받는다. 구독자가 늘면 함께 올린다.
+2. Tesla Developer의 청구 한도. 위 값보다 조금 높게 둔다. 이 한도를 넘으면 Tesla가 API를 멈추고 모든 차의 텔레메트리 설정을 지우므로, 여기까지 가지 않는 것이 목표다.
+
+이번 달 사용량 보기:
+
+```bash
+docker compose exec postgres psql -U voltflow -c 'SELECT * FROM tesla_usage_total ORDER BY month DESC LIMIT 3'
+```
+
+운영자 자신의 계정은 14일 체험 뒤에도 끊기지 않게 평생 플랜을 넣어 둔다. `<사용자 ID>`는 `SELECT id, created_at FROM users`에서 찾는다.
+
+```sql
+INSERT INTO subscriptions (user_id, plan_code, store_provider, store_purchase_id)
+VALUES ('<사용자 ID>', 'founders_lifetime', 'voltflow', 'owner');
+```
+
+이 기능이 처음 배포되면 이미 연결된 차의 14일 체험도 그때 시작된다(한 시간마다 도는 설정 점검이 시작한다).
+
 텔레메트리 서버는 시작할 때만 인증서를 읽는다. 갱신된 인증서를 쓰도록 매달 한 번 재시작한다. 인증서가 아직 없으면 생길 때까지 스스로 재시작한다.
 
 ## 4. 업데이트

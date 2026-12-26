@@ -11,6 +11,7 @@ import type { HttpRequest, HttpResponse, HttpTransport } from '../src/modules/te
 import { loadTeslaConfig } from '../src/modules/tesla/tesla.config';
 import type { VehicleCredentialLookup } from '../src/modules/tesla/virtual-key/vehicle-credential.lookup';
 import { parseVehicleList } from '../src/modules/tesla/vehicles/tesla-vehicle-sync.service';
+import { unmetered } from './tesla-usage.fixture';
 
 const USER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const VEHICLE = '11111111-1111-4111-8111-111111111111';
@@ -87,7 +88,7 @@ describe('TeslaCommandService', () => {
       TESLA_COMMAND_PROXY_URL: 'https://localhost:4443',
       TOKEN_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
     });
-    return { service: new TeslaCommandService(config, transport, lookup), calls };
+    return { service: new TeslaCommandService(config, transport, lookup, unmetered), calls };
   }
 
   it('posts an allowed command through the signing proxy', async () => {

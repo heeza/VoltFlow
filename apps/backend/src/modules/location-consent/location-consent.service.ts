@@ -67,7 +67,7 @@ export class LocationConsentService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  /** Finishes erasures, drops records past their period and brings the cars' telemetry configs in line. */
+  /** Finishes erasures, drops records past their period and brings the cars' telemetry configs in line with consent, plan and usage. */
   sweep(): Promise<void> {
     if (this.running) {
       this.again = true;
@@ -79,8 +79,7 @@ export class LocationConsentService implements OnModuleInit, OnModuleDestroy {
         await this.step('location_erasure_failed', () => this.store.finishErasures());
         await this.step('location_record_cleanup_failed', () => this.store.deleteOldRecords());
         await this.step('location_config_sync_failed', async () => {
-          if (!this.virtualKeys.live) return;
-          for (const id of await this.store.outdatedConfigs()) await this.virtualKeys.syncTelemetryConfig(id);
+          await this.virtualKeys.syncOutdated();
         });
       } while (this.again);
     })().finally(() => { this.running = null; });

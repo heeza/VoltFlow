@@ -5,6 +5,7 @@ import { LocationViewInterceptor } from '../location-consent/location-view.inter
 import { isTeslaCommandName } from '../tesla/commands/tesla-command.catalog';
 import { TeslaCommandService } from '../tesla/commands/tesla-command.service';
 import { TeslaVehicleSyncService } from '../tesla/vehicles/tesla-vehicle-sync.service';
+import { isUsageRefusal } from '../tesla/usage/tesla-usage.service';
 import { VehicleStateService } from './vehicle-state.service';
 
 /** shortcut: the live stream polls the Redis/DB snapshot every 2 s; switch to Redis pub/sub when the fleet grows. */
@@ -79,6 +80,7 @@ export class VehiclesController {
     if (result.reason?.startsWith('invalid_param_')) throw new HttpException({ error: result.reason }, 400);
     if (result.reason === 'vehicle_asleep' && body?.wakeIfAsleep === true) {
       const wake = await this.commands.wakeUp(vehicleId);
+      if (isUsageRefusal(wake.reason)) return { ...result, transport: 'CLOUD_PROXY', status: 'NOT_SENT', reason: wake.reason };
       return { ...result, transport: 'CLOUD_PROXY', status: wake.accepted ? 'WAKING' : 'FAILED', retryAfterSec: 15, wake };
     }
     return { ...result, transport: 'CLOUD_PROXY', status: commandStatus(result) };

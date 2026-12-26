@@ -10,6 +10,7 @@ import { PostgresTelemetryRepository } from '../../src/modules/tesla/telemetry/t
 import type { StreamEntry } from '../../src/modules/tesla/telemetry/telemetry-stream';
 import { loadTeslaConfig } from '../../src/modules/tesla/tesla.config';
 import { probePostgres, requireOrSkip, testId } from './helpers';
+import { unmetered } from '../tesla-usage.fixture';
 
 const DATABASE_URL = process.env.INTEGRATION_DATABASE_URL;
 const reachable = await probePostgres(DATABASE_URL);
@@ -113,7 +114,7 @@ describe.skipIf(!reachable)('Postgres integration (docker-compose TimescaleDB)',
 
   it('writes a drive, a charge and telemetry samples from one batch, then settles the charge in KRW', async () => {
     const config = loadTeslaConfig({ NODE_ENV: 'test', TELEMETRY_DISTANCE_UNIT: 'km' });
-    const ingestion = new TelemetryIngestionService(config, new PostgresTelemetryRepository(pool), new InMemoryVehicleStateCache());
+    const ingestion = new TelemetryIngestionService(config, new PostgresTelemetryRepository(pool), new InMemoryVehicleStateCache(), unmetered);
 
     const outcomes = await ingestion.ingestBatch([
       vehicleEntry(0, { Gear: 'D', Odometer: 1000, BatteryLevel: 80 }),
@@ -155,7 +156,7 @@ describe.skipIf(!reachable)('Postgres integration (docker-compose TimescaleDB)',
 
   it('keeps alert upserts idempotent and records the end time on the same row', async () => {
     const config = loadTeslaConfig({ NODE_ENV: 'test', TELEMETRY_DISTANCE_UNIT: 'km' });
-    const ingestion = new TelemetryIngestionService(config, new PostgresTelemetryRepository(pool), new InMemoryVehicleStateCache());
+    const ingestion = new TelemetryIngestionService(config, new PostgresTelemetryRepository(pool), new InMemoryVehicleStateCache(), unmetered);
 
     expect(await ingestion.ingestBatch([alertEntry(null)])).toEqual(['alerts']);
     expect(await ingestion.ingestBatch([alertEntry(null)])).toEqual(['alerts']);
@@ -171,7 +172,7 @@ describe.skipIf(!reachable)('Postgres integration (docker-compose TimescaleDB)',
 
   it('maps telemetry for an unknown VIN to "unmapped" without writing rows', async () => {
     const config = loadTeslaConfig({ NODE_ENV: 'test', TELEMETRY_DISTANCE_UNIT: 'km' });
-    const ingestion = new TelemetryIngestionService(config, new PostgresTelemetryRepository(pool), new InMemoryVehicleStateCache());
+    const ingestion = new TelemetryIngestionService(config, new PostgresTelemetryRepository(pool), new InMemoryVehicleStateCache(), unmetered);
     const outcomes = await ingestion.ingestBatch([
       { id: 'itest-unknown', payload: JSON.stringify({ vin: testId('NOVIN'), createdAt: at(0), Gear: 'D' }), recordType: 'V' },
     ]);

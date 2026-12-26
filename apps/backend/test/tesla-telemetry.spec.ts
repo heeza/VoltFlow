@@ -9,6 +9,7 @@ import { InMemoryVehicleStateCache, TelemetryIngestionService } from '../src/mod
 import { shouldSweepParkHolds } from '../src/modules/tesla/telemetry/redis-telemetry';
 import { InMemoryTelemetryStream, pubSubMessageToStreamFields, TelemetryStreamWorker } from '../src/modules/tesla/telemetry/telemetry-stream';
 import type { ParsedSample, SessionSnapshot, TelemetryRow } from '../src/modules/tesla/telemetry/telemetry.types';
+import { unmetered } from './tesla-usage.fixture';
 
 const REF = 'vehicle-ref-alpha';
 
@@ -184,7 +185,7 @@ describe('Fleet telemetry ingestion', () => {
     const repository = new InMemoryTelemetryRepository();
     repository.seed(REF, 'vehicle-1');
     const cache = new InMemoryVehicleStateCache();
-    const ingestion = new TelemetryIngestionService(config, repository, cache);
+    const ingestion = new TelemetryIngestionService(config, repository, cache, unmetered);
     const stream = new InMemoryTelemetryStream();
     const worker = new TelemetryStreamWorker(stream, async (payload) => {
       const result = await ingestion.ingestPayload(payload);
@@ -277,7 +278,7 @@ describe('Fleet telemetry ingestion', () => {
     const repository = new InMemoryTelemetryRepository();
     repository.seed(REF, 'vehicle-1');
     const cache = new InMemoryVehicleStateCache();
-    const ingestion = new TelemetryIngestionService(config, repository, cache);
+    const ingestion = new TelemetryIngestionService(config, repository, cache, unmetered);
     await ingestion.ingestPayload(JSON.stringify({
       vin: REF,
       createdAt: '2026-01-01T00:00:00.000Z',
@@ -354,7 +355,7 @@ describe('Fleet telemetry ingestion', () => {
     const config = loadTeslaConfig({ NODE_ENV: 'test', TELEMETRY_DISTANCE_UNIT: 'km' });
     const repository = new InMemoryTelemetryRepository();
     repository.seed(REF, 'vehicle-1');
-    const ingestion = new TelemetryIngestionService(config, repository, new InMemoryVehicleStateCache());
+    const ingestion = new TelemetryIngestionService(config, repository, new InMemoryVehicleStateCache(), unmetered);
     await ingestion.ingestPayload(JSON.stringify({
       vin: REF,
       createdAt: '2026-01-01T00:00:00.000Z',
@@ -396,7 +397,7 @@ describe('Fleet telemetry ingestion', () => {
     const config = loadTeslaConfig({ NODE_ENV: 'test', TELEMETRY_DISTANCE_UNIT: 'km' });
     const repository = new InMemoryTelemetryRepository();
     repository.seed(REF, 'vehicle-1');
-    const ingestion = new TelemetryIngestionService(config, repository, new InMemoryVehicleStateCache());
+    const ingestion = new TelemetryIngestionService(config, repository, new InMemoryVehicleStateCache(), unmetered);
     await ingestion.ingestPayload(
       JSON.stringify({ vin: REF, createdAt: '2026-01-01T00:00:00.000Z', Odometer: 1000, BatteryLevel: 80, Gear: 'P' }),
     );

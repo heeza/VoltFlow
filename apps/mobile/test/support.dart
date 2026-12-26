@@ -69,6 +69,7 @@ Map<String, FutureOr<Answer> Function(Call)> garage({
   Json state = const {},
   Json vehicle = const {},
   String plan = 'PRO',
+  Json subscription = const {},
   Map<String, FutureOr<Answer> Function(Call)> more = const {},
 }) =>
     {
@@ -79,7 +80,7 @@ Map<String, FutureOr<Answer> Function(Call)> garage({
             'state': 'ONLINE_IDLE', 'lastSeenAt': at(const Duration(minutes: 1)), 'batteryLevel': 72, 'estRangeKm': 312,
             'locked': true, 'sentryMode': true, 'insideTempC': 21, 'outsideTempC': 3, ...state,
           }),
-      'GET /me/subscription': (_) => ok({'plan': plan, 'expires_at': null, 'stores': <String>[]}),
+      'GET /me/subscription': (_) => ok({'plan': plan, 'expires_at': null, 'stores': <String>[], ...subscription}),
       'GET /alerts/unread-count': (_) => ok({'count': 0}),
       'GET /locations': (_) => ok([]),
       'GET /me/location-consent': (_) => ok({'status': 'AGREED', 'changedAt': at(const Duration(days: 3))}),

@@ -2,6 +2,8 @@ import { Controller, Delete, Get, Header, HttpCode, HttpException, Inject, UseIn
 import { CurrentUserId } from '../auth/current-user.decorator';
 import { LocationViewInterceptor } from '../location-consent/location-view.interceptor';
 import { EntitlementService } from '../subscriptions/entitlement.service';
+import { VirtualKeyService } from '../tesla/virtual-key/virtual-key.service';
+import { errorCode } from '../common/log-error';
 import { planLimitError } from '../subscriptions/plan-limit.error';
 import { ACCOUNT_EXPORT_STORE, type AccountExport, type AccountExportStore } from './account-export.store';
 import { USERS_STORE, UUID_PATTERN, type UsersStore } from './users.store';
@@ -12,6 +14,7 @@ export class AccountController {
     @Inject(USERS_STORE) private readonly users: UsersStore,
     private readonly entitlements: EntitlementService,
     @Inject(ACCOUNT_EXPORT_STORE) private readonly exports: AccountExportStore,
+    private readonly virtualKeys: VirtualKeyService,
   ) {}
 
   @Get()
@@ -39,6 +42,10 @@ export class AccountController {
   @Delete()
   @HttpCode(204)
   async delete(@CurrentUserId() userId: string): Promise<void> {
+    if (UUID_PATTERN.test(userId)) {
+      // Deleting the account must not depend on Tesla answering.
+      await this.virtualKeys.disconnectOwner(userId).catch((error) => console.error('telemetry_left_running', { error: errorCode(error) }));
+    }
     if (!(await this.users.delete(userId))) throw new HttpException({ error: 'account_not_found' }, 404);
   }
 }

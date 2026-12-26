@@ -317,6 +317,8 @@ class _ApprovalSheetState extends ConsumerState<ApprovalSheet> with SheetWork {
         if (json['teslaAccepted'] != true) {
           problem = switch (json['reason']) {
             'live_tesla_api_disabled' => '서버에서 테슬라 연결이 꺼져 있습니다.',
+            'plan_required' => '이 차는 14일 체험을 이미 썼습니다. Pro를 시작한 뒤 연결할 수 있습니다.',
+            'request_limit_reached' => '이번 달에 너무 여러 번 시도했습니다. 다음 달 1일에 다시 해 주세요.',
             'missing_key' => '테슬라가 아직 승인을 확인하지 못했습니다. 승인을 마친 뒤 다시 눌러 주세요.',
             'unsupported_firmware' => '차 소프트웨어가 오래되어 연결할 수 없습니다. 차를 업데이트한 뒤 다시 눌러 주세요.',
             'unsupported_hardware' => '이 차는 테슬라가 데이터 연결을 지원하지 않는 모델입니다.',
@@ -324,14 +326,20 @@ class _ApprovalSheetState extends ConsumerState<ApprovalSheet> with SheetWork {
             'access_token_expired' => '테슬라 로그인이 만료되었습니다. 테슬라 계정을 다시 연결해 주세요.',
             _ => '차 데이터 연결을 켜지 못했습니다. 승인을 다시 하실 필요는 없습니다. 잠시 후 다시 눌러 주세요.',
           };
+          if (json['reason'] == 'plan_required') ref.invalidate(subscriptionProvider);
           return;
         }
         ref.invalidate(vehiclesProvider);
+        ref.invalidate(subscriptionProvider);
         if (mounted) Navigator.pop(context);
       });
 
   @override
   Widget build(BuildContext context) => SheetBody(title: '차 조작 승인하기', children: [
+        if (ref.watch(subscriptionProvider).value case final s? when s.free && s.trialAvailable == true) ...[
+          const Prose('승인을 마치면 14일 무료 체험이 시작됩니다. 결제 정보는 필요 없고, 끝나도 자동으로 결제되지 않습니다.', style: Type.strong),
+          const SizedBox(height: 12),
+        ],
         Prose('차 옆에서 카드키를 들고 진행해 주세요. 테슬라 앱이 열리면 VoltFlow 키 추가를 승인하고, 돌아와서 승인을 마쳤다고 눌러 주세요.',
             style: Type.body.copyWith(color: context.garage.sub)),
         const SizedBox(height: 20),

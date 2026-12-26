@@ -45,13 +45,6 @@ export const DELETE_OLD_USE_LOG_SQL = `
 DELETE FROM location_use_log l USING users u
 WHERE u.id = l.user_id AND (l.hour < now() - interval '6 months' OR u.location_consent = 'NONE')`;
 
-/** Cars whose accepted telemetry config does not match the owner's consent. */
-export const OUTDATED_CONFIGS_SQL = `
-SELECT v.id FROM vehicles v
-WHERE v.telemetry_enabled AND v.vin NOT LIKE '%#retired:%'
-  AND v.telemetry_has_location IS DISTINCT FROM vehicle_location_allowed(v.id)
-ORDER BY v.id LIMIT 200`;
-
 /** Newest hours first. $1 = user id, $2 = before this hour (nullable), $3 = limit. */
 export const LIST_USE_LOG_SQL = `
 SELECT l.kind, l.vehicle_id AS "vehicleId", COALESCE(v.display_name, '모델 ' || v.model_code) AS "vehicleName",

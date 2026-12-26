@@ -188,22 +188,15 @@ describe('Charge history service', () => {
     expect(await service.listCharges(TEST_USER_ID, 'demo-1', {})).toEqual({ items: [], nextCursor: null });
   });
 
-  it('clamps Free history lists to seven days and keeps the monthly report Pro only', async () => {
+  it('shows every stored charge without a plan and keeps the monthly report Pro only', async () => {
     const service = new ChargeHistoryService(seeded(), entitlementsFor('FREE'));
-    vi.useFakeTimers({ toFake: ['Date'] });
-    try {
-      vi.setSystemTime(new Date('2026-03-27T10:00:00.000Z'));
-      const page = await service.listCharges(TEST_USER_ID, VEHICLE_ID, {});
-      expect(page).toMatchObject({ nextCursor: null, historyLimitedToDays: 7 });
-      expect(page.items.map((entry) => entry.endedAt)).toEqual(['2026-03-20T10:00:00.000Z']);
-      await expect(service.listCharges(TEST_USER_ID, VEHICLE_ID, { from: '2026-03-21' }))
-        .resolves.toEqual({ items: [], nextCursor: null, historyLimitedToDays: 7 });
-      await expect(service.monthlySummary(TEST_USER_ID, VEHICLE_ID, '2026-03')).rejects.toMatchObject({
-        status: 402, response: { error: 'plan_limit', feature: 'monthlyChargeReport', limit: 0 },
-      });
-    } finally {
-      vi.useRealTimers();
-    }
+    const page = await service.listCharges(TEST_USER_ID, VEHICLE_ID, {});
+    expect(page).toEqual(await new ChargeHistoryService(seeded(), entitlementsFor('PRO')).listCharges(TEST_USER_ID, VEHICLE_ID, {}));
+    expect(page.items.length).toBeGreaterThan(1);
+    expect(page).not.toHaveProperty('historyLimitedToDays');
+    await expect(service.monthlySummary(TEST_USER_ID, VEHICLE_ID, '2026-03')).rejects.toMatchObject({
+      status: 402, response: { error: 'plan_limit', feature: 'monthlyChargeReport', limit: 0 },
+    });
   });
 
   it('summarizes only the KST month that was asked for', async () => {

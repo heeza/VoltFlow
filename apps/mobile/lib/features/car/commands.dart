@@ -58,6 +58,10 @@ Future<bool> runCommandIn(BuildContext context, ProviderContainer ref, String co
   if (vehicle == null || ref.read(commandProvider) != null) return false;
   final runner = ref.read(commandProvider.notifier);
   final state = ref.read(vehicleStateProvider).value;
+  if (ref.read(subscriptionProvider).value?.cutOff ?? false) {
+    showMessage(context, commandFailure(const CommandResult.refused('plan_required')));
+    return false;
+  }
   Future<bool> askToWake() => confirm(context,
       title: '차를 깨울까요?', body: '차가 자고 있습니다. 깨우면 배터리를 조금 쓰고, 깨어나는 데 1분쯤 걸릴 수 있습니다.', action: '깨워서 $action');
   try {
@@ -72,6 +76,7 @@ Future<bool> runCommandIn(BuildContext context, ProviderContainer ref, String co
       if (!context.mounted || !await askToWake()) return false;
       result = await runner.send(vehicle.id, command, params: params, wake: true);
     }
+    if (result.reason == 'plan_required') ref.invalidate(subscriptionProvider);
     final text = result.done ? done : commandFailure(result);
     if (text != null && context.mounted) showMessage(context, text);
     return result.done;

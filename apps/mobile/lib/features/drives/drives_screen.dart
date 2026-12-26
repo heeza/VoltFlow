@@ -11,7 +11,6 @@ import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../widgets/common.dart';
 import '../location/location_screen.dart';
-import '../pro/pro_screen.dart';
 
 /// '오늘 아침 출근', '어제 저녁, 하남까지', '12월 14일 낮 주행'
 String driveTitle(Drive drive, List<Place> places, DateTime now) {
@@ -73,7 +72,7 @@ class _DrivesScreenState extends ConsumerState<DrivesScreen> {
         padding: const EdgeInsets.only(bottom: 32),
         children: [
           if (page.value case final data? when data.items.isNotEmpty)
-            ..._drives(context, data.items, data.limitedToDays, places, now)
+            ..._drives(context, data.items, places, now)
           else
             SafeArea(
               bottom: false,
@@ -84,7 +83,7 @@ class _DrivesScreenState extends ConsumerState<DrivesScreen> {
                   Loaded(page, onRetry: () => ref.invalidate(drivesProvider), builder: (data) => Padding(
                         padding: const EdgeInsets.only(top: 20),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(data.limitedToDays == null ? '아직 주행 기록이 없습니다' : '최근 ${data.limitedToDays}일 동안 주행하지 않았습니다', style: Type.section),
+                          const Text('아직 주행 기록이 없습니다', style: Type.section),
                           const SizedBox(height: 6),
                           Prose('차를 타고 다녀오면 경로와 전비가 여기에 나타납니다.', style: Type.body.copyWith(color: context.garage.sub)),
                         ]),
@@ -99,7 +98,7 @@ class _DrivesScreenState extends ConsumerState<DrivesScreen> {
     );
   }
 
-  List<Widget> _drives(BuildContext context, List<Drive> items, int? limitedToDays, List<Place> places, DateTime now) {
+  List<Widget> _drives(BuildContext context, List<Drive> items, List<Place> places, DateTime now) {
     final g = context.garage;
     final shown = items.where((d) => d.id == _shown).firstOrNull ?? items.first;
     final top = MediaQuery.paddingOf(context).top;
@@ -147,14 +146,6 @@ class _DrivesScreenState extends ConsumerState<DrivesScreen> {
               },
             ),
           ),
-      if (limitedToDays != null)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Prose(planMessage('driveHistoryDays'), style: Type.body.copyWith(color: g.sub)),
-            const ProLink(),
-          ]),
-        ),
       const SizedBox(height: 24),
     ];
   }

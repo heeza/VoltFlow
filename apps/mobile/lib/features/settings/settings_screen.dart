@@ -18,12 +18,20 @@ import '../pro/pro_screen.dart';
 import '../push/push.dart';
 import '../push/push_row.dart';
 
+String _planName(Subscription s, DateTime now) => switch (s) {
+      Subscription(trial: true) => '체험 ${s.trialDaysLeft(now)}일 남음',
+      Subscription(plan: 'FOUNDERS') => '파운더스',
+      Subscription(free: false) => 'Pro',
+      Subscription(cutOff: true) => 'Pro 아님',
+      _ => '체험 전',
+    };
+
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final plan = ref.watch(planProvider).value;
+    final subscription = ref.watch(subscriptionProvider).value;
     Future<void> attempt(Future<void> Function() job) async {
       try {
         await job();
@@ -56,7 +64,7 @@ class SettingsScreen extends ConsumerWidget {
           const SizedBox(height: 28),
           const Text('계정', style: Type.section),
           const SizedBox(height: 8),
-          if (plan != null) InfoRow(divider: false, title: '요금제', value: switch (plan) { 'FREE' => '무료', 'FOUNDERS' => '파운더스', _ => 'Pro' }, trailing: const VfIconView(VfIcon.next, size: 20), onTap: () => openPro(context)),
+          if (subscription != null) InfoRow(divider: false, title: '요금제', value: _planName(subscription, ref.watch(clockProvider)()), trailing: const VfIconView(VfIcon.next, size: 20), onTap: () => openPro(context)),
           InfoRow(
             title: '테슬라 계정 다시 연결하기',
             detail: '차 조작이 안 되거나 새 차가 생겼을 때',
@@ -75,7 +83,7 @@ class SettingsScreen extends ConsumerWidget {
             title: '계정 지우기',
             detail: '충전과 주행 기록까지 모두 지워지고 되돌릴 수 없습니다',
             onTap: () async {
-              final sure = await confirm(context, title: '계정을 지울까요?', body: '충전, 주행, 배터리 기록과 자동화가 모두 지워집니다. 되돌릴 수 없습니다.${plan == null || plan == 'FREE' ? '' : ' 스토어 구독은 함께 해지되지 않으니 스토어에서 따로 해지해 주세요.'}', action: '모두 지우기');
+              final sure = await confirm(context, title: '계정을 지울까요?', body: '충전, 주행, 배터리 기록과 자동화가 모두 지워집니다. 되돌릴 수 없습니다.${subscription == null || !subscription.paid ? '' : ' 스토어 구독은 함께 해지되지 않으니 스토어에서 따로 해지해 주세요.'}', action: '모두 지우기');
               if (sure) await attempt(ref.read(sessionProvider.notifier).deleteAccount);
             },
           ),

@@ -33,6 +33,11 @@ export function ruleBody(value: unknown): JsonObject {
   return object(value, ruleKeys, 'invalid_automation_rule');
 }
 
+/** Every command is billed, so a rule that sends one waits at least this long, whatever it was saved with. */
+export function minimumCooldown(actions: AutomationAction[]): number {
+  return actions.some(({ type }) => type === 'TESLA_COMMAND') ? 30 : 1;
+}
+
 export function parseRule(value: JsonObject): RuleSpec {
   const { name, is_enabled = true, conditions = [], actions, cooldown_mins = 60 } = value;
   if (!string(name, 120)) apiError('invalid_automation_name');
@@ -41,10 +46,12 @@ export function parseRule(value: JsonObject): RuleSpec {
       cooldown_mins < 1 || cooldown_mins > 2_147_483_647) apiError('invalid_automation_cooldown');
   if (!Array.isArray(conditions)) apiError('invalid_automation_conditions');
   if (!Array.isArray(actions) || actions.length < 1 || actions.length > 5) apiError('invalid_automation_actions');
+  const parsedActions = actions.map(parseAction);
+  if (cooldown_mins < minimumCooldown(parsedActions)) apiError('invalid_automation_cooldown');
   return {
     ...parseTrigger(value.trigger_type, value.trigger_config),
     name: name.trim(), is_enabled, cooldown_mins,
-    conditions: conditions.map(parseCondition), actions: actions.map(parseAction),
+    conditions: conditions.map(parseCondition), actions: parsedActions,
   };
 }
 

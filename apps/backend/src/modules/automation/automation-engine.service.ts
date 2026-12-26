@@ -3,6 +3,7 @@ import { TeslaCommandService } from '../tesla/commands/tesla-command.service';
 import { AutomationEvaluatorService } from './automation-evaluator.service';
 import { AUTOMATION_STORE, type AutomationStore } from './automation.repository';
 import type { ActionOutcome, AutomationAction, AutomationRule, AutomationRun } from './automation.types';
+import { minimumCooldown } from './automation-validation';
 import { matchesCron, parseCron } from './cron';
 import { withRequestDeadline } from './request-deadline';
 import { WEATHER_PROVIDER, type WeatherProvider } from './weather-provider';
@@ -56,7 +57,8 @@ export class AutomationEngine {
     }
     const cursor = rule.last_evaluated_at ?? rule.created_at;
     if (+now <= +cursor) return;
-    const cooldownElapsed = !rule.last_triggered_at || +now - +rule.last_triggered_at >= rule.cooldown_mins * MINUTE;
+    const cooldownElapsed = !rule.last_triggered_at || +now - +rule.last_triggered_at >=
+      Math.max(rule.cooldown_mins, minimumCooldown(rule.actions)) * MINUTE;
     const fireAt = cooldownElapsed ? await this.triggerTime(store, rule, cursor, now) : null;
     const matched = fireAt && await this.conditionsPass(store, rule, now);
     const run = await store.recordEvaluation(rule, now, matched ? fireAt : null);

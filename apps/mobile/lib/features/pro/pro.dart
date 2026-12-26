@@ -41,7 +41,10 @@ class ProController extends Notifier<ProState> {
     ref.onDispose(payments.cancel);
     // Renewals reach the server through this app, so the store is asked again now and then.
     ref.listen(foregroundProvider, (_, visible) {
-      if (visible) _sync();
+      if (!visible) return;
+      // A trial can have ended while the app was away.
+      ref.invalidate(subscriptionProvider);
+      _sync();
     });
     Future.microtask(_sync);
     return const ProState();
@@ -135,7 +138,7 @@ class ProController extends Notifier<ProState> {
     await _confirm(store, payment);
     if (!ref.mounted) return;
     ref.invalidate(subscriptionProvider);
-    // Lists the free plan had cut short.
+    // What the server leaves out without a plan.
     ref.invalidate(drivesProvider);
     ref.invalidate(batteryHealthProvider);
     ref.invalidate(alertsProvider);

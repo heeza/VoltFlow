@@ -2,7 +2,7 @@ import { MILES_TO_KM } from '../tesla.constants';
 import type { Gear, ParsedSample } from './telemetry.types';
 
 export type ParseResult =
-  | { ok: true; vehicleRef: string; sample: ParsedSample }
+  | { ok: true; vehicleRef: string; sample: ParsedSample; signals: number }
   | { ok: false; reason: 'invalid_payload' | 'vehicle_ref_missing' };
 
 export function parseFleetTelemetryPayload(
@@ -81,7 +81,8 @@ export function parseFleetTelemetryPayload(
     dcCharging,
     rawExtra,
   };
-  return { ok: true, vehicleRef, sample };
+  // Tesla bills every field sent, an invalid one included.
+  return { ok: true, vehicleRef, sample, signals: Array.isArray(record.data) ? record.data.length : fields.size };
 }
 
 export function parseTeslaLocationString(input: string): { lat: number; lng: number } | null {

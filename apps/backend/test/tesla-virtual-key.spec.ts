@@ -12,6 +12,7 @@ import {
   type VehicleCredentialLookup,
 } from '../src/modules/tesla/virtual-key/vehicle-credential.lookup';
 import { VirtualKeyService } from '../src/modules/tesla/virtual-key/virtual-key.service';
+import { unmetered } from './tesla-usage.fixture';
 
 const VEHICLE_ID = '11111111-1111-4111-8111-111111111111';
 const VEHICLE_REF = 'vehicle-ref-alpha';
@@ -48,6 +49,7 @@ describe('Virtual Key pairing and fleet telemetry config', () => {
       new FleetTelemetryClient(config(), transport),
       new MemoryVehicleFlagStore(),
       { findForDispatch: async () => { throw new Error('should_not_lookup'); } },
+      unmetered,
     );
 
     const link = service.pairingLink('demo-1');
@@ -67,6 +69,7 @@ describe('Virtual Key pairing and fleet telemetry config', () => {
       new FleetTelemetryClient(config(), transport),
       flags,
       { findForDispatch: async () => { throw new Error('should_not_lookup'); } },
+      unmetered,
     );
 
     const waiting = await service.enableTelemetry('demo-1', false);
@@ -140,7 +143,7 @@ describe('Virtual Key pairing and fleet telemetry config', () => {
       live,
     );
     const transport = recordingTransport();
-    const service = new VirtualKeyService(live, new FleetTelemetryClient(live, transport), new MemoryVehicleFlagStore(), lookup);
+    const service = new VirtualKeyService(live, new FleetTelemetryClient(live, transport), new MemoryVehicleFlagStore(), lookup, unmetered);
 
     const result = await service.enableTelemetry(VEHICLE_ID, true);
     expect(result.telemetryDispatched).toBe(true);
@@ -155,7 +158,7 @@ describe('Virtual Key pairing and fleet telemetry config', () => {
     const live = config({ TESLA_FLEET_API_ENABLED: 'true' });
     const lookup: VehicleCredentialLookup = { findForDispatch: async () => 'expired' };
     const transport = recordingTransport();
-    const service = new VirtualKeyService(live, new FleetTelemetryClient(live, transport), new MemoryVehicleFlagStore(), lookup);
+    const service = new VirtualKeyService(live, new FleetTelemetryClient(live, transport), new MemoryVehicleFlagStore(), lookup, unmetered);
     const result = await service.enableTelemetry(VEHICLE_ID, true);
     expect(result.reason).toBe('access_token_expired');
     expect(result.telemetryDispatched).toBe(false);
@@ -170,7 +173,7 @@ describe('Virtual Key pairing and fleet telemetry config', () => {
     };
     const transport = recordingTransport();
     const flags = new MemoryVehicleFlagStore();
-    const service = new VirtualKeyService(live, new FleetTelemetryClient(live, transport), flags, lookup);
+    const service = new VirtualKeyService(live, new FleetTelemetryClient(live, transport), flags, lookup, unmetered);
     const sent = () => Object.keys(JSON.parse(transport.calls.at(-1)!.body!).config.fields);
 
     const enabled = await service.enableTelemetry(VEHICLE_ID, true);
@@ -199,7 +202,7 @@ describe('Virtual Key pairing and fleet telemetry config', () => {
     const flags = new MemoryVehicleFlagStore();
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const answer = async (status: number, body: string) =>
-      new VirtualKeyService(live, new FleetTelemetryClient(live, { request: async () => ({ status, body }) }), flags, lookup)
+      new VirtualKeyService(live, new FleetTelemetryClient(live, { request: async () => ({ status, body }) }), flags, lookup, unmetered)
         .enableTelemetry(VEHICLE_ID, true);
 
     const skipped = JSON.stringify({ response: { updated_vehicles: 0, skipped_vehicles: { missing_key: [VEHICLE_REF], max_configs: [] } } });

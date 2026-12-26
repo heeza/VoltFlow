@@ -9,6 +9,7 @@ import { TEMP_KEY_SCOPES, type ActiveTempKey, type TempKeyScope, type TempKeySto
 import { TeslaCommandService } from '../src/modules/tesla/commands/tesla-command.service';
 import type { HttpRequest, HttpResponse } from '../src/modules/tesla/http/http-transport';
 import { loadTeslaConfig } from '../src/modules/tesla/tesla.config';
+import { unmetered } from './tesla-usage.fixture';
 
 const user = randomUUID();
 const vehicle = randomUUID();
@@ -20,7 +21,7 @@ const service = new TempKeysService(
     request: async () => { throw new Error('Unexpected external request'); },
   }, {
     findForDispatch: async () => { throw new Error('Unexpected vehicle lookup'); },
-  }),
+  }, unmetered),
   new TempKeyRateLimiter(),
   'https://voltflow.co.kr',
   entitlementsFor('PRO'),
@@ -62,15 +63,13 @@ describe('Temporary key input', () => {
   });
 });
 
-it.each(['FREE', 'PRO'] as const)('applies the %s temporary-key plan when creating a second key', async (plan) => {
-  const issued = new Map<string, Date[]>();
+it.each(['FREE', 'PRO'] as const)('applies the %s temporary-key plan', async (plan) => {
+  let issued = 0;
   const store: TempKeyStore = {
-    create: async (userId, _vehicleId, _hash, input, monthlyLimit) => {
+    create: async (_userId, _vehicleId, _hash, input, monthlyLimit) => {
+      if (issued >= monthlyLimit) return 'plan_limit';
+      issued += 1;
       const now = new Date();
-      const month = (date: Date) => new Date(+date + 9 * 3_600_000).toISOString().slice(0, 7);
-      const dates = issued.get(userId) ?? [];
-      if (dates.filter((created) => month(created) === month(now)).length >= monthlyLimit) return 'plan_limit';
-      issued.set(userId, [...dates, now]);
       return { id: randomUUID(), label: input.label, scopes: input.scopes, expires_at: now, created_at: now, revoked_at: null };
     },
     list: async () => [],
@@ -81,25 +80,17 @@ it.each(['FREE', 'PRO'] as const)('applies the %s temporary-key plan when creati
   };
   const tesla = new TeslaCommandService(loadTeslaConfig({}), {
     request: async () => { throw new Error('Unexpected external request'); },
-  }, { findForDispatch: async () => null });
+  }, { findForDispatch: async () => null }, unmetered);
   const api = new TempKeysController(new TempKeysService(store, tesla, new TempKeyRateLimiter(), 'https://voltflow.co.kr', entitlementsFor(plan)));
-  vi.useFakeTimers({ toFake: ['Date'] });
-  try {
-    vi.setSystemTime(new Date('2026-11-30T14:59:59.999Z'));
-    await expect(api.create(user, vehicle, KEY_INPUT)).resolves.toHaveProperty('token');
-    const second = api.create(user, randomUUID(), KEY_INPUT);
-    if (plan === 'FREE') {
-      await expect(second).rejects.toMatchObject({
-        status: 402, response: { error: 'plan_limit', feature: 'temporaryKeysPerMonth', limit: 1 },
-      });
-    } else {
-      await expect(second).resolves.toHaveProperty('token');
-    }
-    vi.setSystemTime(new Date('2026-11-30T15:00:00.000Z'));
-    await expect(api.create(user, vehicle, KEY_INPUT)).resolves.toHaveProperty('token');
-  } finally {
-    vi.useRealTimers();
+  const first = api.create(user, vehicle, KEY_INPUT);
+  if (plan === 'FREE') {
+    await expect(first).rejects.toMatchObject({
+      status: 402, response: { error: 'plan_limit', feature: 'temporaryKeysPerMonth', limit: 0 },
+    });
+    return;
   }
+  await expect(first).resolves.toHaveProperty('token');
+  await expect(api.create(user, randomUUID(), KEY_INPUT)).resolves.toHaveProperty('token');
 });
 
 const ONLINE = { status: 200, body: '{"response":{"state":"online"}}' };
@@ -131,7 +122,7 @@ function commandFixture(reply: (request: HttpRequest, index: number) => HttpResp
     },
   }, {
     findForDispatch: async () => ({ vehicleRef: 'hidden-vehicle-ref', accessToken: 'hidden-credential', expiresAt: key.expires_at }),
-  });
+  }, unmetered);
   const controller = new PublicTempKeysController(new TempKeysService(store, tesla, new TempKeyRateLimiter(), 'https://voltflow.co.kr', entitlementsFor('PRO')));
   const command = (candidate = token, ip = '192.0.2.1') =>
     controller.command(candidate, { command: scope }, { socket: { remoteAddress: ip } });

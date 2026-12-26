@@ -13,6 +13,7 @@ import { PostgresNotificationStore } from '../../src/modules/notifications/postg
 import { PushDispatchWorker } from '../../src/modules/notifications/push-dispatch.worker';
 import { EntitlementService } from '../../src/modules/subscriptions/entitlement.service';
 import { PostgresSubscriptionsStore } from '../../src/modules/subscriptions/subscriptions.store';
+import type { VirtualKeyService } from '../../src/modules/tesla/virtual-key/virtual-key.service';
 import { AccountController } from '../../src/modules/users/account.controller';
 import { PostgresAccountExportStore } from '../../src/modules/users/account-export.store';
 import { PostgresUsersStore } from '../../src/modules/users/users.store';
@@ -197,7 +198,7 @@ describe.skipIf(!reachable)('Pro features and the Free alert limit against Postg
     await pool.query(`UPDATE vehicles SET tesla_account_id = (SELECT tesla_account_id FROM vehicles WHERE id = $1),
       vin = vin || '#retired:' || id WHERE id = $2`, [proVehicle, retired]);
 
-    const api = new AccountController(new PostgresUsersStore(pool), entitlements, new PostgresAccountExportStore(pool));
+    const api = new AccountController(new PostgresUsersStore(pool), entitlements, new PostgresAccountExportStore(pool), {} as VirtualKeyService);
     await expect(api.export(freeUser)).rejects.toMatchObject({ status: 402, response: { feature: 'dataBackup' } });
     const backup = await api.export(proUser);
     const json = JSON.stringify(backup);

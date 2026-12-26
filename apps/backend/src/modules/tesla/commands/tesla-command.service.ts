@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { HttpTransport } from '../http/http-transport';
 import { HTTP_TRANSPORT, TESLA_CONFIG, VEHICLE_CREDENTIAL_LOOKUP, type TeslaConfig } from '../tesla.tokens';
 import type { VehicleCredentialLookup, VehicleDispatchCredentials } from '../virtual-key/vehicle-credential.lookup';
+import { TeslaUsageService, type UsageRefusal } from '../usage/tesla-usage.service';
 import { buildCommandBody, isTeslaCommandName, TESLA_COMMANDS, type TeslaCommandName } from './tesla-command.catalog';
 
 export type CommandFailureReason =
@@ -12,6 +13,7 @@ export type CommandFailureReason =
   | 'vehicle_asleep'
   | 'tesla_rejected'
   | 'tesla_request_failed'
+  | UsageRefusal
   | `invalid_param_${string}`;
 
 export interface TeslaCommandResult {
@@ -33,6 +35,8 @@ export interface TeslaWakeResult {
   reason?: string;
 }
 
+const WAKE_LASTS_MS = 90_000;
+
 /**
  * Sends Fleet API vehicle commands through the vehicle-command proxy, which signs
  * them with the registered key. Live calls stay off unless TESLA_FLEET_API_ENABLED=true.
@@ -41,11 +45,14 @@ export interface TeslaWakeResult {
 @Injectable()
 export class TeslaCommandService {
   clock: () => number = () => Date.now();
+  // shortcut: per process, move it to Redis when several API instances run.
+  private readonly wokenAt = new Map<string, number>();
 
   constructor(
     @Inject(TESLA_CONFIG) private readonly config: TeslaConfig,
     @Inject(HTTP_TRANSPORT) private readonly transport: HttpTransport,
     @Inject(VEHICLE_CREDENTIAL_LOOKUP) private readonly credentials: VehicleCredentialLookup,
+    private readonly usage: TeslaUsageService,
   ) {}
 
   async send(vehicleId: string, command: string, params: Record<string, unknown> = {}): Promise<TeslaCommandResult> {
@@ -58,16 +65,28 @@ export class TeslaCommandService {
     const path = `/api/1/vehicles/${creds.ok ? encodeURIComponent(creds.value.vehicleRef) : '{vin}'}/command/${endpoint}`;
     const prepared = { path, body: built.body };
     if (!creds.ok) return { command, dispatched: false, accepted: false, reason: creds.reason, request: prepared };
+    const refusal = await this.usage.reserve(vehicleId, 'commands');
+    if (refusal) return { command, dispatched: false, accepted: false, reason: refusal, request: prepared };
 
     return { command, ...(await this.post(`${this.config.commandProxyUrl}${path}`, creds.value, built.body)), request: prepared };
   }
 
-  /** Explicit wake-up. Callers use it only when a condition already justifies the battery cost. */
+  /**
+   * Explicit wake-up. Callers use it only when a condition already justifies the battery cost.
+   * A car takes up to a minute to answer and callers ask again meanwhile; that must not buy another wake-up.
+   */
   async wakeUp(vehicleId: string): Promise<TeslaWakeResult> {
     const creds = await this.resolve(vehicleId);
     if (!creds.ok) return { dispatched: false, accepted: false, reason: creds.reason };
+    const now = this.clock();
+    for (const [id, at] of this.wokenAt) if (now - at >= WAKE_LASTS_MS) this.wokenAt.delete(id);
+    if (this.wokenAt.has(vehicleId)) return { dispatched: false, accepted: true };
+    const refusal = await this.usage.reserve(vehicleId, 'wakes');
+    if (refusal) return { dispatched: false, accepted: false, reason: refusal };
     const url = `${this.config.fleetApiBaseUrl}/api/1/vehicles/${encodeURIComponent(creds.value.vehicleRef)}/wake_up`;
-    return this.post(url, creds.value, {});
+    const result = await this.post(url, creds.value, {});
+    if (result.accepted) this.wokenAt.set(vehicleId, now);
+    return result;
   }
 
   private async resolve(

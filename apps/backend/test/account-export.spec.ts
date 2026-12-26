@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { entitlementsFor, TEST_USER_ID } from './entitlement.fixture';
+import type { VirtualKeyService } from '../src/modules/tesla/virtual-key/virtual-key.service';
 import { AccountController } from '../src/modules/users/account.controller';
 import * as exportSql from '../src/modules/users/account-export-sql';
 import { EXPORT_CAPS, readAccountExport, type AccountExportStore } from '../src/modules/users/account-export.store';
@@ -37,10 +38,11 @@ it('answers 402 for Free, the backup for Pro and 404 for a missing account', asy
     exportAccount: async (id) => id === TEST_USER_ID ? await readAccountExport(async (sql) =>
       ({ rows: sql === exportSql.EXPORT_PROFILE_SQL ? [{ id }] : [] }), id) : null,
   };
-  await expect(new AccountController(users, entitlementsFor('FREE'), store).export(TEST_USER_ID))
+  const keys = {} as VirtualKeyService;
+  await expect(new AccountController(users, entitlementsFor('FREE'), store, keys).export(TEST_USER_ID))
     .rejects.toMatchObject({ status: 402, response: { error: 'plan_limit', feature: 'dataBackup' } });
-  const pro = await new AccountController(users, entitlementsFor('PRO'), store).export(TEST_USER_ID);
+  const pro = await new AccountController(users, entitlementsFor('PRO'), store, keys).export(TEST_USER_ID);
   expect(pro.profile).toEqual({ id: TEST_USER_ID, plan: 'PRO' });
-  await expect(new AccountController(users, entitlementsFor('PRO'), store).export('22222222-2222-4222-8222-222222222222'))
+  await expect(new AccountController(users, entitlementsFor('PRO'), store, keys).export('22222222-2222-4222-8222-222222222222'))
     .rejects.toMatchObject({ status: 404 });
 });

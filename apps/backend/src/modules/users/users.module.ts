@@ -5,6 +5,7 @@ import { DatabaseModule } from '../../database/database.module';
 import { POSTGRES_POOL } from '../../database/database.tokens';
 import { AuthModule } from '../auth/auth.module';
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
+import { TeslaModule } from '../tesla/tesla.module';
 import { AccountController } from './account.controller';
 import { ACCOUNT_EXPORT_STORE, PostgresAccountExportStore } from './account-export.store';
 import { PROVIDER_HTTP, ProviderFetchHttpTransport } from './provider-http';
@@ -16,7 +17,7 @@ import { SocialSessionService } from './social-session.service';
 import { PostgresUsersStore, USERS_STORE } from './users.store';
 
 @Module({
-  imports: [LocationViewModule, DatabaseModule, AuthModule, SubscriptionsModule],
+  imports: [LocationViewModule, DatabaseModule, AuthModule, SubscriptionsModule, TeslaModule],
   controllers: [SocialAuthController, AccountController],
   providers: [
     { provide: PROVIDER_HTTP, useClass: ProviderFetchHttpTransport },

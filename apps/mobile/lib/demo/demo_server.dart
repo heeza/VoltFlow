@@ -6,6 +6,9 @@ import 'package:http/http.dart' as http;
 
 import '../core/api_client.dart';
 
+/// Before the first connection, in the 14 days, after them, or paid.
+enum DemoPlan { unused, trial, over, pro }
+
 enum DemoCar { parked, charging, driving, asleep }
 
 /// Stands in for the VoltFlow server in the trial build: one made-up car, kept in memory only.
@@ -20,7 +23,7 @@ class DemoServer extends http.BaseClient {
   // The account. A fresh start of a signed-in app finds the car already connected.
   bool _connected = true;
   bool _approved = true;
-  bool _pro = true;
+  DemoPlan _plan = DemoPlan.trial;
   String _consent = 'AGREED';
   late DateTime _consentAt;
 
@@ -33,6 +36,7 @@ class DemoServer extends http.BaseClient {
   int _level = 72;
   bool _locked = true;
   bool _sentry = true;
+  int _commands = 0;
   double _inside = 21;
 
   late List<Json> _charges, _drives, _places, _alerts, _rules, _keys;
@@ -42,14 +46,17 @@ class DemoServer extends http.BaseClient {
   final _live = <StreamController<List<int>>>{};
 
   DemoCar get car => _car;
-  bool get pro => _pro;
+  DemoPlan get plan => _plan;
+
+  /// Whatever Tesla would bill for works.
+  bool get _pro => _plan == DemoPlan.trial || _plan == DemoPlan.pro;
 
   void showCar(DemoCar car) {
     _car = car;
     _changed();
   }
 
-  void endPro() => _pro = false;
+  void showPlan(DemoPlan plan) => _plan = plan;
 
   /// Tesla's sign-in page has been "finished".
   void connect() => _connected = true;
@@ -63,7 +70,8 @@ class DemoServer extends http.BaseClient {
     _level = 72;
     _locked = _sentry = true;
     _inside = 21;
-    _pro = true;
+    _plan = DemoPlan.trial;
+    _commands = 0;
     _routesErased = false;
     _consentAt = now.subtract(const Duration(days: 40));
     _preferences = {'types': <String, dynamic>{}, 'quietHours': null};
@@ -218,6 +226,7 @@ class DemoServer extends http.BaseClient {
       // A new account: no car yet, and the location question is still to come.
       _reset();
       _connected = _approved = false;
+      _plan = DemoPlan.unused;
       _consent = 'NONE';
       return _ok({'accessToken': 'demo', 'refreshToken': 'demo'});
     }
@@ -257,7 +266,7 @@ class DemoServer extends http.BaseClient {
         ('POST', ['telemetry', 'enable']) => _approve(),
         ('POST', ['commands', final command]) => _ok(_command(command, body)),
         ('POST', ['nav', 'share']) => _navigate(body),
-        ('GET', ['charges']) => _ok({'items': _within(_charges, query), if (!_pro) 'historyLimitedToDays': 7}),
+        ('GET', ['charges']) => _ok({'items': _within(_charges, query)}),
         ('GET', ['charges', 'monthly-summary']) => _ok(_month(query['month']!)),
         ('GET', ['drives']) => _ok(_drivePage(query)),
         ('GET', ['drives', final id, 'path']) => _ok({'points': _noRoutes ? const <Object>[] : _route(_drives.firstWhere((d) => d['id'] == id))}),
@@ -276,12 +285,22 @@ class DemoServer extends http.BaseClient {
 
   (int, Object?) _subscription() => _ok({
         'plan': _pro ? 'PRO' : 'FREE',
-        'expires_at': _pro ? _iso(_clock().add(const Duration(days: 365))) : null,
+        'expires_at': switch (_plan) {
+          DemoPlan.trial => _iso(_clock().add(const Duration(days: 9))),
+          DemoPlan.pro => _iso(_clock().add(const Duration(days: 365))),
+          _ => null,
+        },
+        'trial': _plan == DemoPlan.trial,
+        'trialAvailable': _plan == DemoPlan.unused,
+        'usage': {
+          'commands': {'used': _commands, 'limit': 500},
+          'wakes': {'used': 0, 'limit': 40},
+        },
         'stores': ['google'],
       });
 
   (int, Object?) _buy() {
-    _pro = true;
+    _plan = DemoPlan.pro;
     return _subscription();
   }
 
@@ -328,15 +347,18 @@ class DemoServer extends http.BaseClient {
 
   (int, Object?) _approve() {
     _approved = true;
+    if (_plan == DemoPlan.unused) _plan = DemoPlan.trial;
     return _ok({'teslaAccepted': true});
   }
 
   Json _command(String command, Json body) {
+    if (!_pro) return {'status': 'NOT_SENT', 'reason': _plan == DemoPlan.unused ? 'connection_unfinished' : 'plan_required'};
     if (_car == DemoCar.asleep) {
       if (body['wakeIfAsleep'] != true) return {'status': 'NOT_SENT', 'reason': 'vehicle_asleep'};
       showCar(DemoCar.parked);
       return {'status': 'WAKING', 'retryAfterSec': 2};
     }
+    _commands++;
     switch (command) {
       case 'lock' || 'unlock':
         _locked = command == 'lock';
@@ -355,12 +377,12 @@ class DemoServer extends http.BaseClient {
     if (name == null) return (422, {'error': 'nav_link_unresolvable'});
     return _ok({
       'destination': {'name': name, 'address': null},
-      'dispatch': body['dryRun'] == true ? null : {'accepted': true},
+      'dispatch': body['dryRun'] == true ? null : _pro ? {'accepted': true} : {'accepted': false, 'reason': 'plan_required'},
     });
   }
 
   List<Json> _within(List<Json> all, Map<String, String> query) {
-    final from = _pro ? DateTime.tryParse(query['from'] ?? '') : _clock().subtract(const Duration(days: 7));
+    final from = DateTime.tryParse(query['from'] ?? '');
     final to = DateTime.tryParse(query['to'] ?? '');
     return [
       for (final e in all)
@@ -390,7 +412,6 @@ class DemoServer extends http.BaseClient {
           _noRoutes ? {...drive, 'startLat': null, 'startLng': null, 'endLat': null, 'endLng': null} : drive,
       ],
       'nextCursor': next < all.length ? '$next' : null,
-      if (!_pro) 'historyLimitedToDays': 7,
     };
   }
 
@@ -418,14 +439,14 @@ class DemoServer extends http.BaseClient {
   }
 
   (int, Object?) _addRule(Json body) {
-    if (!_pro && _rules.isNotEmpty) return _planLimit('automationRules');
+    if (!_pro) return _planLimit('automationRules');
     final rule = {...body, 'id': 'r${_nextId++}', 'is_enabled': true};
     _rules.add(rule);
     return (201, rule);
   }
 
   (int, Object?) _addKey(Json body) {
-    if (!_pro && _keys.isNotEmpty) return _planLimit('temporaryKeysPerMonth');
+    if (!_pro) return _planLimit('temporaryKeysPerMonth');
     final id = 'k${_nextId++}';
     final key = <String, dynamic>{
       'id': id, 'label': body['label'], 'revoked_at': null,

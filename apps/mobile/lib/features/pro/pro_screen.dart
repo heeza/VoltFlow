@@ -56,38 +56,36 @@ class _ProScreenState extends ConsumerState<ProScreen> {
   Term _term = Term.yearly;
 
   static const _included = [
-    ('모든 충전과 주행 기록', '무료는 최근 7일'),
-    ('한 달 충전비 정산과 공유', '무료는 볼 수 없음'),
-    ('배터리 용량이 변해 온 기록', '무료는 지금 용량만'),
-    ('자동화 만들기 제한 없음', '무료는 1개'),
-    ('키 빌려주기 제한 없음', '무료는 한 달에 1번'),
-    ('모든 안전 알림과 고장 코드 설명', '무료는 알림 1가지'),
+    '충전과 주행을 자동으로 기록',
+    '한 달 충전비 정산과 공유',
+    '배터리 용량이 변해 온 기록',
+    '자동화와 키 빌려주기',
+    '모든 안전 알림과 고장 코드 설명',
   ];
 
   @override
   Widget build(BuildContext context) {
     final subscription = ref.watch(subscriptionProvider);
     final current = subscription.value;
-    final paid = current != null && !current.free;
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(tooltip: '뒤로', icon: const VfIconView(VfIcon.back), onPressed: () => Navigator.pop(context)),
         title: const Text('VoltFlow Pro'),
       ),
       body: ListView(padding: EdgeInsets.zero, children: [
-        _ProBay(parked: paid),
+        _ProBay(parked: current?.paid ?? false),
         SafeArea(
           top: false,
           minimum: const EdgeInsets.only(bottom: 24),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              if (paid)
+              if (current != null && current.paid)
                 ..._subscribed(context, current)
               else ...[
-                const Text('기록과 알림을 제한 없이', style: Type.title),
+                ..._before(context, current),
                 const SizedBox(height: 14),
-                _list(context, free: true),
+                _list(current),
                 const SizedBox(height: 24),
                 Loaded(subscription, onRetry: () => ref.invalidate(subscriptionProvider), builder: (_) => _sale(context)),
               ],
@@ -98,21 +96,55 @@ class _ProScreenState extends ConsumerState<ProScreen> {
     );
   }
 
-  Widget _list(BuildContext context, {required bool free}) => Column(children: [
-        for (final (i, (title, limit)) in _included.indexed) InfoRow(divider: i > 0, title: title, detail: free ? limit : null, trailing: const VfIconView(VfIcon.check, size: 22, color: Garage.green)),
+  /// Where the person stands before paying: not started, in the trial, or cut off.
+  List<Widget> _before(BuildContext context, Subscription? current) {
+    final (title, text) = switch (current) {
+      Subscription(trial: true, :final expiresAt?) => (
+          '무료 체험이 ${current.trialDaysLeft(ref.watch(clockProvider)())}일 남았습니다',
+          '${_date(expiresAt)}에 끝나며 자동으로 결제되지 않습니다. 끝나면 테슬라 연결이 멈추고, 그때까지의 기록은 계속 볼 수 있습니다.',
+        ),
+      Subscription(cutOff: true) => ('Pro로 다시 연결하기', '지금은 테슬라 연결이 멈춰 있어 새 기록이 쌓이지 않습니다. 지난 기록은 그대로 볼 수 있습니다.'),
+      Subscription(trialAvailable: true) => ('14일 동안 무료로 써 보세요', '차를 처음 연결하면 체험이 시작됩니다. 결제 정보는 필요 없고 자동으로 결제되지 않습니다.'),
+      _ => ('차를 계속 연결해 두기', null),
+    };
+    return [
+      Prose(title, style: Type.title),
+      if (text != null) ...[const SizedBox(height: 6), Prose(text, style: Type.body.copyWith(color: context.garage.sub))],
+    ];
+  }
+
+  static String _date(DateTime time) {
+    final t = kst(time);
+    return '${t.year}년 ${t.month}월 ${t.day}일';
+  }
+
+  Widget _list(Subscription? current) => Column(children: [
+        InfoRow(
+          divider: false,
+          title: '앱에서 차 조작하기',
+          detail: switch (current) {
+            Subscription(free: false, :final commands?, :final wakes?) => '이번 달 조작 ${commands.used}/${commands.limit}번, 깨우기 ${wakes.used}/${wakes.limit}번',
+            Subscription(:final commands?, :final wakes?) => '한 달에 조작 ${commands.limit}번, 깨우기 ${wakes.limit}번까지',
+            _ => null,
+          },
+          trailing: _check,
+        ),
+        for (final title in _included) InfoRow(title: title, trailing: _check),
       ]);
 
+  static const _check = VfIconView(VfIcon.check, size: 22, color: Garage.green);
+
   List<Widget> _subscribed(BuildContext context, Subscription current) {
-    final until = current.expiresAt == null ? null : kst(current.expiresAt!);
+    final until = current.expiresAt;
     return [
       Text(current.plan == 'FOUNDERS' ? '파운더스를 쓰고 있습니다' : 'Pro를 쓰고 있습니다', style: Type.title),
       if (until != null) ...[
         const SizedBox(height: 6),
-        Prose('${until.year}년 ${until.month}월 ${until.day}일까지 쓸 수 있습니다.',
+        Prose('${_date(until)}까지 쓸 수 있습니다.',
             style: Type.body.copyWith(color: context.garage.sub)),
       ],
       const SizedBox(height: 14),
-      _list(context, free: false),
+      _list(current),
       const SizedBox(height: 20),
       if (ref.watch(storeProvider).name != null)
         BigButton.quiet(context, '구독 바꾸기나 해지하기', onPressed: () => launchUrl(ref.read(storeProvider).manageUrl, mode: LaunchMode.externalApplication)),
