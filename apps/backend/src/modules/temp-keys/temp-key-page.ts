@@ -28,7 +28,7 @@ const STYLE = `
 /* Only Korean keeps its words whole between spaces. Long European words need smaller buttons. */
 :lang(ja), :lang(zh) { word-break: normal; }
 html:not(:lang(ko)):not(:lang(ja)):not(:lang(zh)) #keys button { font-size: 14px; hyphens: auto; }
-html:not(:lang(ko)):not(:lang(ja)):not(:lang(zh)) h1 { font-size: 38px; }
+html:not(:lang(ko)):not(:lang(ja)):not(:lang(zh)) h1 { font-size: 34px; }
 [hidden] { display: none !important; }
 body {
   min-height: 100dvh; background: var(--floor); color: var(--ink); line-height: 1.45; font-weight: 600; font-size: 15px;

@@ -22,7 +22,7 @@ class GarageArt {
         _picture(512, 512, _scuffs, content: TextureContent.data, sampling: const TextureSampling()),
         _picture(1024, 256, (canvas) {
           _text(canvas, 'B2', const Offset(180, 128), 190, FontWeight.w900);
-          _text(canvas, tr.floorSign, const Offset(640, 134), 92, FontWeight.w800);
+          _text(canvas, tr.floorSign, const Offset(640, 134), 92, FontWeight.w800, width: 680);
         }),
         _picture(1040, 220, _plate),
         _picture(170, 256 * 11, _digitStrip),
@@ -44,7 +44,7 @@ class GarageArt {
 
   /// One line of lettering, as wide as the floor caption.
   Future<Texture2D> caption(String text) =>
-      _picture(1024, 150, (canvas) => _text(canvas, text, const Offset(512, 75), 84, FontWeight.w800));
+      _picture(1024, 150, (canvas) => _text(canvas, text, const Offset(512, 75), 84, FontWeight.w800, width: 1000));
 
   static Uint8List pixels(int width, int height, double Function(double x, double y) alpha, {int white = 255}) {
     final data = Uint8List(width * height * 4);
@@ -72,12 +72,19 @@ class GarageArt {
     }
   }
 
-  static void _text(Canvas canvas, String text, Offset centre, double size, FontWeight weight, {Color color = const Color(0xFFFFFFFF)}) {
+  static void _text(Canvas canvas, String text, Offset centre, double size, FontWeight weight, {Color color = const Color(0xFFFFFFFF), double width = double.infinity}) {
     final painter = TextPainter(
       text: TextSpan(text: text, style: TextStyle(fontFamily: 'Wanted Sans', fontSize: size, height: 1, fontWeight: weight, color: color)),
       textDirection: TextDirection.ltr,
     )..layout();
-    painter.paint(canvas, centre - Offset(painter.width / 2, painter.height / 2));
+    // Some languages need more letters than the paint has room for.
+    final fit = math.min(1.0, width / painter.width);
+    canvas
+      ..save()
+      ..translate(centre.dx, centre.dy)
+      ..scale(fit);
+    painter.paint(canvas, Offset(-painter.width / 2, -painter.height / 2));
+    canvas.restore();
     painter.dispose();
   }
 
