@@ -15,7 +15,11 @@ Flutter 3.50.4로 만든 iOS/Android 앱입니다. 서버는 `apps/backend`입�
 
 ## 아직 없는 것
 
-BLE 직접 제어, 홈 화면 위젯과 워치, iOS 공유 메뉴에서 바로 보내기.
+BLE 직접 제어, 홈 화면 위젯과 워치.
+
+## 로그인하지 않고 둘러보기
+
+로그인 화면의 "로그인 없이 샘플 차로 둘러보기"는 체험판과 같은 견본 서버(`lib/demo/`)로 앱 전체를 보여 줍니다. 진짜 서버, 저장된 로그인, 스토어, 알림 허용에는 닿지 않습니다(`lib/demo/tour.dart`). 앱스토어 심사자도 차 없이 이 길로 확인합니다.
 
 ## 내가 켠 도시 (3D 다시 달리기)
 
@@ -48,7 +52,7 @@ cd apps/mobile/city && npm ci && npm test && npm run build
 
 ## 폰에서 써 보기 (체험판)
 
-`--dart-define=DEMO=true`로 만든 앱은 서버, 테슬라 계정, 결제 없이 샘플 차로 모든 화면이 움직입니다. 화면 코드는 진짜 앱과 같고, 서버만 앱 안의 견본(`lib/demo/`)으로 바뀝니다. 스토어용 빌드에는 들어가지 않습니다.
+`--dart-define=DEMO=true`로 만든 앱은 서버, 테슬라 계정, 결제 없이 샘플 차로 모든 화면이 움직입니다. 화면 코드는 진짜 앱과 같고, 서버만 앱 안의 견본(`lib/demo/`)으로 바뀝니다.
 
 - **안드로이드**: GitHub의 Mobile 작업이 돌 때마다 `voltflow-demo.apk`를 만듭니다. 작업 결과 화면 아래 Artifacts에서 받습니다(GitHub 로그인 필요). 앱 이름은 "VoltFlow 체험판"이고 진짜 앱과 따로 설치됩니다. 새 파일이 설치되지 않으면 먼저 깔린 체험판을 지우세요. 빌드마다 서명이 다르기 때문입니다.
 - **아이폰**: 파일로 설치할 수 없습니다. Apple 개발자 계정으로 TestFlight에 올리거나, 웹으로 만든 체험판을 사파리로 엽니다(`flutter build web --release --dart-define=DEMO=true --no-web-resources-cdn`).
@@ -144,7 +148,7 @@ keyPassword=...
 flutter build appbundle --release --dart-define-from-file=app_config.json
 ```
 
-이 파일이 없으면 디버그 키로 서명되어 스토어에 올릴 수 없습니다. iOS는 Xcode에서 팀을 고른 뒤 `flutter build ipa`로 만듭니다.
+이 파일이 없으면 디버그 키로 서명되어 스토어에 올릴 수 없습니다. iOS는 `ios/Flutter/Keys.xcconfig`에 `DEVELOPMENT_TEAM`을 넣고 `flutter build ipa`로 만듭니다. 계정 준비, 스토어에 넣을 글, 심사 메모는 `docs/11-app-store.md`에 있습니다.
 
 ## 검사
 
