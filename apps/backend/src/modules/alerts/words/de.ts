@@ -713,4 +713,20 @@ export const words: AlertWords = {
     'Du musst nichts tun. Ist es nach einem Tag noch da, frage bei Tesla nach.',
   '실내등 근처에 붙이거나 걸어 둔 물건을 치워 주세요.':
     'Entferne alles, was nahe der Innenleuchte klebt oder hängt.',
+  '같은 이상이 {days}일 나타났습니다':
+    'Dasselbe Problem trat an {days} Tagen auf',
+  '{fault}. 날짜와 횟수를 보증 지킴이에 모아 두었습니다. 그대로 서비스에 보낼 수 있습니다.':
+    '{fault}. Datum und Anzahl stehen gesammelt im Garantie-Wächter. Du kannst sie so an den Service schicken.',
+  '새 차 교환·환불 기간이 곧 끝납니다':
+    'Die Frist für Umtausch oder Erstattung des Neuwagens endet bald',
+  '기본 보증이 곧 끝납니다':
+    'Die Basisgarantie endet bald',
+  '배터리와 모터 보증이 곧 끝납니다':
+    'Die Garantie für Batterie und Motor endet bald',
+  '지금처럼 타면 {date}에 끝납니다. 불편한 곳이 있으면 그 전에 서비스에 접수해 주세요.':
+    'Wenn du so weiterfährst, endet sie am {date}. Melde dem Service vorher alles, was dich stört.',
+  '수리 기간이 모두 합쳐 30일을 넘었습니다':
+    'Die Reparaturen haben zusammen mehr als 30 Tage gedauert',
+  '{fault}: 교환이나 환불을 신청할 수 있는 조건일 수 있습니다. 보증 지킴이에서 확인해 주세요.':
+    '{fault}: Möglicherweise kannst du Umtausch oder Erstattung beantragen. Sieh im Garantie-Wächter nach.',
 };

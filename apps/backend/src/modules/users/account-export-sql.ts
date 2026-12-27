@@ -18,7 +18,7 @@ export const EXPORT_VEHICLES_SQL = `
 SELECT v.id, split_part(v.vin, '#', 1) AS vin, v.vin LIKE '%#retired:%' AS retired,
        v.display_name AS "displayName", v.model_code AS "modelCode", v.trim_badging AS "trimBadging",
        v.model_year AS "modelYear", v.battery_capacity_kwh::float8 AS "batteryCapacityKwh",
-       ${ISO('v.created_at')} AS "createdAt"
+       to_char(v.delivered_on, 'YYYY-MM-DD') AS "deliveredOn", ${ISO('v.created_at')} AS "createdAt"
 FROM vehicles v JOIN tesla_accounts a ON a.id = v.tesla_account_id
 WHERE a.user_id = $1 ORDER BY v.created_at LIMIT $2`;
 
@@ -54,6 +54,13 @@ SELECT s.vehicle_id AS "vehicleId", to_char(s.recorded_date, 'YYYY-MM-DD') AS "r
        s.peer_cohort_size AS "peerCohortSize", s.range_based_full_range_km::float8 AS "rangeBasedFullRangeKm"
 FROM battery_health_snapshots s WHERE s.vehicle_id IN (${OWN_VEHICLES})
 ORDER BY s.recorded_date DESC, s.vehicle_id LIMIT $2`;
+
+export const EXPORT_FAULTS_SQL = `
+SELECT f.id, f.vehicle_id AS "vehicleId", f.title, f.alert_code AS "alertCode", f.serious,
+       to_char(f.started_on, 'YYYY-MM-DD') AS "startedOn", to_char(f.notified_on, 'YYYY-MM-DD') AS "notifiedOn",
+       f.closed, f.repairs, ${ISO('f.created_at')} AS "createdAt"
+FROM vehicle_faults f WHERE f.vehicle_id IN (${OWN_VEHICLES})
+ORDER BY f.created_at DESC, f.id LIMIT $2`;
 
 export const EXPORT_LOCATIONS_SQL = `
 SELECT l.id, l.name, l.location_type AS "locationType", ST_Y(l.location::geometry) AS lat,

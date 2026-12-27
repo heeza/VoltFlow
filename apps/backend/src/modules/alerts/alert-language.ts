@@ -1,6 +1,8 @@
 import type { Language } from '../common/language';
 import { CHARGING_BAY_ALERT_TYPE } from './charging-bay';
 import { PHANTOM_DRAIN_ALERT_TYPE, UNPLUGGED_REMINDER_ALERT_TYPE } from './safety-alerts';
+import { ENDING_TITLES, LONG_REPAIR_TITLE } from '../warranty/warranty-alerts';
+import { WARRANTY_ALERT_TYPE } from '../warranty/warranty.store';
 import { ALERT_WORDS } from './words';
 
 /**
@@ -18,6 +20,14 @@ export const ALERT_SENTENCES = {
   baySlow: '완속 충전 구역에는 14시간까지 세울 수 있습니다.',
   bayOver: '지금 옮기지 않으면 과태료 10만 원이 나올 수 있습니다.',
   baySoon: '충전이 끝났어도 그대로 두면 과태료 10만 원이 나올 수 있습니다.',
+  warrantyRepeat: '같은 이상이 {days}일 나타났습니다',
+  warrantyRepeatBody: '{fault}. 날짜와 횟수를 보증 지킴이에 모아 두었습니다. 그대로 서비스에 보낼 수 있습니다.',
+  warrantyExchange: ENDING_TITLES.EXCHANGE,
+  warrantyBasic: ENDING_TITLES.BASIC,
+  warrantyBattery: ENDING_TITLES.BATTERY,
+  warrantyEndingBody: '지금처럼 타면 {date}에 끝납니다. 불편한 곳이 있으면 그 전에 서비스에 접수해 주세요.',
+  warrantyRepair: LONG_REPAIR_TITLE,
+  warrantyRepairBody: '{fault}: 교환이나 환불을 신청할 수 있는 조건일 수 있습니다. 보증 지킴이에서 확인해 주세요.',
 } as const;
 const NO_WORDS_PREFIX = ALERT_SENTENCES.noWords.replace('{code}', '');
 
@@ -64,6 +74,18 @@ export function inLanguage<T extends AlertText>(alert: T, language: Language): T
       const rule = join(language, say(data.kind === 'FAST' ? ALERT_SENTENCES.bayFast : ALERT_SENTENCES.baySlow),
         say(over ? ALERT_SENTENCES.bayOver : ALERT_SENTENCES.baySoon));
       translated.body = typeof data.place_name === 'string' ? `${data.place_name}: ${rule}` : rule;
+    }
+  } else if (alert.type === WARRANTY_ALERT_TYPE) {
+    const { kind, fault, days, ends_on: endsOn } = data;
+    if (kind === 'REPEAT' && typeof fault === 'string' && typeof days === 'number') {
+      translated.title = say(ALERT_SENTENCES.warrantyRepeat, { days: number(days) });
+      translated.body = say(ALERT_SENTENCES.warrantyRepeatBody, { fault: say(fault) });
+    } else if (kind === 'ENDING' && typeof endsOn === 'string') {
+      const date = new Intl.DateTimeFormat(language, { timeZone: 'UTC', dateStyle: 'long' }).format(new Date(endsOn));
+      translated.body = say(ALERT_SENTENCES.warrantyEndingBody, { date });
+    } else if (kind === 'LONG_REPAIR' && typeof fault === 'string') {
+      // The owner named the fault.
+      translated.body = say(ALERT_SENTENCES.warrantyRepairBody, { fault });
     }
   }
   return translated;
