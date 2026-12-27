@@ -35,7 +35,9 @@ const building = material({
       vec2 a=eye.xz,b=look.xz-a,q=vAt.xz-a;float t=dot(q,b)/max(dot(b,b),1.),gap=length(q-b*clamp(t,0.,1.));
       if(glass>.5&&t<.97&&vAt.y<mix(eye.y,look.y,clamp(t,0.,1.))+14.){float k=smoothstep(19.,8.,gap)*smoothstep(1.,.8,t);if(k>hash(floor(gl_FragCoord.xy*.5)))discard;}
       float seed=vNear.w,since=front-vNear.x-vNear.y*.55;
-      float reach=step(vNear.y,${REACH}.),passed=reach*smoothstep(0.,40.,since),on=max(vNear.z,passed);
+      float reach=step(vNear.y,${REACH}.),passed=reach*smoothstep(0.,40.,since);
+      // What an earlier drive lit on this road still glows a little, and wakes up when the car comes by again.
+      float before=vNear.z*mix(1.,.30,reach),on=max(before,passed);
       float sky=.5+.5*vFace.x;
       vec3 c=mix(vec3(.0035,.0065,.0095),vec3(.0125,.0200,.0270),sky)*(.65+.35*fract(seed*7.));
       c*=mix(.55,1.25,clamp(vAt.y/90.,0.,1.));
@@ -47,7 +49,7 @@ const building = material({
         float r=hash(id+seed*91.),r2=hash(id*1.7+seed*37.);
         float share=mix(.46,.60,office);
         float lit=step(1.-share,r);
-        float wake=max(vNear.z,reach*smoothstep(0.,1.,(since-r2*170.)/14.));
+        float wake=max(before,reach*smoothstep(0.,1.,(since-r2*170.)/14.));
         vec3 warm=mix(vec3(1.,.56,.22),vec3(1.,.80,.52),r2),cool=mix(vec3(.72,.88,1.),vec3(1.,.90,.72),r2);
         vec3 glow=mix(warm,cool,office*.75)*(.22+1.1*r2*r2*r2);
         float dusk=.9+.1*sin(time*.7+r*40.);
@@ -59,7 +61,7 @@ const building = material({
       }else{c*=.9;c+=vec3(.012,.009,.006)*on*(1.+9.*smoothstep(1200.,9000.,vDist));}
       // A pulse of the car's own colour climbs the wall as it lights up.
       float h=vCell.z,wave=since*.9-vAt.y;
-      c+=reach*(1.-vNear.z)*vec3(.10,.95,.62)*exp(-wave*wave/60.)*.17*(1.-vFace.z)*step(0.,since)*exp(-vNear.y/90.);
+      c+=reach*vec3(.10,.95,.62)*exp(-wave*wave/60.)*.17*(1.-vFace.z)*step(0.,since)*exp(-vNear.y/90.);
       gl_FragColor=vec4(inAir(c,vDist),1.);}`,
 });
 
@@ -72,7 +74,7 @@ const road = material({
     uniform float front,time;uniform vec3 eye;varying vec4 vNear;varying vec3 vLane,vWay;varying float vDist;varying vec3 vAt;
     void main(){
       float half_=vLane.z,x=vLane.y*half_,edge=1.-smoothstep(.86,1.,abs(vLane.y));
-      float since=front-vNear.x-vNear.y*.4,on=max(vNear.z,step(vNear.y,${REACH}.)*smoothstep(0.,60.,since));
+      float since=front-vNear.x-vNear.y*.4,reach=step(vNear.y,${REACH}.),on=max(vNear.z*mix(1.,.35,reach),reach*smoothstep(0.,60.,since));
       vec3 c=vec3(.0065,.0100,.0125);float big=step(6.5,half_);
       float far=clamp(fwidth(vLane.x)/9.,0.,1.);
       // Lamps on both sides, a pool of light under each.
@@ -111,6 +113,7 @@ const WIDTH = { motorway: 13, trunk: 13, primary: 14, secondary: 10.5, tertiary:
 export function buildTile(tile, way, past) {
   const group = new T.Group();
   const lights = [];
+  let known = 0;
   const mark = (x, z, reach) => {
     const hit = way.nearest(x, z, reach);
     return hit ? [hit.s, hit.d, past.nearest(x, z, REACH) ? 1 : 0] : null;
@@ -132,8 +135,10 @@ export function buildTile(tile, way, past) {
     // The map knows no height for many houses; Korean low-rises have two to five floors.
     const height = b.height > 5 ? b.height : FLOOR * (2 + Math.floor(seed * (size > 90 ? 4 : 2)));
     const n = [...near, seed], bright = 0.75 + 0.5 * ((seed * 31) % 1);
-    if (near[1] < REACH && !near[2] && !b.base) lights.push(near[0] + near[1] * 0.55);
-    if (near[1] < REACH && near[2] && !b.base) lights.past = (lights.past ?? 0) + 1;
+    if (near[1] < REACH && !b.base) {
+      lights.push(near[0] + near[1] * 0.55);
+      known += near[2];
+    }
     const floors = Math.max(1, Math.round((height - b.base) / FLOOR));
     for (const r of b.rings) {
       for (let i = 0; i < r.length; i += 1) {
@@ -156,7 +161,7 @@ export function buildTile(tile, way, past) {
     mesh.renderOrder = 10;
     group.add(mesh);
   }
-  return { group, lights };
+  return { group, lights, known };
 }
 
 function geometry(v, sizes) {

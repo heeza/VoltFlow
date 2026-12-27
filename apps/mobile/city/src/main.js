@@ -78,11 +78,11 @@ async function open(drive) {
   film = new Film(route);
   const way = new Along([route]), before = new Along(past, 40);
   for (const [i, t] of read.entries()) {
-    const { group, lights } = buildTile(t, way, before);
+    const { group, lights, known: again } = buildTile(t, way, before);
     scene.add(group);
     tiles.push(group);
     lit.push(...lights);
-    known += lights.past ?? 0;
+    known += again;
     names.push(...t.names);
     progress(0.6 + ((i + 1) / read.length) * 0.4);
     await wait();
@@ -226,7 +226,8 @@ function end() {
   finished = true;
   document.body.dataset.state = 'done';
   text('endcount', number.format(count(Infinity)));
-  $('endknown').textContent = known ? `전에 켠 ${number.format(known)}채를 다시 지났습니다.` : '';
+  // Only the latest drives are looked at, so the words do not say "for the first time".
+  $('endknown').textContent = !known ? '' : known > lit.length * 0.95 ? '대부분 최근에도 지나간 건물입니다.' : `그중 ${number.format(lit.length - known)}채는 최근에 지나지 않은 건물입니다.`;
   $('again').focus({ preventScroll: true });
 }
 
