@@ -1,5 +1,7 @@
 /** Minimum distance for a Wh/km figure: below this, rounding noise dominates. */
 export const MIN_EFFICIENCY_DISTANCE_KM = 0.5;
+/** The car reports whole percents, so under this a single drive's figure could be off by half or more. */
+export const MIN_EFFICIENCY_SOC_USED = 3;
 
 export interface DriveRow {
   id: string;
@@ -82,6 +84,7 @@ export function durationMin(startedAt: string, endedAt: string | null): number |
 
 export function toDriveItem(row: DriveRow): DriveItem {
   const energy = energyUsedKwh(row);
+  const used = socUsed(row);
   return {
     id: row.id,
     startedAt: row.startedAt,
@@ -90,9 +93,9 @@ export function toDriveItem(row: DriveRow): DriveItem {
     durationMin: durationMin(row.startedAt, row.endedAt),
     startSoc: row.startSoc,
     endSoc: row.endSoc,
-    socUsed: socUsed(row),
+    socUsed: used,
     energyUsedKwh: energy,
-    efficiencyWhPerKm: efficiencyWhPerKm(row.distanceKm, energy),
+    efficiencyWhPerKm: used != null && used >= MIN_EFFICIENCY_SOC_USED ? efficiencyWhPerKm(row.distanceKm, energy) : null,
     avgOutsideTempC: row.avgOutsideTempC,
     startLat: row.startLat,
     startLng: row.startLng,

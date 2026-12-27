@@ -12,14 +12,21 @@ import '../../core/theme.dart';
 import '../../widgets/common.dart';
 import '../location/location_screen.dart';
 
-/// '오늘 아침 출근', '어제 저녁, 하남까지', '12월 14일 낮 주행'
-String driveTitle(Drive drive, List<Place> places, DateTime now) {
+/// Where the drive went: '출근', '집에서 회사까지', '집에서 나갔다 돌아옴', '집에서 출발', '집에 도착'
+String driveTitle(Drive drive, List<Place> places) {
   final from = placeAt(places, drive.start), to = placeAt(places, drive.end);
-  final when = '${day(drive.startedAt, now)} ${dayPart(kst(drive.startedAt).hour)}';
-  if (from?.type == 'HOME' && to?.type == 'WORK') return '$when 출근';
-  if (from?.type == 'WORK' && to?.type == 'HOME') return '$when 퇴근';
-  return to == null ? '$when 주행' : '$when, ${to.name}까지';
+  if (from?.type == 'HOME' && to?.type == 'WORK') return '출근';
+  if (from?.type == 'WORK' && to?.type == 'HOME') return '퇴근';
+  return switch ((from, to)) {
+    (final a?, final b?) => identical(a, b) ? '${a.name}에서 나갔다 돌아옴' : '${a.name}에서 ${b.name}까지',
+    (final a?, null) => '${a.name}에서 출발',
+    (null, final b?) => '${b.name}에 도착',
+    _ => _returned(drive) ? '나갔다 돌아옴' : '${dayPart(kst(drive.startedAt).hour)} 주행',
+  };
 }
+
+/// It ended where it began, give or take a parking bay.
+bool _returned(Drive drive) => drive.start != null && drive.end != null && drive.start!.metersTo(drive.end!) < 200;
 
 class DrivesScreen extends ConsumerStatefulWidget {
   const DrivesScreen({super.key});
@@ -102,50 +109,81 @@ class _DrivesScreenState extends ConsumerState<DrivesScreen> {
     final g = context.garage;
     final shown = items.where((d) => d.id == _shown).firstOrNull ?? items.first;
     final top = MediaQuery.paddingOf(context).top;
-    Widget number(String name, String? value, String unit) => Flexible(
+    final sub = Type.small.copyWith(color: g.sub);
+    // '1시간 17분': the digits are large, their units small.
+    Widget number(String name, String value) => Flexible(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(name, style: Type.small.copyWith(color: g.sub)),
+            Text(name, style: sub),
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Text.rich(TextSpan(children: [
-                TextSpan(text: value ?? '--', style: Type.figure),
-                TextSpan(text: ' $unit', style: Type.strong),
+                for (final part in RegExp(r'[\d.]+|[^\d.]+').allMatches(value))
+                  TextSpan(text: part[0], style: RegExp(r'\d').hasMatch(part[0]!) ? Type.figure : Type.strong),
               ])),
             ),
           ]),
         );
+    final used = shown.percentUsed;
+    final about = [
+      if (shown.kmPerKwh case final km?) '전기 1 kWh로 약 ${oneDecimal(km)} km를 달렸습니다.',
+      if (shown.outsideTempC case final t?) '바깥 온도는 ${t.round()}°였습니다.',
+    ].join('\n');
     return [
       Container(
         color: g.floor,
-        height: 380 + top,
+        height: 410 + top,
         child: Stack(children: [
-          Positioned.fill(top: top + 72, child: _Route(shown, places)),
-          Positioned(left: 24, right: 24, top: top + 22, child: Text(driveTitle(shown, places, now), style: Type.title)),
+          Positioned.fill(top: top + 92, child: _Route(shown, places)),
+          Positioned(
+            left: 24, right: 24, top: top + 22,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              FittedBox(fit: BoxFit.scaleDown, child: Text(driveTitle(shown, places), style: Type.title)),
+              const SizedBox(height: 2),
+              Text('${dayAndClock(shown.startedAt, now)} 출발', style: Type.body.copyWith(color: g.sub)),
+            ]),
+          ),
         ]),
       ),
       Padding(
-        padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
-        child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          number('거리', shown.distanceKm == null ? null : oneDecimal(shown.distanceKm!), 'km'),
-          number('시간', shown.durationMin?.round().toString(), '분'),
-          number('1 kWh로 달린 거리', shown.kmPerKwh == null ? null : oneDecimal(shown.kmPerKwh!), 'km'),
+        padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            if (shown.distanceKm case final km?) number('달린 거리', distance(km)),
+            if (shown.durationMin case final minutes?) number('걸린 시간', duration(minutes)),
+            if (used != null && used >= 0) number('쓴 배터리', used == 0 ? '1% 미만' : '$used%'),
+          ]),
+          if (about.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Prose(about, style: sub)),
         ]),
       ),
-      for (final drive in items)
-        if (drive.id != shown.id)
+      const Padding(padding: EdgeInsets.fromLTRB(24, 8, 24, 2), child: Text('주행 기록', style: Type.section)),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: Prose('누르면 달린 길이 위에 나타납니다.', style: sub)),
+      for (final (i, drive) in items.indexed) ...[
+        if (i == 0 || day(drive.startedAt, now) != day(items[i - 1].startedAt, now))
           Padding(
+            padding: const EdgeInsets.fromLTRB(24, 18, 24, 6),
+            child: Text(day(drive.startedAt, now), style: Type.body.copyWith(color: g.sub)),
+          ),
+        Semantics(
+          selected: drive.id == shown.id,
+          child: Container(
+            color: drive.id == shown.id ? g.track : null,
             padding: const EdgeInsets.symmetric(horizontal: 24),
             child: InfoRow(
-              title: driveTitle(drive, places, now),
-              detail: drive.outsideTempC == null ? clock(drive.startedAt) : '${clock(drive.startedAt)}, 바깥 ${drive.outsideTempC!.round()}°',
-              value: drive.distanceKm == null ? null : '${oneDecimal(drive.distanceKm!)} km',
-              valueDetail: drive.kmPerKwh == null ? null : '1 kWh로 ${oneDecimal(drive.kmPerKwh!)} km',
+              title: driveTitle(drive, places),
+              detail: switch (drive.durationMin) {
+                final minutes? => '${clock(drive.startedAt)}부터 ${duration(minutes)}',
+                null => clock(drive.startedAt),
+              },
+              value: drive.distanceKm == null ? null : distance(drive.distanceKm!),
+              valueDetail: (drive.percentUsed ?? 0) > 0 ? '배터리 ${drive.percentUsed}%' : null,
               onTap: () {
                 setState(() => _shown = drive.id);
                 _scroll.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
               },
             ),
           ),
+        ),
+      ],
       const SizedBox(height: 24),
     ];
   }
@@ -184,7 +222,7 @@ class _Route extends ConsumerWidget {
     return Semantics(
       label: '주행 경로${names[0] == null ? '' : ', ${names[0]}에서'}${names[1] == null ? '' : ' ${names[1]}까지'}',
       child: RepaintBoundary(
-        child: CustomPaint(size: Size.infinite, painter: RoadPainter(points, names[0] ?? '출발', names[1] ?? '도착', context.garage)),
+        child: CustomPaint(size: Size.infinite, painter: RoadPainter(points, names[0], names[1], context.garage)),
       ),
     );
   }
@@ -193,8 +231,10 @@ class _Route extends ConsumerWidget {
 class RoadPainter extends CustomPainter {
   RoadPainter(this.points, this.from, this.to, this.g, {this.margin = const EdgeInsets.fromLTRB(48, 40, 48, 48)});
   final List<GeoPoint> points;
-  final String from;
-  final String to;
+
+  /// Names of the places at both ends, where the owner has saved them.
+  final String? from;
+  final String? to;
   final Garage g;
   final EdgeInsets margin;
 
@@ -247,22 +287,37 @@ class RoadPainter extends CustomPainter {
         canvas.drawPath(metric.extractPath(at, at + 11), line(Garage.yellow, 2.4)..strokeCap = StrokeCap.butt);
       }
     }
-    final start = Rect.fromCenter(center: spots.first, width: 30, height: 30);
-    canvas.drawRRect(RRect.fromRectAndRadius(start, const Radius.circular(6)), Paint()..color = white);
-    canvas.drawRRect(RRect.fromRectAndRadius(start.deflate(4), const Radius.circular(3)), Paint()..color = Garage.green);
-    canvas.drawCircle(spots.last, 15, Paint()..color = white);
-    canvas.drawCircle(spots.last, 11, Paint()..color = Garage.yellow);
-    _name(canvas, size, from, spots.first, below: spots.first.dy >= spots.last.dy);
-    _name(canvas, size, to, spots.last, below: spots.last.dy > spots.first.dy);
+    void dot(Offset at, Color color) {
+      canvas.drawCircle(at, 15, Paint()..color = white);
+      canvas.drawCircle(at, 11, Paint()..color = color);
+    }
+
+    // Both ends on one spot get one mark, and the farthest point then tells where the drive went.
+    if ((spots.first - spots.last).distance < 40) {
+      final far = spots.reduce((a, b) => (b - spots.first).distance > (a - spots.first).distance ? b : a);
+      dot(far, Garage.yellow);
+      dot(spots.last, Garage.green);
+      _name(canvas, size, '가장 먼 곳', far, below: far.dy >= spots.last.dy);
+      _name(canvas, size, from != null && from == to ? '$from (출발·도착)' : '출발·도착', spots.last, below: spots.last.dy > far.dy);
+      return;
+    }
+    dot(spots.first, Garage.green);
+    dot(spots.last, Garage.yellow);
+    _name(canvas, size, from == null ? '출발' : '출발: $from', spots.first, below: spots.first.dy >= spots.last.dy);
+    _name(canvas, size, to == null ? '도착' : '도착: $to', spots.last, below: spots.last.dy > spots.first.dy);
   }
 
+  /// On a plate of its own, so the road never runs through the letters.
   void _name(Canvas canvas, Size size, String text, Offset at, {required bool below}) {
     final painter = TextPainter(
-      text: TextSpan(text: text, style: Type.strong.copyWith(color: g.ink, fontFamily: 'Wanted Sans')),
+      text: TextSpan(text: text, style: Type.body.copyWith(color: g.ink, fontFamily: 'Wanted Sans')),
       textDirection: TextDirection.ltr, maxLines: 1, ellipsis: '…',
-    )..layout(maxWidth: size.width * .45);
-    final x = (at.dx - painter.width / 2).clamp(16.0, size.width - painter.width - 16);
-    painter.paint(canvas, Offset(x, below ? at.dy + 20 : at.dy - 20 - painter.height));
+    )..layout(maxWidth: size.width * .6);
+    final width = painter.width + 20, height = painter.height + 8;
+    final x = (at.dx - width / 2).clamp(12.0, size.width - width - 12);
+    final plate = Rect.fromLTWH(x, below ? at.dy + 20 : at.dy - 20 - height, width, height);
+    canvas.drawRRect(RRect.fromRectAndRadius(plate, const Radius.circular(8)), Paint()..color = g.panel);
+    painter.paint(canvas, plate.topLeft + const Offset(10, 4));
     painter.dispose();
   }
 

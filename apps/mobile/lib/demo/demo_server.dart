@@ -161,9 +161,10 @@ class DemoServer extends http.BaseClient {
       for (final back in [true, false]) {
         final from = back ? _work : _home, to = back ? _home : _work;
         final start = at.add(back ? Duration(hours: 18, minutes: 30 + random.nextInt(50)) : Duration(hours: 8, minutes: random.nextInt(25)));
+        final km = 24.4 + random.nextInt(12) / 10, minutes = 28 + random.nextInt(14), whPerKm = 138 + random.nextInt(38);
         all.add({
-          'id': 'd$i${back ? 'b' : 'a'}', 'startedAt': _iso(start), 'distanceKm': 24.4 + random.nextInt(12) / 10,
-          'durationMin': 28 + random.nextInt(14), 'efficiencyWhPerKm': 138 + random.nextInt(38), 'avgOutsideTempC': random.nextInt(9) - 1,
+          'id': 'd$i${back ? 'b' : 'a'}', 'startedAt': _iso(start), 'distanceKm': km,
+          'durationMin': minutes, 'efficiencyWhPerKm': whPerKm, 'socUsed': (km * whPerKm / 780).round(), 'avgOutsideTempC': random.nextInt(9) - 1,
           'startLat': from.lat, 'startLng': from.lng, 'endLat': to.lat, 'endLng': to.lng,
         });
       }

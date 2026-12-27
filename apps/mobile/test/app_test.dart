@@ -400,4 +400,44 @@ void main() {
     }
   });
 
+
+  group('drives', () {
+    Json drive(String id, Duration ago, {num km = 39.3, num minutes = 77, int? used = 8, num? whPerKm, double from = 37.55, double to = 37.55}) => {
+          'id': id, 'startedAt': at(ago), 'distanceKm': km, 'durationMin': minutes, 'socUsed': used, 'efficiencyWhPerKm': whPerKm,
+          'avgOutsideTempC': -5, 'startLat': from, 'startLng': 127.0, 'endLat': to, 'endLng': 127.0,
+        };
+    Future<void> open(WidgetTester tester, List<Json> drives) async {
+      await pumpApp(tester, FakeServer(garage(more: {
+        'GET /locations': (_) => ok([{'id': 'h', 'name': '집', 'locationType': 'HOME', 'lat': 37.55, 'lng': 127.0, 'radiusMeters': 200}]),
+        'GET /vehicles/car/battery-health': (_) => ok({'latest': null, 'series': null}),
+        'GET /vehicles/car/drives': (_) => ok({'items': drives, 'nextCursor': null}),
+        for (final d in drives)
+          'GET /vehicles/car/drives/${d['id']}/path': (_) => ok({'points': [[37.55, 127.0, ''], [37.5, 127.1, ''], [d['endLat'], 127.0, '']]}),
+      })), size: const Size(390, 1400));
+      await tester.tap(find.text('주행').last);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a round trip says so, and its numbers explain themselves', (tester) async {
+      await open(tester, [drive('a', const Duration(minutes: 90), whPerKm: 179.5)]);
+      expect(find.text('집에서 나갔다 돌아옴'), findsNWidgets(2));
+      expect(find.text('오늘 낮 4:30 출발'), findsOneWidget);
+      expect(find.text(keepWords('낮 4:30부터 1시간 17분')), findsOneWidget);
+      expect(find.text('쓴 배터리'), findsOneWidget);
+      expect(find.textContaining(keepWords('1 kWh로 약 5.6 km')), findsOneWidget);
+    });
+
+    testWidgets('an unknown number is left out, and the list keeps the chosen drive', (tester) async {
+      await open(tester, [drive('a', const Duration(minutes: 90)), drive('b', const Duration(hours: 26), km: .4, minutes: 3, used: null, from: 37.5)]);
+      expect(find.textContaining('--'), findsNothing);
+      expect(find.textContaining('kWh'), findsNothing);
+      expect(find.text('어제'), findsOneWidget);
+      await tester.tap(find.text('집에 도착'));
+      await tester.pumpAndSettle();
+      expect(find.text('집에 도착'), findsNWidgets(2));
+      expect(find.text('집에서 나갔다 돌아옴'), findsOneWidget);
+      expect(find.text('쓴 배터리'), findsNothing);
+      expect(find.text('400 m'), findsNWidgets(2));
+    });
+  });
 }
