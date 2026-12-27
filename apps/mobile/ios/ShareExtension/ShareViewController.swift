@@ -40,8 +40,11 @@ final class ShareViewController: UIViewController {
   private func openApp() async -> Bool {
     var responder: UIResponder? = self
     while let current = responder {
-      if let application = current as? UIApplication {
-        return await application.open(URL(string: "voltflow://share")!)
+      if current is UIApplication, current.responds(to: #selector(AppOpener.open(_:options:completionHandler:))) {
+        let opener = unsafeBitCast(current, to: AppOpener.self)
+        return await withCheckedContinuation { done in
+          opener.open(URL(string: "voltflow://share")!, options: [:]) { done.resume(returning: $0) }
+        }
       }
       responder = current.next
     }
@@ -55,4 +58,10 @@ final class ShareViewController: UIViewController {
   }
 
   private func finish() { extensionContext?.completeRequest(returningItems: nil) }
+}
+
+/// UIApplication's own call, which Swift hides from extensions.
+@objc private protocol AppOpener {
+  @objc(openURL:options:completionHandler:)
+  func open(_ url: URL, options: [String: Any], completionHandler: ((Bool) -> Void)?)
 }
