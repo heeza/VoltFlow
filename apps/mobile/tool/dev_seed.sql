@@ -55,8 +55,8 @@ SELECT '00000000-0000-4000-8000-0000000000c1', CURRENT_DATE - (11 - i) * 30, 200
 FROM generate_series(0, 11) AS i CROSS JOIN LATERAL (SELECT round((99.6 - 3.2 * (i / 11.0) ^ .7)::numeric, 1) AS soh) t;
 
 INSERT INTO alert_events (vehicle_id, alert_type, severity, title, body, is_read, created_at) VALUES
- ('00000000-0000-4000-8000-0000000000c1', 'PHANTOM_DRAIN', 'WARNING', '대기 전력 누수 감지', '주차 중 4시간 동안 배터리가 3% 줄었습니다(시간당 0.8%). 감시 모드가 켜져 있습니다.', FALSE, NOW() - INTERVAL '3 hours'),
- ('00000000-0000-4000-8000-0000000000c1', 'UNPLUGGED_REMINDER', 'WARNING', '충전 케이블 미연결', '우리 아파트에 주차 중이고 배터리가 46%입니다. 충전 케이블을 연결하세요.', TRUE, NOW() - INTERVAL '26 hours');
+ ('00000000-0000-4000-8000-0000000000c1', 'PHANTOM_DRAIN', 'WARNING', '주차 중에 배터리가 빨리 줄었습니다', '주차 중 4시간 동안 배터리가 3% 줄었습니다(시간당 0.8%). 감시 모드가 켜져 있습니다.', FALSE, NOW() - INTERVAL '3 hours'),
+ ('00000000-0000-4000-8000-0000000000c1', 'UNPLUGGED_REMINDER', 'WARNING', '충전기가 꽂혀 있지 않습니다', '우리 아파트에 주차 중이고 배터리가 46%입니다. 충전기를 꽂아 주세요.', TRUE, NOW() - INTERVAL '26 hours');
 
 INSERT INTO automation_rules (vehicle_id, name, trigger_type, trigger_config, conditions, actions) VALUES
  ('00000000-0000-4000-8000-0000000000c1', '충전기가 빠져 있으면 알림', 'SCHEDULE', '{"cron": "0 21 * * *"}', '[]', '[{"type": "PUSH_NOTIFY", "message": "충전기가 꽂혀 있지 않습니다."}]'),

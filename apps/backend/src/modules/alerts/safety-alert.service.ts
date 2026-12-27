@@ -43,7 +43,7 @@ export class SafetyAlertService {
     for (const { vehicleId, episode } of await this.store.loadServiceMoves(nowIso, SWEEP_BATCH_SIZE)) {
       const dedupeKey = 'SERVICE_MODE_MOVE|' + episode;
       await this.save(vehicleId, { alertType: 'SERVICE_MODE_MOVE', severity: 'CRITICAL',
-        title: '서비스 모드 중 차량 이동', body: '최근 30분 안에 차량이 300m를 넘게 이동했습니다.',
+        title: '정비를 맡긴 차가 움직였습니다', body: '최근 30분 사이에 300m 넘게 이동했습니다. 시험 운전인지 정비소에 확인해 주세요.',
         metadata: { dedupe_key: dedupeKey }, createdAt: nowIso, dedupeKey });
     }
     let chargingBay = 0;

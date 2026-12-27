@@ -71,12 +71,12 @@ export function toPhantomDrainAlert(window: ParkedWindow, finding: PhantomDrainF
   const hours = round1(finding.hours);
   const rate = round1(finding.ratePctPerHour);
   const cause = finding.sentryMode
-    ? '센트리 모드 소모가 평소보다 큽니다. 센트리 모드 사용 시간을 확인하세요.'
-    : '센트리 모드, 실내 과열 방지, 외부 앱의 차량 깨우기 여부를 확인하세요.';
+    ? '감시 모드가 평소보다 배터리를 많이 쓰고 있습니다. 필요 없으면 꺼 주세요.'
+    : '감시 모드나 실내 과열 방지가 켜져 있는지 확인해 주세요. 차를 자주 확인하는 다른 앱도 배터리를 줄입니다.';
   return {
     alertType: PHANTOM_DRAIN_ALERT_TYPE,
     severity: SAFETY_ALERT_SEVERITY,
-    title: '대기 전력 누수 감지',
+    title: '주차 중에 배터리가 빨리 줄었습니다',
     body: `주차 중 ${hours}시간 동안 배터리가 ${finding.dropPct}% 줄었습니다(시간당 ${rate}%). ${cause}`,
     metadata: {
       source: ALERT_SOURCE,
@@ -120,8 +120,8 @@ export function toUnpluggedReminderAlert(snapshot: HomeParkedSnapshot, nowIso: s
   return {
     alertType: UNPLUGGED_REMINDER_ALERT_TYPE,
     severity: SAFETY_ALERT_SEVERITY,
-    title: '충전 케이블 미연결',
-    body: `${snapshot.homeName}에 주차 중이고 배터리가 ${snapshot.soc}%입니다. 충전 케이블을 연결하세요.`,
+    title: '충전기가 꽂혀 있지 않습니다',
+    body: `${snapshot.homeName}에 주차 중이고 배터리가 ${snapshot.soc}%입니다. 충전기를 꽂아 주세요.`,
     metadata: {
       source: ALERT_SOURCE,
       home_name: snapshot.homeName,

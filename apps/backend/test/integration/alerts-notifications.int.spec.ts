@@ -191,3 +191,44 @@ integration('measures only recent positions inside each service-mode episode, in
     expect((await alerts()).rows).toHaveLength(2);
   } finally { client.release(true); }
 });
+
+integration('shows the codes a car sends in plain words, in the inbox and on the lock screen', async () => {
+  const car = randomUUID();
+  const owner = randomUUID();
+  await makeUser(owner, [car]);
+  try {
+    const now = Date.now();
+    // Names as a real Model Y sent them, then codes without an entry of their own.
+    const names = ['UI_a002_DoorOpen', 'APP_w073_issueEscalatedLDW', 'DI_a189_garageShiftWithPedal', 'DI_a172_accelPressedInNP',
+      'BMS_a999_neverSeen', 'XYZ_a001_neverSeen'];
+    for (const [i, name] of names.entries()) await insertAlert(car, name, new Date(now - i * 1000).toISOString());
+    await pool.query(`UPDATE alert_events SET metadata = metadata || '{"ended_at":"2026-12-26T00:00:00Z"}'
+      WHERE vehicle_id = $1 AND metadata->>'alert_name' = 'UI_a002_DoorOpen'`, [car]);
+    const { items } = await inbox.list(owner, car, {});
+    expect(items.map(i => i.title)).toEqual(['문이 열린 채 기어가 들어갔습니다', '차선을 벗어나려 해서 차가 경고했습니다',
+      '가속 페달을 밟은 채 기어를 바꾸려 했습니다', 'P나 N에서 가속 페달을 밟았습니다', '배터리 관련 알림', '차에서 보낸 알림']);
+    expect(items[0]).toMatchObject({ severity: 'INFO', body: '지금은 해제된 알림입니다.', guide: expect.stringContaining('문이 모두 닫혔는지') });
+    expect(items[1].body).toBe('차에 떠 있는 알림입니다.');
+    expect(items[4]).toMatchObject({ guide: null, body: expect.stringMatching(/BMS_a999$/) });
+    expect(items[5]).toMatchObject({ guide: null, body: expect.stringMatching(/XYZ_a001$/) });
+
+    const client = await pool.connect();
+    try {
+      await scopedView(client, car, 'alert_events');
+      const store = new PostgresNotificationStore(client);
+      expect(await store.claim()).toMatchObject({ title: '차에서 보낸 알림', body: expect.stringMatching(/XYZ_a001$/) });
+      expect(await store.claim()).toMatchObject({ title: '배터리 관련 알림' });
+      expect(await store.claim()).toMatchObject({ title: 'P나 N에서 가속 페달을 밟았습니다', body: expect.stringContaining('브레이크를 밟고') });
+    } finally { client.release(true); }
+  } finally { await pool.query('DELETE FROM users WHERE id = $1', [owner]); }
+});
+
+integration('keeps codes and English words out of the words themselves', async () => {
+  const { rows } = await pool.query('SELECT alert_name, title_ko, guide_ko FROM vehicle_alert_dictionary');
+  expect(rows.length).toBeGreaterThan(200);
+  for (const row of rows) {
+    expect(row.title_ko + row.guide_ko, row.alert_name).not.toMatch(/_|[A-Za-z]{4,}/);
+    // Only a whole part of the car may lack a guide.
+    expect(row.guide_ko === '', row.alert_name).toBe(!row.alert_name.includes('_'));
+  }
+});

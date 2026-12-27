@@ -1,4 +1,4 @@
-import { DICTIONARY_JOIN } from '../alerts/alert-inbox-sql';
+import { ALERT_BODY, ALERT_TITLE, DICTIONARY_JOIN } from '../alerts/alert-inbox-sql';
 
 // Claim is committed before network I/O. A process crash leaves 'claimed' terminal:
 // resending after a lost provider acknowledgement could duplicate a lock-screen alert.
@@ -14,8 +14,8 @@ WITH next AS (
   UPDATE alert_events e SET push_status = 'claimed' FROM next WHERE e.id = next.id RETURNING e.*
 )
 SELECT e.id, e.vehicle_id AS "vehicleId", a.user_id AS "userId", e.alert_type AS type,
-       COALESCE(d.severity, e.severity) AS severity, COALESCE(d.title_ko, e.title) AS title,
-       COALESCE(d.guide_ko, e.body) AS body
+       COALESCE(d.severity, e.severity) AS severity, ${ALERT_TITLE} AS title,
+       COALESCE(d.guide_ko, ${ALERT_BODY}) AS body
 FROM claimed e JOIN vehicles v ON v.id = e.vehicle_id JOIN tesla_accounts a ON a.id = v.tesla_account_id
 ${DICTIONARY_JOIN}`;
 
