@@ -369,7 +369,13 @@ class _GarageState extends ConsumerState<_Garage> {
                         child: SizedBox(
                           height: 48,
                           child: Center(
-                            child: Text(name, style: Type.strong.copyWith(fontSize: 15, color: view == _view ? Garage.onYellow : const Color(0xFFC4D1CB))),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 9),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(name, style: Type.strong.copyWith(fontSize: 15, color: view == _view ? Garage.onYellow : const Color(0xFFC4D1CB))),
+                              ),
+                            ),
                           ),
                         ),
                       ),

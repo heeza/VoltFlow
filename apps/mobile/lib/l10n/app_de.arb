@@ -134,7 +134,7 @@
   "carLocationUnknownWhy": "Sobald das Auto seinen Standort sendet, geht es. Fahre einmal kurz und öffne dies erneut.",
   "whereIsThis": "Welcher Ort ist das?",
   "placeName": "Name des Ortes",
-  "priceHint": "Preis pro kWh (leer, wenn unbekannt)",
+  "priceHint": "Preis pro kWh (optional)",
   "add": "Hinzufügen",
   "loginWords": "Sofort wissen,\nwas das Laden\ngekostet hat",
   "loginFailed": "Anmeldung fehlgeschlagen. Bitte versuche es erneut.",

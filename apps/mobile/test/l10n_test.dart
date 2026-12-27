@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show ButtonStyleButton, InkWell;
@@ -52,6 +53,15 @@ void main() {
         // The city is a web page, and tests have none.
         if (text.contains('WebViewPlatform')) continue;
         problems.add('$where: ${RegExp('(overflowed by.*|^.*)').firstMatch(text)?.group(0)}');
+      }
+      for (final element in find.byType(RichText).evaluate()) {
+        final text = element.renderObject! as RenderParagraph;
+        final words = text.text.toPlainText();
+        // The longest word is wider than its place, so it is broken in the middle.
+        if (text.softWrap && text.getMinIntrinsicWidth(double.infinity) > text.size.width + 1 && text.getMaxIntrinsicWidth(double.infinity) > text.size.width + 1) {
+          problems.add('$where: broken "$words"');
+        }
+        if (text.didExceedMaxLines) problems.add('$where: cut "$words"');
       }
       if (language == 'ko') return;
       for (final text in tester.widgetList<RichText>(find.byType(RichText))) {

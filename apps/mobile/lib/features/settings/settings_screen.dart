@@ -316,7 +316,7 @@ class _NewPlaceSheetState extends ConsumerState<_NewPlaceSheet> with SheetWork {
     }
     return SheetBody(title: tr.whereIsThis, children: [
       SegmentedButton<String>(
-        segments: [for (final e in _types.entries) ButtonSegment(value: e.key, label: Text(e.value))],
+        segments: [for (final e in _types.entries) ButtonSegment(value: e.key, label: FittedBox(fit: BoxFit.scaleDown, child: Text(e.value)))],
         selected: {_type},
         showSelectedIcon: false,
         onSelectionChanged: (s) => setState(() {

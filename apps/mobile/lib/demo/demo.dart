@@ -148,7 +148,7 @@ class _DemoControlsState extends ConsumerState<DemoControls> {
       Prose(tr.demoCarWhat, style: Type.body.copyWith(color: context.garage.sub)),
       const SizedBox(height: 14),
       SegmentedButton<DemoCar>(
-        segments: [for (final e in _cars.entries) ButtonSegment(value: e.key, label: Text(e.value))],
+        segments: [for (final e in _cars.entries) ButtonSegment(value: e.key, label: FittedBox(fit: BoxFit.scaleDown, child: Text(e.value)))],
         selected: {server.car},
         showSelectedIcon: false,
         onSelectionChanged: (s) => setState(() => server.showCar(s.first)),

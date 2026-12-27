@@ -134,7 +134,7 @@
   "carLocationUnknownWhy": "You can add it once the car sends its location. Take a short drive and open this again.",
   "whereIsThis": "What is this place?",
   "placeName": "Place name",
-  "priceHint": "Price per kWh (leave empty if unsure)",
+  "priceHint": "Price per kWh (optional)",
   "add": "Add",
   "loginWords": "Know what\ntoday's charge\ncost you",
   "loginFailed": "Couldn't sign in. Please try again.",

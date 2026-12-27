@@ -171,8 +171,8 @@ class _Bay extends ConsumerWidget {
     Widget fact(String name, String value) => Padding(
           padding: const EdgeInsets.only(bottom: 14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(name, style: sub),
-            Text(value, style: Type.section.copyWith(fontSize: 22)),
+            FittedBox(fit: BoxFit.scaleDown, child: Text(name, style: sub)),
+            FittedBox(fit: BoxFit.scaleDown, child: Text(value, style: Type.section.copyWith(fontSize: 22))),
           ]),
         );
     final s = state;

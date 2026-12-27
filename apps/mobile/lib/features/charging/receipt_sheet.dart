@@ -39,7 +39,11 @@ class _ReceiptSheetState extends ConsumerState<ReceiptSheet> with SheetWork {
     final t = widget.totals;
     Widget line(String name, String value) => Padding(
           padding: const EdgeInsets.only(top: 6),
-          child: Row(children: [Expanded(child: Text(name, style: Type.body)), Text(value, style: Type.strong)]),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(name, style: Type.body),
+            const SizedBox(width: 12),
+            Expanded(child: Text(value, style: Type.strong, textAlign: TextAlign.end)),
+          ]),
         );
     return SheetBody(title: tr.shareMonth, children: [
       RepaintBoundary(

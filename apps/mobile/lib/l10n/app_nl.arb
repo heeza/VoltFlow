@@ -134,7 +134,7 @@
   "carLocationUnknownWhy": "Dit kan zodra de auto zijn locatie stuurt. Maak een korte rit en open dit opnieuw.",
   "whereIsThis": "Welke plek is dit?",
   "placeName": "Naam van de plek",
-  "priceHint": "Prijs per kWh (leeg als je het niet weet)",
+  "priceHint": "Prijs per kWh (optioneel)",
   "add": "Toevoegen",
   "loginWords": "Meteen weten\nwat je laadbeurt\nheeft gekost",
   "loginFailed": "Inloggen is mislukt. Probeer het opnieuw.",

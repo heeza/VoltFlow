@@ -134,7 +134,7 @@
   "carLocationUnknownWhy": "Ce sera possible quand la voiture enverra sa position. Roulez un peu, puis rouvrez cet écran.",
   "whereIsThis": "Quel est ce lieu ?",
   "placeName": "Nom du lieu",
-  "priceHint": "Prix par kWh (vide si inconnu)",
+  "priceHint": "Prix par kWh (facultatif)",
   "add": "Ajouter",
   "loginWords": "Le coût de\nvotre recharge,\ntout de suite",
   "loginFailed": "Connexion impossible. Réessayez.",

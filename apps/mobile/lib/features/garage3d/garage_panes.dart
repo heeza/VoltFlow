@@ -82,7 +82,7 @@ class MoneyPane extends ConsumerWidget {
       Text(
         last == null ? tr.moneyNone(date: monthDay(costs.month.on(day))) : tr.moneyLast(day: dayInMonth(last.startedAt), place: last.place, price: won(last.costKrw!)),
         style: Type.title.copyWith(fontSize: 21),
-        maxLines: 1,
+        maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
       Text(
