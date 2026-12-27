@@ -161,7 +161,7 @@ class DemoServer extends http.BaseClient {
       for (final back in [true, false]) {
         final from = back ? _work : _home, to = back ? _home : _work;
         final start = at.add(back ? Duration(hours: 18, minutes: 30 + random.nextInt(50)) : Duration(hours: 8, minutes: random.nextInt(25)));
-        final km = 24.4 + random.nextInt(12) / 10, minutes = 28 + random.nextInt(14), whPerKm = 138 + random.nextInt(38);
+        final km = 16.4 + random.nextInt(6) / 10, minutes = 19 + random.nextInt(10), whPerKm = 138 + random.nextInt(38);
         all.add({
           'id': 'd$i${back ? 'b' : 'a'}', 'startedAt': _iso(start), 'distanceKm': km,
           'durationMin': minutes, 'efficiencyWhPerKm': whPerKm, 'socUsed': (km * whPerKm / 780).round(), 'avgOutsideTempC': random.nextInt(9) - 1,
@@ -433,12 +433,26 @@ class DemoServer extends http.BaseClient {
     };
   }
 
-  static List<List<double>> _route(Json drive) {
-    final lat = drive['startLat'] as double, lng = drive['startLng'] as double;
-    final dLat = (drive['endLat'] as double) - lat, dLng = (drive['endLng'] as double) - lng;
+  /// The road from [_home] to [_work], in steps of equal driving time: latitude and longitude in turn, in 1/100000 of a
+  /// degree past 37 and 127. Shortest way over the OpenStreetMap roads that "내가 켠 도시" draws.
+  static const _road = [
+    30000, 6000, 30176, 5894, 30362, 5766, 30553, 5649, 30745, 5533, 30941, 5431, 31147, 5363, 31357, 5326, 31570, 5320, 31779, 5362,
+    31985, 5431, 32181, 5533, 32370, 5654, 32563, 5767, 32765, 5848, 32975, 5887, 33188, 5901, 33400, 5892, 33612, 5880, 33825, 5874,
+    34037, 5888, 34246, 5936, 34453, 5998, 34653, 6085, 34851, 6183, 35053, 6268, 35257, 6343, 35467, 6373, 35680, 6364, 35891, 6341,
+    36101, 6300, 36313, 6277, 36525, 6265, 36737, 6275, 36948, 6306, 37155, 6366, 37358, 6447, 37558, 6535, 37759, 6623, 37959, 6712,
+    38160, 6800, 38360, 6889, 38566, 6955, 38776, 6995, 38986, 7032, 39196, 7069, 39407, 7108, 39559, 7168, 39590, 7395, 39659, 7647,
+    39753, 7887, 39891, 8090, 40035, 8286, 40176, 8486, 40298, 8704, 40407, 8934, 40516, 9162, 40657, 9360, 40650, 9616, 40457, 9684,
+    40273, 9806, 40113, 9981, 39916, 10073, 39710, 10136, 39581, 10344, 39456, 10557, 39540, 10637, 39623, 10686, 39618, 10770, 39619,
+    10855, 39620, 10939, 39664, 10968, 39731, 10969, 39798, 10969, 39865, 10969, 39932, 10968, 39999, 10967, 40067, 10967, 40134,
+    10968, 40201, 10970, 40239, 10941, 40240, 10871, 40240, 10800,
+  ];
+
+  static List<List<Object>> _route(Json drive) {
+    final start = DateTime.parse(drive['startedAt'] as String), length = Duration(minutes: drive['durationMin'] as int);
+    final back = drive['startLat'] == _work.lat, last = _road.length ~/ 2 - 1;
     return [
-      for (var i = 0; i <= 62; i++)
-        [lat + dLat * i / 62 + .008 * sin(i / 62 * 4 * pi), lng + dLng * i / 62 + .016 * sin(i / 62 * 3 * pi)],
+      for (var i = 0; i <= last; i++)
+        if (back ? last - i : i case final at) [37 + _road[at * 2] / 1e5, 127 + _road[at * 2 + 1] / 1e5, _iso(start.add(length * (i / last)))],
     ];
   }
 
