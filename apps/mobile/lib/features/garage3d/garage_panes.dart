@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../core/format.dart';
 import '../../core/models.dart' hide Page;
 import '../../core/providers.dart';
@@ -46,7 +47,7 @@ class MonthCosts {
     return (count: count, cost: cost, gasoline: gasoline, last: last);
   }
 
-  String get emptyText => '${isNow ? '이번 달' : '${month.month}월'} 충전 기록이 없습니다';
+  String get emptyText => isNow ? tr.monthEmpty : tr.monthEmptyOf(month: monthName(month));
 
   /// Share of energy from fast chargers, or null without any charge.
   double? get fastShare {
@@ -54,6 +55,8 @@ class MonthCosts {
     return all <= 0 ? null : charges.where(fast).fold(0.0, (sum, c) => sum + (c.energyKwh ?? 0)) / all;
   }
 }
+
+String _dayIn(Month month, int day) => dayOfMonth(month.on(day));
 
 class MoneyPane extends ConsumerWidget {
   const MoneyPane({super.key, required this.charges, required this.costs, required this.day, required this.onDay});
@@ -72,26 +75,26 @@ class MoneyPane extends ConsumerWidget {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(costs.emptyText, style: Type.title.copyWith(fontSize: 21)),
         const SizedBox(height: 4),
-        Prose('충전이 끝나면 낸 금액과 휘발유였다면 들었을 금액이 여기에 저절로 적힙니다.', style: sub),
+        Prose(tr.moneyEmpty, style: sub),
       ]);
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text(
-        last == null ? '${costs.month.month}월 $day일까지 충전하지 않았습니다' : '${MonthCosts.dayOf(last)}일 ${last.place}, ${won(last.costKrw!)}',
+        last == null ? tr.moneyNone(date: monthDay(costs.month.on(day))) : tr.moneyLast(day: dayInMonth(last.startedAt), place: last.place, price: won(last.costKrw!)),
         style: Type.title.copyWith(fontSize: 21),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
       Text(
         last?.unitPriceKrw == null
-            ? '아래 손잡이를 밀면 날짜를 옮깁니다'
-            : '1 kWh에 ${thousands(last!.unitPriceKrw!)}원, 이달 ${until.count}번째 충전',
+            ? tr.moneyDrag
+            : tr.moneyNth(price: tr.pricePerKwh(price: won(last!.unitPriceKrw!)), n: until.count),
         style: sub,
       ),
       const SizedBox(height: 10),
-      _Bar('전기', until.cost, until.cost / most, Garage.green),
+      _Bar(tr.electricity, until.cost, until.cost / most, Garage.green),
       const SizedBox(height: 6),
-      _Bar('휘발유였다면', until.gasoline, until.gasoline / most, const Color(0xFF46554F)),
+      _Bar(tr.ifGasoline, until.gasoline, until.gasoline / most, const Color(0xFF46554F)),
       const SizedBox(height: 6),
       _Days(costs: costs, day: day, onDay: onDay),
     ]);
@@ -150,10 +153,10 @@ class _Days extends StatelessWidget {
     void step(int by) => onDay((day + by).clamp(1, costs.days));
     return Semantics(
       slider: true,
-      label: '${costs.month.month}월 날짜',
-      value: '$day일까지 ${won(costs.until(day).cost)}',
-      increasedValue: '${math.min(day + 1, costs.days)}일',
-      decreasedValue: '${math.max(day - 1, 1)}일',
+      label: tr.monthDays(month: monthName(costs.month)),
+      value: tr.untilDay(day: dayInMonth(costs.month.on(day)), price: won(costs.until(day).cost)),
+      increasedValue: _dayIn(costs.month, math.min(day + 1, costs.days)),
+      decreasedValue: _dayIn(costs.month, math.max(day - 1, 1)),
       onIncrease: () => step(1),
       onDecrease: () => step(-1),
       excludeSemantics: true,
@@ -189,14 +192,14 @@ class _Days extends StatelessWidget {
                       ),
                     ),
                   ),
-                Positioned(left: 0, bottom: 0, child: Text('1일', style: sub)),
-                Positioned(right: 0, bottom: 0, child: Text(costs.isNow ? '오늘' : '${costs.days}일', style: sub)),
+                Positioned(left: 0, bottom: 0, child: Text(_dayIn(costs.month, 1), style: sub)),
+                Positioned(right: 0, bottom: 0, child: Text(costs.isNow ? sentence(tr.today) : _dayIn(costs.month, costs.days), style: sub)),
                 if (day > costs.days * .12 && day < costs.days * .88)
                   Positioned(
                     left: at(day) - 30,
                     width: 60,
                     bottom: 0,
-                    child: Text('$day일', textAlign: TextAlign.center, style: Type.small.copyWith(fontWeight: FontWeight.w800)),
+                    child: Text(_dayIn(costs.month, day), textAlign: TextAlign.center, style: Type.small.copyWith(fontWeight: FontWeight.w800)),
                   ),
                 Positioned(left: at(day) - 1, bottom: 26, width: 2, height: 42, child: const ColoredBox(color: Garage.yellow)),
                 Positioned(
@@ -239,22 +242,22 @@ class BatteryPane extends ConsumerWidget {
                 ]),
               );
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(soh == null ? '배터리 상태를 아직 재지 못했습니다' : '새 차 때보다 ${oneDecimal(math.max(0, 100 - soh))}% 줄었습니다', style: Type.title.copyWith(fontSize: 21)),
+            Text(soh == null ? tr.sohUnknown : tr.sohLost(n: oneDecimal(math.max(0, 100 - soh))), style: Type.title.copyWith(fontSize: 21)),
             Text(
                 health.percentile == null
-                    ? (km == null ? '몇 번 충전하면 값이 나옵니다' : '${thousands(km)} km를 달렸습니다')
-                    : '비슷한 차 100대 중 ${math.max(1, 100 - health.percentile!.round())}번째로 좋습니다',
+                    ? (km == null ? tr.sohSoon : tr.sohDriven(km: thousands(km)))
+                    : tr.sohRank(n: math.max(1, 100 - health.percentile!.round())),
                 style: sub),
             const SizedBox(height: 10),
             if (health.trend.length > 1)
-              SizedBox(height: 62, child: Semantics(label: '배터리 용량 추이', child: CustomPaint(painter: _TrendPainter(health.trend)))),
+              SizedBox(height: 62, child: Semantics(label: tr.sohTrend, child: CustomPaint(painter: _TrendPainter(health.trend)))),
             const SizedBox(height: 10),
             Divider(color: context.garage.line),
             const SizedBox(height: 8),
             Row(spacing: 10, children: [
-              if (level != null && level > 0 && range != null) fact('가득 채우면', '${(range * 100 / level).round()} km'),
-              if (km != null) fact('달린 거리', '${thousands(km)} km', flex: 5),
-              if (costs.fastShare case final share?) fact('이달 급속 비율', '${(share * 100).round()}%'),
+              if (level != null && level > 0 && range != null) fact(tr.whenFull, '${(range * 100 / level).round()} km'),
+              if (km != null) fact(tr.odometer, '${thousands(km)} km', flex: 5),
+              if (costs.fastShare case final share?) fact(tr.fastShare, '${(share * 100).round()}%'),
             ]),
           ]);
         },
@@ -351,31 +354,37 @@ class ChargingPane extends StatelessWidget {
 
   static const targets = [80, 90, 100];
 
+  /// Which price, and which speed, the estimate stands on.
+  String get _basis {
+    final price = won(plan.unitPrice!);
+    if (plan.time == null) return plan.here ? tr.planHere(price: price) : tr.planRecent(price: price);
+    return plan.here ? tr.planHereSpeed(price: price) : tr.planRecentSpeed(price: price);
+  }
+
   @override
   Widget build(BuildContext context) {
     final sub = Type.small.copyWith(color: context.garage.sub);
     final time = plan.time, basis = plan.basis;
-    final minutes = time?.inMinutes ?? 0;
     final title = plan.level == null
-        ? '배터리 잔량을 기다리는 중'
+        ? tr.planWaiting
         : plan.reached
-            ? '이미 ${plan.target}%를 채웠습니다'
+            ? tr.planReached(n: plan.target)
             : time == null
-                ? (charging ? '${plan.target}%까지 채우는 중' : '${plan.target}%까지 ${plan.target - plan.level!}% 남았습니다')
-                : '${plan.target}%까지 약 ${minutes >= 60 ? '${minutes ~/ 60}시간 ' : ''}${minutes % 60}분';
+                ? (charging ? tr.planFilling(n: plan.target) : tr.planToGo(n: plan.target, left: plan.target - plan.level!))
+                : tr.planTime(n: plan.target, span: duration(time.inMinutes.toDouble()));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text(title, style: Type.title.copyWith(fontSize: 21)),
       Prose(
           basis == null || plan.unitPrice == null
-              ? '한 번 충전하고 나면 그 단가로 금액을 미리 계산합니다'
-              : '${bay != null && plan.cost != null && !plan.reached ? '약 ${won(plan.cost!)}. ' : ''}${plan.here ? '이곳' : '최근'} 단가 ${thousands(plan.unitPrice!)}원${time == null ? '' : '과 지난번 속도'}로 어림한 값입니다',
+              ? tr.planNoPrice
+              : bay != null && plan.cost != null && !plan.reached ? tr.planCost(price: won(plan.cost!), basis: _basis) : _basis,
           style: sub),
       if (bay case final bay?)
         InfoRow(
           divider: false,
-          title: bay.over(now!) ? '충전 구역에서 차를 옮기세요' : '${bay.deadline(now!)}까지 옮기세요',
-          detail: '${bay.kindName} 충전 구역은 ${bay.limitHours}시간까지입니다',
-          trailing: Text('자세히', style: sub),
+          title: bay.over(now!) ? tr.bayPaneOver : tr.bayMoveBy(time: bay.deadline(now!)),
+          detail: bay.fast ? tr.bayPaneFast(n: bay.limitHours) : tr.bayPaneSlow(n: bay.limitHours),
+          trailing: Text(tr.details, style: sub),
           onTap: () => showGarageSheet<void>(context, (_) => const BayLimitSheet()),
         )
       else
@@ -403,9 +412,9 @@ class ChargingPane extends StatelessWidget {
           ),
       ]),
       const SizedBox(height: 10),
-      BigButton.quiet(context, '차가 ${plan.target}%에서 멈추게 하기', onPressed: onSend),
+      BigButton.quiet(context, tr.stopAt(n: plan.target), onPressed: onSend),
       const SizedBox(height: 8),
-      Text(plan.target == 100 ? '100%는 먼 길을 가기 전날에만 권합니다' : '매일 타는 차에는 80%가 알맞습니다', style: sub, textAlign: TextAlign.center),
+      Text(plan.target == 100 ? tr.tip100 : tr.tip80, style: sub, textAlign: TextAlign.center),
     ]);
   }
 }

@@ -1,6 +1,7 @@
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { NOTIFICATIONS, PUSH_SENDERS, type NotificationStore, type Outcome, type PendingAlert,
   type Platform, type Preferences } from './notification.store';
+import { inLanguage } from '../alerts/alert-language';
 import type { PushSender } from './push-senders';
 import { EntitlementService } from '../subscriptions/entitlement.service';
 import { withinFreeSafetyLimit } from './free-safety-alert';
@@ -58,7 +59,7 @@ export class PushDispatchWorker implements OnModuleInit, OnModuleDestroy {
     let sent = 0;
     for (const device of devices) {
       try {
-        const result = await this.senders[device.platform].send(device.pushToken, alert);
+        const result = await this.senders[device.platform].send(device.pushToken, inLanguage(alert, device.language ?? 'ko'));
         if (result === 'sent') sent++;
         if (result === 'invalid') await this.db.remove(alert.userId, device.id, device.registration);
         if (result === 'failed') console.error('push_device_failed', { alertId: alert.id, deviceId: device.id, error: 'provider_rejected' });

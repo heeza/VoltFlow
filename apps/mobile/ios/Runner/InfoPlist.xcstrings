@@ -1,0 +1,71 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSPhotoLibraryAddUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn du beim Teilen „Video sichern“ antippst, wird das Video deiner Fahrt in Fotos gespeichert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When you tap \"Save Video\" in the share sheet, the video of your drive is saved to Photos."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al tocar \"Guardar vídeo\" en el menú de compartir, el vídeo del viaje se guarda en Fotos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lorsque vous touchez « Enregistrer la vidéo » dans le menu de partage, la vidéo du trajet est enregistrée dans Photos."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quando tocchi \"Salva video\" nel menu di condivisione, il video del viaggio viene salvato in Foto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共有画面で「ビデオを保存」を押すと、走った道の動画を写真アプリに保存します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "공유 화면에서 \"비디오 저장\"을 누르면 달린 길 영상을 사진 앱에 저장합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als je in het deelmenu op \"Bewaar video\" tikt, wordt de video van je rit in Foto's bewaard."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在分享界面点按“存储视频”时，会将行程视频保存到照片。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在分享畫面點按「儲存影片」時，會將行程影片儲存到照片。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

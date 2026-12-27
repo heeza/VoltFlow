@@ -1,8 +1,9 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, HttpException, Param, Post, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Headers, HttpCode, HttpException, Param, Post, Req } from '@nestjs/common';
 import { CurrentUserId } from '../auth/current-user.decorator';
 import { Public } from '../auth/public.decorator';
 import { TEMP_KEY_SCOPES, type CreateTempKey, type TempKeyScope } from './temp-keys.repository';
-import { TEMP_KEY_PAGE_CSP, TEMP_KEY_PAGE_HTML } from './temp-key-page';
+import { languageOf } from '../common/language';
+import { TEMP_KEY_PAGE_CSP, TEMP_KEY_PAGES } from './temp-key-page';
 import { parseTempKeyToken, TempKeysService } from './temp-keys.service';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -78,8 +79,8 @@ export class TempKeyPageController {
   @Header('X-Content-Type-Options', 'nosniff')
   @Header('X-Robots-Tag', 'noindex, nofollow')
   @Header('Content-Security-Policy', TEMP_KEY_PAGE_CSP)
-  page(): string {
-    return TEMP_KEY_PAGE_HTML;
+  page(@Headers('accept-language') accepted?: string): string {
+    return TEMP_KEY_PAGES[languageOf(accepted)];
   }
 }
 

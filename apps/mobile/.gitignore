@@ -54,3 +54,6 @@ app.*.map.json
 /app_config.json
 *.iml
 /android/.kotlin/
+
+# Written by flutter gen-l10n from lib/l10n/*.arb
+/lib/l10n/generated/

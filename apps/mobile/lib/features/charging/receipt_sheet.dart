@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../l10n/l10n.dart';
 import '../../core/format.dart';
 import '../../core/models.dart' hide Page;
 import '../../core/theme.dart';
@@ -40,7 +41,7 @@ class _ReceiptSheetState extends ConsumerState<ReceiptSheet> with SheetWork {
           padding: const EdgeInsets.only(top: 6),
           child: Row(children: [Expanded(child: Text(name, style: Type.body)), Text(value, style: Type.strong)]),
         );
-    return SheetBody(title: '정산 공유하기', children: [
+    return SheetBody(title: tr.shareMonth, children: [
       RepaintBoundary(
         key: _picture,
         child: MediaQuery.withNoTextScaling(
@@ -50,13 +51,13 @@ class _ReceiptSheetState extends ConsumerState<ReceiptSheet> with SheetWork {
             child: DefaultTextStyle.merge(
               style: const TextStyle(color: Colors.white),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Text('${widget.month.month}월 전기차 충전비', style: Type.section),
+                Text(tr.receiptTitle(month: monthName(widget.month)), style: Type.section),
                 const SizedBox(height: 4),
                 FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(won(t.costKrw), style: Type.won)),
                 const SizedBox(height: 14),
-                line('충전', '${t.sessions}번, ${oneDecimal(t.energyKwh)} kWh'),
-                if (t.savingsKrw > 0) line('휘발유였다면', won(t.gasolineKrw)),
-                if (t.savingsKrw > 0) line('아낀 돈', won(t.savingsKrw)),
+                line(tr.tabCharging, tr.receiptCount(n: t.sessions, energy: oneDecimal(t.energyKwh))),
+                if (t.savingsKrw > 0) line(tr.ifGasoline, won(t.gasolineKrw)),
+                if (t.savingsKrw > 0) line(tr.savedMoney, won(t.savingsKrw)),
                 const SizedBox(height: 18),
                 const Text('VoltFlow', style: Type.strong),
               ]),
@@ -66,7 +67,7 @@ class _ReceiptSheetState extends ConsumerState<ReceiptSheet> with SheetWork {
       ),
       const SizedBox(height: 20),
       SheetProblem(problem),
-      BigButton('이미지로 공유하기', busy: busy, onPressed: _share),
+      BigButton(tr.shareImage, busy: busy, onPressed: _share),
     ]);
   }
 }

@@ -9,24 +9,29 @@ import 'features/onboarding/connect_tesla_screen.dart';
 import 'features/pro/pro.dart';
 import 'features/push/push.dart';
 import 'features/shell.dart';
+import 'l10n/l10n.dart';
 import 'widgets/common.dart';
 
-class VoltFlowApp extends StatelessWidget {
+class VoltFlowApp extends ConsumerWidget {
   const VoltFlowApp({super.key, this.messenger});
   final GlobalKey<ScaffoldMessengerState>? messenger;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        title: 'VoltFlow',
-        scaffoldMessengerKey: messenger,
-        debugShowCheckedModeBanner: false,
-        locale: const Locale('ko'),
-        supportedLocales: const [Locale('ko')],
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        theme: garageTheme(Garage.light),
-        darkTheme: garageTheme(Garage.dark),
-        home: const _Home(),
-      );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final language = ref.watch(languageProvider);
+    return MaterialApp(
+      title: 'VoltFlow',
+      scaffoldMessengerKey: messenger,
+      debugShowCheckedModeBanner: false,
+      locale: localeOf(language),
+      supportedLocales: [for (final tag in languages.keys) localeOf(tag)],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      builder: (context, child) => Retranslate(language, child: child!),
+      theme: garageTheme(Garage.light),
+      darkTheme: garageTheme(Garage.dark),
+      home: const _Home(),
+    );
+  }
 }
 
 class _Home extends ConsumerWidget {

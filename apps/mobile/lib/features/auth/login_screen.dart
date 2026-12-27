@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../l10n/l10n.dart';
 import '../../core/api_client.dart';
 import '../../core/config.dart';
 import '../../core/messages.dart';
@@ -27,7 +28,6 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   static const _night = Color(0xFF0D1513);
   static const _dim = Color(0xFF9DB0A8);
-  static const _words = '오늘 충전,\n얼마였는지\n바로 압니다';
   SocialProvider? _busy;
   String? _problem;
 
@@ -40,9 +40,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       final credentials = await ref.read(socialSignInProvider).credentials(provider);
       if (credentials != null) await ref.read(sessionProvider.notifier).signIn(provider.name, credentials);
     } on ApiError catch (error) {
-      _problem = error.status == 401 ? '로그인하지 못했습니다. 다시 시도해 주세요.' : messageFor(error);
+      _problem = error.status == 401 ? tr.loginFailed : messageFor(error);
     } on Exception {
-      _problem = '로그인하지 못했습니다. 다시 시도해 주세요.';
+      _problem = tr.loginFailed;
     }
     if (mounted) setState(() => _busy = null);
   }
@@ -74,7 +74,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   final carTop = max(top + lines + 12, space.maxHeight - carWidth / CarView.aspectRatio * .38);
                   return Stack(children: [
                     Positioned(left: (size.width - carWidth) / 2, width: carWidth, top: carTop, child: const CarView(beams: true)),
-                    Positioned(left: 28, right: 20, top: top, child: const Text(_words, style: Type.headline)),
+                    Positioned(left: 28, right: 20, top: top, child: Text(tr.loginWords, style: Type.headline)),
                   ]);
                 }),
               ),
@@ -92,15 +92,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         child: Semantics(liveRegion: true, child: Text(_problem!, style: Type.body.copyWith(color: const Color(0xFFFF8A78)))),
                       ),
                     if (ref.watch(demoProvider) != null)
-                      const Padding(padding: EdgeInsets.only(bottom: 14), child: Prose('체험판입니다. 어느 버튼을 눌러도 샘플 차로 들어갑니다.', style: Type.body)),
-                    if (providers.isEmpty) const Prose('이 앱에는 아직 로그인 설정이 들어 있지 않습니다.', style: Type.body),
+                      Padding(padding: EdgeInsets.only(bottom: 14), child: Prose(tr.loginDemo, style: Type.body)),
+                    if (providers.isEmpty) Prose(tr.loginNone, style: Type.body),
                     for (final provider in providers) ...[
                       if (provider != providers.first) const SizedBox(height: 10),
                       BigButton(
                         switch (provider) {
-                          SocialProvider.kakao => '카카오로 계속하기',
-                          SocialProvider.apple => 'Apple로 계속하기',
-                          SocialProvider.google => 'Google로 계속하기',
+                          SocialProvider.kakao => tr.loginKakao,
+                          SocialProvider.apple => tr.loginApple,
+                          SocialProvider.google => tr.loginGoogle,
                         },
                         color: switch (provider) {
                           SocialProvider.kakao => const Color(0xFFFEE500),
@@ -123,13 +123,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       TextButton(
                         style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
                         onPressed: _busy == null ? start : null,
-                        child: Text('로그인 없이 샘플 차로 둘러보기', style: Type.strong.copyWith(color: Colors.white)),
+                        child: Text(tr.lookAround, style: Type.strong.copyWith(color: Colors.white)),
                       ),
                     ],
                     if (providers.isNotEmpty) ...[
                       const SizedBox(height: 8),
-                      Prose('만 14세부터 쓸 수 있습니다. 시작하면 이용약관에 동의하는 것으로 봅니다.', style: Type.small.copyWith(color: _dim)),
-                      Wrap(spacing: 20, children: [_link('이용약관', AppConfig.termsUrl), _link('개인정보 처리방침', AppConfig.privacyUrl)]),
+                      Prose(tr.loginAge, style: Type.small.copyWith(color: _dim)),
+                      Wrap(spacing: 20, children: [_link(tr.terms, AppConfig.termsUrl), _link(tr.privacy, AppConfig.privacyUrl)]),
                     ],
                   ]),
                 ),

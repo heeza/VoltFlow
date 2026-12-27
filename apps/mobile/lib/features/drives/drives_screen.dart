@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../core/api_client.dart';
 import '../../core/format.dart';
 import '../../core/messages.dart';
@@ -16,15 +17,23 @@ import '../location/location_screen.dart';
 /// Where the drive went: '출근', '집에서 회사까지', '집에서 나갔다 돌아옴', '집에서 출발', '집에 도착'
 String driveTitle(Drive drive, List<Place> places) {
   final from = placeAt(places, drive.start), to = placeAt(places, drive.end);
-  if (from?.type == 'HOME' && to?.type == 'WORK') return '출근';
-  if (from?.type == 'WORK' && to?.type == 'HOME') return '퇴근';
+  if (from?.type == 'HOME' && to?.type == 'WORK') return tr.commuteTo;
+  if (from?.type == 'WORK' && to?.type == 'HOME') return tr.commuteFrom;
   return switch ((from, to)) {
-    (final a?, final b?) => identical(a, b) ? '${a.name}에서 나갔다 돌아옴' : '${a.name}에서 ${b.name}까지',
-    (final a?, null) => '${a.name}에서 출발',
-    (null, final b?) => '${b.name}에 도착',
-    _ => _returned(drive) ? '나갔다 돌아옴' : '${dayPart(kst(drive.startedAt).hour)} 주행',
+    (final a?, final b?) => identical(a, b) ? tr.driveRound(place: a.name) : tr.driveBetween(from: a.name, to: b.name),
+    (final a?, null) => tr.driveFrom(place: a.name),
+    (null, final b?) => tr.driveTo(place: b.name),
+    _ => _returned(drive) ? tr.driveReturned : _driveAt(kst(drive.startedAt).hour),
   };
 }
+
+String _driveAt(int hour) => switch (hour) {
+      < 6 => tr.driveDawn,
+      < 11 => tr.driveMorning,
+      < 17 => tr.driveDay,
+      < 21 => tr.driveEvening,
+      _ => tr.driveNight,
+    };
 
 /// It ended where it began, give or take a parking bay.
 bool _returned(Drive drive) => drive.start != null && drive.end != null && drive.start!.metersTo(drive.end!) < 200;
@@ -87,13 +96,13 @@ class _DrivesScreenState extends ConsumerState<DrivesScreen> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(24, 22, 24, 0),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  const Text('주행', style: Type.title),
+                  Text(tr.tabDrives, style: Type.title),
                   Loaded(page, onRetry: () => ref.invalidate(drivesProvider), builder: (data) => Padding(
                         padding: const EdgeInsets.only(top: 20),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          const Text('아직 주행 기록이 없습니다', style: Type.section),
+                          Text(tr.drivesEmpty, style: Type.section),
                           const SizedBox(height: 6),
-                          Prose('차를 타고 다녀오면 경로와 전비가 여기에 나타납니다.', style: Type.body.copyWith(color: context.garage.sub)),
+                          Prose(tr.drivesEmptyBody, style: Type.body.copyWith(color: context.garage.sub)),
                         ]),
                       )),
                   const SizedBox(height: 28),
@@ -118,16 +127,16 @@ class _DrivesScreenState extends ConsumerState<DrivesScreen> {
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Text.rich(TextSpan(children: [
-                for (final part in RegExp(r'[\d.]+|[^\d.]+').allMatches(value))
-                  TextSpan(text: part[0], style: RegExp(r'\d').hasMatch(part[0]!) ? Type.figure : Type.strong),
+                for (final part in amountParts(value))
+                  TextSpan(text: part.text, style: part.number ? Type.figure : Type.strong),
               ])),
             ),
           ]),
         );
     final used = shown.percentUsed;
     final about = [
-      if (shown.kmPerKwh case final km?) '전기 1 kWh로 약 ${oneDecimal(km)} km를 달렸습니다.',
-      if (shown.outsideTempC case final t?) '바깥 온도는 ${t.round()}°였습니다.',
+      if (shown.kmPerKwh case final km?) tr.driveEfficiency(km: oneDecimal(km)),
+      if (shown.outsideTempC case final t?) tr.driveOutside(t: t.round()),
     ].join('\n');
     return [
       Container(
@@ -140,7 +149,7 @@ class _DrivesScreenState extends ConsumerState<DrivesScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               FittedBox(fit: BoxFit.scaleDown, child: Text(driveTitle(shown, places), style: Type.title)),
               const SizedBox(height: 2),
-              Text('${dayAndClock(shown.startedAt, now)} 출발', style: Type.body.copyWith(color: g.sub)),
+              Text(tr.driveStarted(time: dayAndClock(shown.startedAt, now)), style: Type.body.copyWith(color: g.sub)),
             ]),
           ),
         ]),
@@ -149,27 +158,27 @@ class _DrivesScreenState extends ConsumerState<DrivesScreen> {
         padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            if (shown.distanceKm case final km?) number('달린 거리', distance(km)),
-            if (shown.durationMin case final minutes?) number('걸린 시간', duration(minutes)),
-            if (used != null && used >= 0) number('쓴 배터리', used == 0 ? '1% 미만' : '$used%'),
+            if (shown.distanceKm case final km?) number(tr.driveDistance, distance(km)),
+            if (shown.durationMin case final minutes?) number(tr.driveTime, duration(minutes)),
+            if (used != null && used >= 0) number(tr.driveBattery, used == 0 ? tr.underOnePercent : '$used%'),
           ]),
           if (about.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Prose(about, style: sub)),
           if (canDriveAgain(ref.watch(driveTrackProvider(shown.id)).value))
             Padding(
               padding: const EdgeInsets.only(top: 20),
-              child: BigButton('이 길에 불 켜기', onPressed: () => Navigator.of(context).push(
+              child: BigButton(tr.lightRoad, onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(builder: (_) => CityScreen(shown, driveTitle(shown, places))),
                   )),
             ),
         ]),
       ),
-      const Padding(padding: EdgeInsets.fromLTRB(24, 8, 24, 2), child: Text('주행 기록', style: Type.section)),
-      Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: Prose('누르면 달린 길이 위에 나타납니다.', style: sub)),
+      Padding(padding: EdgeInsets.fromLTRB(24, 8, 24, 2), child: Text(tr.driveList, style: Type.section)),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: Prose(tr.driveListHow, style: sub)),
       for (final (i, drive) in items.indexed) ...[
         if (i == 0 || day(drive.startedAt, now) != day(items[i - 1].startedAt, now))
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 18, 24, 6),
-            child: Text(day(drive.startedAt, now), style: Type.body.copyWith(color: g.sub)),
+            child: Text(sentence(day(drive.startedAt, now)), style: Type.body.copyWith(color: g.sub)),
           ),
         Semantics(
           selected: drive.id == shown.id,
@@ -179,11 +188,11 @@ class _DrivesScreenState extends ConsumerState<DrivesScreen> {
             child: InfoRow(
               title: driveTitle(drive, places),
               detail: switch (drive.durationMin) {
-                final minutes? => '${clock(drive.startedAt)}부터 ${duration(minutes)}',
+                final minutes? => tr.fromFor(from: clock(drive.startedAt), span: duration(minutes)),
                 null => clock(drive.startedAt),
               },
               value: drive.distanceKm == null ? null : distance(drive.distanceKm!),
-              valueDetail: (drive.percentUsed ?? 0) > 0 ? '배터리 ${drive.percentUsed}%' : null,
+              valueDetail: (drive.percentUsed ?? 0) > 0 ? tr.batteryPercent(n: drive.percentUsed!) : null,
               onTap: () {
                 setState(() => _shown = drive.id);
                 _scroll.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
@@ -211,7 +220,7 @@ class _Route extends ConsumerWidget {
     if (points == null) {
       return path.hasError
           ? Center(child: Text(messageFor(path.error!), style: note, textAlign: TextAlign.center))
-          : const Center(child: CircularProgressIndicator(color: Garage.green, semanticsLabel: '경로를 불러오는 중'));
+          : Center(child: CircularProgressIndicator(color: Garage.green, semanticsLabel: tr.routeLoading));
     }
     if (points.length < 2) {
       final off = !(ref.watch(locationConsentProvider).value?.agreed ?? true);
@@ -219,16 +228,16 @@ class _Route extends ConsumerWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('이 주행에는 경로 기록이 없습니다', style: note),
+            Text(tr.routeNone, style: note),
             if (off) const SizedBox(height: 14),
-            if (off) const LocationOffNote('차 위치를 기록하면 다음 주행부터 달린 길이 여기에 그려집니다.'),
+            if (off) LocationOffNote(tr.routeOff),
           ]),
         ),
       );
     }
     final names = [placeAt(places, drive.start)?.name, placeAt(places, drive.end)?.name];
     return Semantics(
-      label: '주행 경로${names[0] == null ? '' : ', ${names[0]}에서'}${names[1] == null ? '' : ' ${names[1]}까지'}',
+      label: [tr.routeSpoken, ...names.nonNulls].join(', '),
       child: RepaintBoundary(
         child: CustomPaint(size: Size.infinite, painter: RoadPainter(points, names[0], names[1], context.garage)),
       ),
@@ -305,14 +314,14 @@ class RoadPainter extends CustomPainter {
       final far = spots.reduce((a, b) => (b - spots.first).distance > (a - spots.first).distance ? b : a);
       dot(far, Garage.yellow);
       dot(spots.last, Garage.green);
-      _name(canvas, size, '가장 먼 곳', far, below: far.dy >= spots.last.dy);
-      _name(canvas, size, from != null && from == to ? '$from (출발·도착)' : '출발·도착', spots.last, below: spots.last.dy > far.dy);
+      _name(canvas, size, tr.mapFarthest, far, below: far.dy >= spots.last.dy);
+      _name(canvas, size, from != null && from == to ? tr.mapRoundAt(place: from!) : tr.mapRound, spots.last, below: spots.last.dy > far.dy);
       return;
     }
     dot(spots.first, Garage.green);
     dot(spots.last, Garage.yellow);
-    _name(canvas, size, from == null ? '출발' : '출발: $from', spots.first, below: spots.first.dy >= spots.last.dy);
-    _name(canvas, size, to == null ? '도착' : '도착: $to', spots.last, below: spots.last.dy > spots.first.dy);
+    _name(canvas, size, from == null ? tr.mapStart : tr.mapStartAt(place: from!), spots.first, below: spots.first.dy >= spots.last.dy);
+    _name(canvas, size, to == null ? tr.mapEnd : tr.mapEndAt(place: to!), spots.last, below: spots.last.dy > spots.first.dy);
   }
 
   /// On a plate of its own, so the road never runs through the letters.
@@ -347,19 +356,19 @@ class _BatteryBlock extends ConsumerWidget {
       color: g.panel,
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('배터리 용량', style: sub),
+        Text(tr.batteryCapacity, style: sub),
         const SizedBox(height: 2),
         if (health.hasError && data == null)
           Problem(health.error!, onRetry: () => ref.invalidate(batteryHealthProvider))
         else if (data == null)
-          Text('불러오는 중', style: Type.section)
+          Text(tr.loading, style: Type.section)
         else if (soh == null) ...[
-          const Text('아직 측정 중입니다', style: Type.section),
+          Text(tr.batteryMeasuring, style: Type.section),
           const SizedBox(height: 4),
-          Prose('충전을 몇 번 하고 나면 새 차 때와 비교해 드립니다.', style: sub),
+          Prose(tr.batteryMeasuringBody, style: sub),
         ] else ...[
           Row(children: [
-            Expanded(child: Text('새 차 때의\n${oneDecimal(soh)}%', style: Type.section.copyWith(fontSize: 21))),
+            Expanded(child: Text(tr.batteryOfNew(n: oneDecimal(soh)), style: Type.section.copyWith(fontSize: 21))),
             if (data.trend.length > 1)
               Expanded(
                 child: Column(children: [
@@ -373,7 +382,7 @@ class _BatteryBlock extends ConsumerWidget {
               ),
           ]),
           if (data.percentile case final p?)
-            Padding(padding: const EdgeInsets.only(top: 6), child: Text('비슷한 차 100대 중 ${p.round()}대보다 좋은 상태입니다', style: sub)),
+            Padding(padding: const EdgeInsets.only(top: 6), child: Text(tr.batteryBetter(n: p.round()), style: sub)),
         ],
       ]),
     );

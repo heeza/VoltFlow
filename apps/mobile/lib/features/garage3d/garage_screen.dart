@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_scene/scene.dart' show SceneView;
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../core/config.dart';
 import '../../core/format.dart';
 import '../../core/models.dart' hide Page;
@@ -55,7 +56,7 @@ const _night = Color(0xFF070B0A);
 class _Opening extends StatelessWidget {
   const _Opening();
   @override
-  Widget build(BuildContext context) => const Center(child: Text('차고 불을 켜는 중', style: Type.section));
+  Widget build(BuildContext context) => Center(child: Text(tr.garageOpening, style: Type.section));
 }
 
 class _Garage extends ConsumerStatefulWidget {
@@ -143,13 +144,13 @@ class _GarageState extends ConsumerState<_Garage> {
         ..minutes = bay.minutesLeft(now)
         ..urgent = bay.urgentAt(now)
         ..figure = true
-        ..caption = bay.over(now) ? '옮길 시간이 지났습니다' : '과태료까지 남은 시간';
+        ..caption = bay.over(now) ? tr.bayOver : tr.bayClock;
     } else if (_view == GarageView.charging) {
       _garage
         ..minutes = null
         ..money = plan.cost?.toDouble() ?? 0
         ..figure = plan.cost != null && !plan.reached
-        ..caption = '$_target%까지 드는 금액';
+        ..caption = tr.costTo(n: _target);
     } else {
       _garage
         ..minutes = null
@@ -157,7 +158,7 @@ class _GarageState extends ConsumerState<_Garage> {
         ..figure = charges.hasValue
         ..caption = costs.charges.isEmpty
             ? costs.emptyText
-            : (spent.gasoline > spent.cost ? '휘발유였다면 ${won(spent.gasoline)}' : '${costs.month.month}월 $day일까지 충전한 금액');
+            : (spent.gasoline > spent.cost ? tr.gasolineWould(price: won(spent.gasoline)) : tr.costUntil(date: monthDay(costs.month.on(day))));
     }
 
     final whole = MediaQuery.sizeOf(context).height;
@@ -171,7 +172,7 @@ class _GarageState extends ConsumerState<_Garage> {
           top: 0,
           height: visible,
           child: Semantics(
-            label: '지하주차장에 세운 내 차. 끌면 돌아갑니다',
+            label: tr.garageSpoken,
             child: GestureDetector(
               onScaleStart: (_) => _garage.hold(),
               onScaleUpdate: (d) => _garage.drag(d.focalPointDelta.dx, d.focalPointDelta.dy, d.pointerCount > 1 ? _pinch(d.scale) : 1),
@@ -237,7 +238,7 @@ class _GarageState extends ConsumerState<_Garage> {
                           onSend: ref.watch(commandProvider) != null
                               ? null
                               : () => runCommand(context, 'charge_limit',
-                                  params: {'percent': _target}, action: '충전 한도 바꾸기', done: '차가 $_target%까지만 충전합니다.'),
+                                  params: {'percent': _target}, action: tr.limitSet, done: tr.limitDone(n: _target)),
                         ),
                       GarageView.control => ControlPane(garage: _garage, cutOff: cutOff, onChanged: () => setState(() {})),
                     },
@@ -256,12 +257,12 @@ class _GarageState extends ConsumerState<_Garage> {
             child: AnimatedOpacity(
               opacity: _hint ? 1 : 0,
               duration: const Duration(milliseconds: 400),
-              child: const Center(
+              child: Center(
                 child: DecoratedBox(
                   decoration: BoxDecoration(color: Color(0xFFEEF4F1), borderRadius: BorderRadius.all(Radius.circular(12))),
                   child: Padding(
                     padding: EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-                    child: Text('차를 끌어서 돌려 보세요', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Garage.onYellow)),
+                    child: Text(tr.garageHint, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Garage.onYellow)),
                   ),
                 ),
               ),
@@ -303,7 +304,7 @@ class _GarageState extends ConsumerState<_Garage> {
               Expanded(
                 child: Semantics(
                   button: true,
-                  label: '${vehicle.name}, 차와 설정 보기',
+                  label: tr.carAndSettings(name: vehicle.name),
                   excludeSemantics: true,
                   child: InkWell(
                     onTap: () => showGarageSheet<void>(context, (_) => const GarageSheet()),
@@ -315,17 +316,17 @@ class _GarageState extends ConsumerState<_Garage> {
                           const SizedBox(width: 4),
                           const VfIconView(VfIcon.down, size: 18),
                         ]),
-                        if (cutOff) Text('연결 멈춤', style: sub.copyWith(color: Garage.yellow, fontWeight: FontWeight.w800)),
-                        if (state?.lastSeenAt case final seen?) Text('${ago(seen, now)} 기록', style: sub),
+                        if (cutOff) Text(tr.linkStopped, style: sub.copyWith(color: Garage.yellow, fontWeight: FontWeight.w800)),
+                        if (state?.lastSeenAt case final seen?) Text(tr.recorded(ago: ago(seen, now)), style: sub),
                       ]),
                     ),
                   ),
                 ),
               ),
               switch (_view) {
-                GarageView.battery when health?.sohPercent != null => figure(oneDecimal(health!.sohPercent!), '%', '새 차 때와 비교'),
-                GarageView.charging when charging => figure(level?.toString() ?? '--', '%', '충전하는 중'),
-                _ => figure(level?.toString() ?? '--', '%', range == null ? '' : '약 ${range.round()} km'),
+                GarageView.battery when health?.sohPercent != null => figure(oneDecimal(health!.sohPercent!), '%', tr.vsNew),
+                GarageView.charging when charging => figure(level?.toString() ?? '--', '%', tr.charging),
+                _ => figure(level?.toString() ?? '--', '%', range == null ? '' : tr.aboutKm(km: range.round())),
               },
             ]),
           ),
@@ -335,7 +336,7 @@ class _GarageState extends ConsumerState<_Garage> {
   }
 
   Widget _switcher(BuildContext context) {
-    const names = {GarageView.money: '요금', GarageView.battery: '배터리', GarageView.charging: '충전', GarageView.control: '조작'};
+    final names = {GarageView.money: tr.viewMoney, GarageView.battery: tr.viewBattery, GarageView.charging: tr.viewCharging, GarageView.control: tr.viewControl};
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 20, 18, 0),
       child: MediaQuery.withClampedTextScaling(
@@ -424,25 +425,25 @@ class ControlPane extends ConsumerWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text(
           cutOff
-              ? '지금은 조작할 수 없습니다'
+              ? tr.controlCutOff
               : locked == null
-                  ? '차 상태를 기다리는 중'
-                  : (locked ? '문이 잠겨 있습니다' : '문이 열려 있습니다'),
+                  ? tr.controlWaiting
+                  : (locked ? tr.doorsLocked : tr.doorsOpen),
           style: Type.title.copyWith(fontSize: 21)),
       const SizedBox(height: 10),
       Row(spacing: 8, children: [
         if (locked ?? false)
-          button(VfIcon.unlock, '문 열기', () => send('unlock', '문 열기', '문 잠금을 풀었습니다.'), commands: const {'unlock', 'lock'})
+          button(VfIcon.unlock, tr.unlock, () => send('unlock', tr.unlock, tr.unlockDone), commands: const {'unlock', 'lock'})
         else
-          button(VfIcon.lock, '문 잠그기', () => send('lock', '문 잠그기', '문을 잠갔습니다.'), commands: const {'unlock', 'lock'}),
-        button(VfIcon.fan, inside != null && inside >= 25 ? '에어컨' : '히터', () => showGarageSheet<void>(context, (_) => const ClimateSheet()),
+          button(VfIcon.lock, tr.lock, () => send('lock', tr.lock, tr.lockDone), commands: const {'unlock', 'lock'}),
+        button(VfIcon.fan, inside != null && inside >= 25 ? tr.cool : tr.heat, () => showGarageSheet<void>(context, (_) => const ClimateSheet()),
             commands: const {'climate_on', 'climate_off', 'set_temps'}),
-        button(VfIcon.nav, '길 보내기', () => showGarageSheet<void>(context, (_) => const NavSheet())),
-        button(VfIcon.key, '키 빌려주기', () => showGarageSheet<void>(context, (_) => const TempKeySheet())),
+        button(VfIcon.nav, tr.sendRoute, () => showGarageSheet<void>(context, (_) => const NavSheet())),
+        button(VfIcon.key, tr.lendKey, () => showGarageSheet<void>(context, (_) => const TempKeySheet())),
       ]),
       const SizedBox(height: 8),
       Row(children: [
-        Expanded(child: Text('내 차 색', style: Type.body.copyWith(color: context.garage.sub))),
+        Expanded(child: Text(tr.carColour, style: Type.body.copyWith(color: context.garage.sub))),
         for (final paint in CarPaint.all)
           Semantics(
             button: true,

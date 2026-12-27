@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../l10n/l10n.dart';
 import 'api_client.dart';
 import 'format.dart';
 
@@ -33,7 +34,7 @@ class Vehicle {
   final bool virtualKeyPaired;
   final bool telemetryEnabled;
 
-  String get name => displayName ?? (modelCode == null ? '내 차' : '모델 $modelCode');
+  String get name => displayName ?? (modelCode == null ? tr.myCar : tr.modelName(code: modelCode!));
 }
 
 class VehicleState {
@@ -169,7 +170,7 @@ class Charge {
   final bool needsReview;
   final bool manual;
 
-  String get place => locationName ?? providerName ?? (type == 'AC_SLOW' ? '완속 충전' : '급속 충전');
+  String get place => locationName ?? providerName ?? (type == 'AC_SLOW' ? tr.slowCharge : tr.fastCharge);
 }
 
 /// Totals for the charging screen: a whole month from the server (Pro) or summed from the visible sessions (free).
@@ -309,7 +310,6 @@ class ChargingBay {
   static const _newsFor = Duration(hours: 6), _soon = Duration(hours: 2);
 
   int get limitHours => limitAt.difference(since).inHours;
-  String get kindName => fast ? '급속' : '완속';
   bool over(DateTime now) => !now.isBefore(limitAt);
 
   /// Whether to show the limit at all. Long after it has passed it is no news.
@@ -352,16 +352,16 @@ class LocationUse {
   final List<(DateTime, DateTime)> spans;
 
   String get title => switch (kind) {
-        'COLLECT' => '위치 받기',
-        'CHARGE_COST' => '충전 요금 계산',
-        'ALERT' => '안전 알림 확인',
-        'AUTOMATION' => '자동화 확인',
-        'WEATHER' => '차가 있는 곳의 날씨 확인',
-        _ => '앱에서 위치나 기록 보기',
+        'COLLECT' => tr.useCollect,
+        'CHARGE_COST' => tr.useCost,
+        'ALERT' => tr.useAlert,
+        'AUTOMATION' => tr.useAutomation,
+        'WEATHER' => tr.useWeather,
+        _ => tr.useView,
       };
 
   String get times => [
-        for (final (first, last) in spans) clock(first) == clock(last) ? clock(first) : '${clock(first)}부터 ${clock(last)}까지',
+        for (final (first, last) in spans) clock(first) == clock(last) ? clock(first) : tr.fromTo(from: clock(first), to: clock(last)),
       ].join('\n');
 
   /// Newest day first. The server keeps one row per hour; hours that follow each other become one span.

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../core/api_client.dart';
 import '../../core/format.dart';
 import '../../core/models.dart' hide Page;
@@ -11,25 +12,23 @@ import '../../widgets/common.dart';
 import '../location/location_screen.dart';
 import '../pro/pro_screen.dart';
 
-String _time(int hour, int minute) => '${dayPart(hour)} ${hour % 12 == 0 ? 12 : hour % 12}:${minute.toString().padLeft(2, '0')}';
-
 /// When a rule runs, in words. Rules made elsewhere can be more complex than this app writes.
 String describeTrigger(AutomationRule rule, List<Place> places) {
   switch (rule.triggerType) {
     case 'SCHEDULE':
       final match = RegExp(r'^(\d+) (\d+) \* \* (\*|1-5|0,6|6,0)$').firstMatch(rule.trigger['cron'] as String? ?? '');
-      if (match == null) return '정해 둔 시간에';
-      final days = switch (match[3]) { '*' => '매일', '1-5' => '평일', _ => '주말' };
-      return '$days ${_time(int.parse(match[2]!), int.parse(match[1]!))}';
+      if (match == null) return tr.atSetTime;
+      final time = clockOf(int.parse(match[2]!), int.parse(match[1]!));
+      return switch (match[3]) { '*' => tr.everyDay(time: time), '1-5' => tr.weekdays(time: time), _ => tr.weekends(time: time) };
     case 'GEOFENCE_ENTER' || 'GEOFENCE_EXIT':
-      final name = places.where((p) => p.id == rule.trigger['location_id']).firstOrNull?.name ?? '정해 둔 장소';
-      return rule.triggerType == 'GEOFENCE_ENTER' ? '$name에 도착하면' : '$name에서 나오면';
+      final name = places.where((p) => p.id == rule.trigger['location_id']).firstOrNull?.name ?? tr.setPlace;
+      return rule.triggerType == 'GEOFENCE_ENTER' ? tr.whenArriving(place: name) : tr.whenLeaving(place: name);
     case 'VEHICLE_EVENT':
       return switch (rule.trigger['event']) {
-        'CHARGE_STARTED' => '충전을 시작하면',
-        'CHARGE_COMPLETED' => '충전이 끝나면',
-        'DRIVE_STARTED' => '출발하면',
-        _ => '주차하면',
+        'CHARGE_STARTED' => tr.whenChargeStarts,
+        'CHARGE_COMPLETED' => tr.whenChargeEnds,
+        'DRIVE_STARTED' => tr.whenDriving,
+        _ => tr.whenParked,
       };
     default:
       return '';
@@ -38,15 +37,25 @@ String describeTrigger(AutomationRule rule, List<Place> places) {
 
 /// Ready-made jobs. Only the time is asked; everything else follows from the job.
 enum Job {
-  unplugged('충전기가 빠져 있으면 알림', '집에 있고 배터리가 50% 아래일 때 알려 드립니다.', hour: 21, minute: 0),
-  preheat('추운 평일 아침에 히터 켜기', '바깥 기온이 5° 아래일 때만 켭니다. 자는 차를 깨웁니다.', hour: 7, minute: 50),
-  homeLimit('집에 오면 80%까지만 충전', '집에 도착하면 충전 한도를 80%로 맞춥니다.');
+  unplugged(hour: 21, minute: 0),
+  preheat(hour: 7, minute: 50),
+  homeLimit();
 
-  const Job(this.title, this.detail, {this.hour, this.minute});
-  final String title;
-  final String detail;
+  const Job({this.hour, this.minute});
   final int? hour;
   final int? minute;
+
+  String get title => switch (this) {
+        Job.unplugged => tr.jobUnplugged,
+        Job.preheat => tr.jobPreheat,
+        Job.homeLimit => tr.jobHomeLimit,
+      };
+
+  String get detail => switch (this) {
+        Job.unplugged => tr.jobUnpluggedDetail,
+        Job.preheat => tr.jobPreheatDetail,
+        Job.homeLimit => tr.jobHomeLimitDetail,
+      };
 
   bool get needsHome => this != Job.preheat;
 
@@ -61,7 +70,7 @@ enum Job {
               {'field': 'soc', 'op': '<', 'value': 50},
             ],
             'actions': [
-              {'type': 'PUSH_NOTIFY', 'message': '충전기가 꽂혀 있지 않습니다. 배터리가 50% 아래입니다.'},
+              {'type': 'PUSH_NOTIFY', 'message': tr.jobUnpluggedMessage},
             ],
           },
         Job.preheat => {
@@ -96,18 +105,18 @@ class NewAutomationSheet extends ConsumerStatefulWidget {
 class _NewAutomationSheetState extends ConsumerState<NewAutomationSheet> with SheetWork {
   Future<void> _add(Job job) async {
     if (ref.read(locationConsentProvider).value?.agreed == false) {
-      return setState(() => problem = '차 위치를 기록해야 쓸 수 있습니다. 아래 버튼에서 켜 주세요.');
+      return setState(() => problem = tr.jobNeedsLocation);
     }
     TimeOfDay? at;
     if (job.hour != null) {
-      at = await showTimePicker(context: context, initialTime: TimeOfDay(hour: job.hour!, minute: job.minute!), helpText: '몇 시에 할까요?');
+      at = await showTimePicker(context: context, initialTime: TimeOfDay(hour: job.hour!, minute: job.minute!), helpText: tr.jobTime);
       if (at == null || !mounted) return;
     }
     await work(() async {
       final places = await ref.read(placesProvider.future);
       final home = places.where((p) => p.type == 'HOME').firstOrNull;
       if (job.needsHome && home == null) {
-        problem = '먼저 설정의 장소에서 집을 등록해 주세요.';
+        problem = tr.jobNeedsHome;
         return;
       }
       await ref.read(apiProvider).post('/vehicles/${ref.read(vehicleProvider)!.id}/automations', body: job.rule(at: at, homeId: home?.id));
@@ -117,10 +126,10 @@ class _NewAutomationSheetState extends ConsumerState<NewAutomationSheet> with Sh
   }
 
   @override
-  Widget build(BuildContext context) => SheetBody(title: '무엇을 해 둘까요?', children: [
+  Widget build(BuildContext context) => SheetBody(title: tr.jobAsk, children: [
         SheetProblem(problem),
         PlanLimitLink(problem),
-        const LocationOffNote('집에 있는지, 바깥이 추운지 알려면 차의 위치가 필요합니다.'),
+        LocationOffNote(tr.jobWhyLocation),
         for (final job in Job.values) InfoRow(title: job.title, detail: job.detail, onTap: busy ? null : () => _add(job)),
       ]);
 }
@@ -144,6 +153,6 @@ class _AutomationSheetState extends ConsumerState<AutomationSheet> with SheetWor
         Text(describeTrigger(widget.rule, ref.watch(placesProvider).value ?? const []), style: Type.body.copyWith(color: context.garage.sub)),
         const SizedBox(height: 20),
         SheetProblem(problem),
-        BigButton.quiet(context, '지우기', busy: busy, onPressed: _delete),
+        BigButton.quiet(context, tr.delete, busy: busy, onPressed: _delete),
       ]);
 }

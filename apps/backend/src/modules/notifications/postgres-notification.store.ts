@@ -8,7 +8,7 @@ export class PostgresNotificationStore implements NotificationStore {
   constructor(private readonly db: Pick<Pool, 'query'>) {}
   async register(user: string, device: DeviceInput) {
     const { rows } = await this.db.query<{ id: string }>(REGISTER_DEVICE_SQL,
-      [user, device.platform, device.pushToken, device.appVersion]);
+      [user, device.platform, device.pushToken, device.appVersion, device.language]);
     if (!rows.length) {
       const known = await this.db.query('SELECT 1 FROM users WHERE id = $1', [user]);
       throw known.rowCount ? pushTokenInUse() : new HttpException({ error: 'user_not_found' }, 404);
@@ -38,7 +38,7 @@ export class PostgresNotificationStore implements NotificationStore {
   }
   async devices(user: string) {
     return (await this.db.query<RegisteredDevice>(`SELECT id, user_id AS "userId", registration,
-      platform, push_token AS "pushToken" FROM user_devices WHERE user_id = $1`, [user])).rows;
+      platform, push_token AS "pushToken", language FROM user_devices WHERE user_id = $1`, [user])).rows;
   }
   async claim() { return (await this.db.query<PendingAlert>(CLAIM_ALERT_SQL)).rows[0]; }
   async finish(id: string, outcome: Outcome) {

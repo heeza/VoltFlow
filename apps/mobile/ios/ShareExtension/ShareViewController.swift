@@ -8,9 +8,9 @@ final class ShareViewController: UIViewController {
     view.backgroundColor = .clear
     Task { @MainActor in
       let text = await sharedText()
-      guard !text.isEmpty else { return say("보낼 장소를 찾지 못했습니다", "지도 앱에서 장소를 고른 뒤 다시 공유해 주세요.") }
+      guard !text.isEmpty else { return say("nothingTitle", "nothingText") }
       SharedText.leave(text)
-      if await openApp() { finish() } else { say("장소를 받았습니다", "VoltFlow를 열면 차로 보낼 수 있습니다.") }
+      if await openApp() { finish() } else { say("receivedTitle", "receivedText") }
     }
   }
 
@@ -51,9 +51,10 @@ final class ShareViewController: UIViewController {
     return false
   }
 
+  /// The names of two texts in Localizable.xcstrings.
   private func say(_ title: String, _ message: String) {
-    let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-    alert.addAction(UIAlertAction(title: "확인", style: .default) { [weak self] _ in self?.finish() })
+    let alert = UIAlertController(title: NSLocalizedString(title, comment: ""), message: NSLocalizedString(message, comment: ""), preferredStyle: .alert)
+    alert.addAction(UIAlertAction(title: NSLocalizedString("ok", comment: ""), style: .default) { [weak self] _ in self?.finish() })
     present(alert, animated: true)
   }
 

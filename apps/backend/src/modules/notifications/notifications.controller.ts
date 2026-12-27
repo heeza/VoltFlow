@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpException, Inject, Param, Post, Put } from '@nestjs/common';
 import { CurrentUserId } from '../auth/current-user.decorator';
 import { alertType, invalid, record, uuid } from '../alerts/alert-input';
+import { isLanguage } from '../common/language';
 import { EntitlementService } from '../subscriptions/entitlement.service';
 import { planLimitError } from '../subscriptions/plan-limit.error';
 import { enablesEverySafetyType } from './free-safety-alert';
@@ -25,12 +26,13 @@ export class NotificationsController {
   @Post('devices')
   register(@CurrentUserId() user: string, @Body() body: unknown) {
     const owner = uuid(user, 'user_id');
-    if (!record(body) || Object.keys(body).some(k => !['platform','pushToken','appVersion'].includes(k))) invalid('device');
-    const { platform, pushToken, appVersion } = body;
+    if (!record(body) || Object.keys(body).some(k => !['platform','pushToken','appVersion','language'].includes(k))) invalid('device');
+    const { platform, pushToken, appVersion, language } = body;
     if (platform !== 'ios' && platform !== 'android') invalid('platform');
     if (typeof pushToken !== 'string' || !/^[\x21-\x7e]{1,2048}$/.test(pushToken)) invalid('push_token');
     if (appVersion !== undefined && (typeof appVersion !== 'string' || !/^[\x20-\x7e]{1,64}$/.test(appVersion))) invalid('app_version');
-    return this.db.register(owner, { platform, pushToken, appVersion });
+    if (language !== undefined && !isLanguage(language)) invalid('language');
+    return this.db.register(owner, { platform, pushToken, appVersion, language });
   }
 
   @Delete('devices/:deviceId')

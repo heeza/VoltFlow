@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../l10n/l10n.dart';
 import 'api_client.dart';
 import 'format.dart';
 import 'models.dart' hide Page;
@@ -210,6 +211,8 @@ final unreadCountProvider = FutureProvider<int>((ref) async =>
     ((await _api(ref).get('/alerts/unread-count') as Json)['count'] as num).toInt(), retry: (_, _) => null);
 
 final alertsProvider = FutureProvider.autoDispose<m.Page<AlertItem>>((ref) async {
+  // The server writes them in the language of the request.
+  ref.watch(languageProvider);
   final id = _vehicleId(ref);
   return m.Page.fromJson(await _api(ref).get('/vehicles/$id/alerts', query: {'limit': '50'}) as Json, AlertItem.fromJson);
 }, retry: (_, _) => null);

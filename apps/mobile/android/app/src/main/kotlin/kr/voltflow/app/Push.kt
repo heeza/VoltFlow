@@ -123,7 +123,7 @@ class Push(private val activity: Activity, messenger: BinaryMessenger) : MethodC
         var current: Push? = null
 
         fun createChannel(context: Context) = context.getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(ALERTS, "차 알림", NotificationManager.IMPORTANCE_HIGH))
+            .createNotificationChannel(NotificationChannel(ALERTS, context.getString(R.string.alerts_channel), NotificationManager.IMPORTANCE_HIGH))
     }
 }
 

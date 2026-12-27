@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
+import '../l10n/l10n.dart';
 import '../core/api_client.dart';
 import '../core/providers.dart';
 import '../core/session.dart';
@@ -113,12 +114,12 @@ class DemoLinks extends UrlLauncherPlatform {
     switch (Uri.parse(url).host) {
       case 'auth.tesla.com':
         _server.connect();
-        _say('샘플 차라서 테슬라 로그인을 마친 것으로 칩니다.');
+        _say(tr.demoSignedIn);
       case 'tesla.com':
-        _say('샘플 차라서 테슬라 앱에서 승인한 것으로 칩니다.');
+        _say(tr.demoApproved);
       default:
         if (_outside case final outside?) return outside.launchUrl(url, options);
-        _say('체험판에서는 이 페이지가 열리지 않습니다.');
+        _say(tr.demoNoPage);
     }
     return true;
   }
@@ -133,7 +134,8 @@ class DemoControls extends ConsumerStatefulWidget {
 }
 
 class _DemoControlsState extends ConsumerState<DemoControls> {
-  static const _cars = {DemoCar.parked: '주차', DemoCar.charging: '충전', DemoCar.driving: '주행', DemoCar.asleep: '잠듦'};
+  static Map<DemoCar, String> get _cars =>
+      {DemoCar.parked: tr.demoParked, DemoCar.charging: tr.tabCharging, DemoCar.driving: tr.tabDrives, DemoCar.asleep: tr.demoAsleep};
 
   @override
   Widget build(BuildContext context) {
@@ -141,9 +143,9 @@ class _DemoControlsState extends ConsumerState<DemoControls> {
     // Buying Pro happens on another screen.
     ref.watch(subscriptionProvider);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const Text('샘플 차', style: Type.section),
+      Text(tr.demoCar, style: Type.section),
       const SizedBox(height: 8),
-      Prose('샘플 차의 상태를 골라 보세요. 다시 시작하면 처음으로 돌아갑니다.', style: Type.body.copyWith(color: context.garage.sub)),
+      Prose(tr.demoCarWhat, style: Type.body.copyWith(color: context.garage.sub)),
       const SizedBox(height: 14),
       SegmentedButton<DemoCar>(
         segments: [for (final e in _cars.entries) ButtonSegment(value: e.key, label: Text(e.value))],
@@ -154,10 +156,10 @@ class _DemoControlsState extends ConsumerState<DemoControls> {
       const SizedBox(height: 8),
       InfoRow(
         divider: false,
-        title: '체험이 끝난 뒤로 보기',
-        detail: '무엇이 멈추는지, Pro를 어떻게 시작하는지',
+        title: tr.demoOver,
+        detail: tr.demoOverWhat,
         trailing: Semantics(
-          label: '체험이 끝난 뒤로 보기',
+          label: tr.demoOver,
           child: Switch(
             value: server.plan == DemoPlan.over,
             onChanged: (over) {

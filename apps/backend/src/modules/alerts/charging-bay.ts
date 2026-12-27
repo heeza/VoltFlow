@@ -91,6 +91,7 @@ export function bayAlert(stay: BayStay, nowIso: string): AlertEventInput | null 
     metadata: {
       source: 'voltflow_alert_worker',
       kind: stay.kind,
+      place_name: stay.placeName,
       since: stay.since,
       limit_at: stay.limitAt,
       charge_started_at: stay.chargeStartedAt,

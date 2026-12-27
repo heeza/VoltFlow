@@ -4,6 +4,7 @@
     <application
         android:label="${appLabel}"
         android:allowBackup="false"
+        android:localeConfig="@xml/locales_config"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <!-- The 3D garage draws with Flutter GPU. -->
@@ -31,7 +32,7 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
             <!-- "공유" in TMAP, KakaoMap and Naver Map: opens the send-to-car sheet. -->
-            <intent-filter android:label="차로 길 보내기">
+            <intent-filter android:label="@string/send_to_car">
                 <action android:name="android.intent.action.SEND"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="text/plain"/>

@@ -1,15 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { HttpException } from '@nestjs/common';
 import { MAX_DEVICES_PER_USER } from './notifications-sql';
+import type { Language } from '../common/language';
 import type { PushMessage } from './push-senders';
 
 export const NOTIFICATIONS = Symbol('NOTIFICATIONS');
 export const PUSH_SENDERS = Symbol('PUSH_SENDERS');
 export type Platform = 'ios' | 'android';
-export interface DeviceInput { platform: Platform; pushToken: string; appVersion?: string }
+/** `language` is the app's language on that phone. App versions from before the languages send none and get Korean. */
+export interface DeviceInput { platform: Platform; pushToken: string; appVersion?: string; language?: Language | null }
 export interface RegisteredDevice extends DeviceInput { id: string; userId: string; registration: string }
 export interface Preferences { types: Record<string, boolean>; quietHours: { start: string; end: string } | null }
-export interface PendingAlert extends PushMessage { userId: string; type: string; severity: string }
+export interface PendingAlert extends PushMessage { userId: string; type: string; severity: string; metadata: Record<string, unknown> | null }
 export type Outcome = 'sent' | 'suppressed' | 'no_devices' | 'failed' | 'partial';
 export interface NotificationStore {
   register(user: string, device: DeviceInput): Promise<{ id: string }>;

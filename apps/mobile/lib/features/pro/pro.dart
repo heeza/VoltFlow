@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/l10n.dart';
 import '../../core/api_client.dart';
 import '../../core/messages.dart';
 import '../../core/providers.dart';
@@ -88,8 +89,8 @@ class ProController extends Notifier<ProState> {
     }
   }
 
-  static const _failed = '스토어에서 결제를 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.';
-  static const _otherAccount = '이 구독은 다른 VoltFlow 계정에서 결제했습니다. 그 계정으로 로그인해 주세요.';
+  static String get _failed => tr.proFailed;
+  static String get _otherAccount => tr.proOtherAccount;
 
   void _answer(String? notice) {
     if (!ref.mounted) return;
@@ -99,13 +100,13 @@ class ProController extends Notifier<ProState> {
   }
 
   Future<void> _receive(List<Payment> payments) async {
-    if (payments.isEmpty) return _restoring ? _answer('이 스토어 계정에서 구독을 찾지 못했습니다.') : null;
+    if (payments.isEmpty) return _restoring ? _answer(tr.proNotFound) : null;
     for (final payment in payments) {
       switch (payment.status) {
         case PaymentStatus.paid:
           await _deliver(payment);
         case PaymentStatus.pending:
-          _answer('결제 승인을 기다리고 있습니다. 승인되면 Pro가 자동으로 켜집니다.');
+          _answer(tr.proPending);
         case PaymentStatus.cancelled:
           _answer(null);
         case PaymentStatus.failed:
@@ -125,7 +126,7 @@ class ProController extends Notifier<ProState> {
     if (payment.over) {
       // Left unconfirmed, it would come back at every start and block a new purchase.
       await _confirm(store, payment);
-      return _answer('이 스토어 계정의 구독은 끝났습니다. 다시 구독할 수 있습니다.');
+      return _answer(tr.proOver);
     }
     try {
       await ref.read(apiProvider).post('/me/subscription/${store.name}', body: payment.body);
@@ -133,7 +134,7 @@ class ProController extends Notifier<ProState> {
       _synced = null;
       return _answer(error.code == 'invalid_purchase'
           ? _otherAccount
-          : '결제한 내용을 아직 확인하지 못했습니다. 돈은 다시 내지 않아도 됩니다. 앱을 다시 열면 자동으로 확인합니다.');
+          : tr.proUnverified);
     }
     await _confirm(store, payment);
     if (!ref.mounted) return;

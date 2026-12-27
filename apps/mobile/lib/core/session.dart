@@ -37,7 +37,11 @@ class SecureTokenStore implements TokenStore {
   }
 
   @override
-  Future<void> clear() => _storage.deleteAll();
+  Future<void> clear() async {
+    // The store also keeps the language and the colour picked on this phone.
+    await _storage.delete(key: 'access');
+    await _storage.delete(key: 'refresh');
+  }
 }
 
 final tokenStoreProvider = Provider<TokenStore>((_) => SecureTokenStore());

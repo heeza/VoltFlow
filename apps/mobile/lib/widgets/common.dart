@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../core/messages.dart';
 import '../core/theme.dart';
 
@@ -52,7 +53,7 @@ class BigButton extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       child: busy
-          ? SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 3, color: foreground, semanticsLabel: '$label 진행 중'))
+          ? SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 3, color: foreground, semanticsLabel: tr.working(label: label)))
           : leading == null
               ? Text(label, textAlign: TextAlign.center)
               : Row(mainAxisAlignment: MainAxisAlignment.center, children: [leading!, const SizedBox(width: 10), Flexible(child: Text(label))]),
@@ -71,9 +72,9 @@ class Loaded<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     if (value.hasValue) return builder(value.value as T);
     if (value.hasError) return Problem(value.error!, onRetry: onRetry);
-    return const Padding(
+    return Padding(
       padding: EdgeInsets.symmetric(vertical: 56),
-      child: Center(child: CircularProgressIndicator(color: Garage.green, semanticsLabel: '불러오는 중')),
+      child: Center(child: CircularProgressIndicator(color: Garage.green, semanticsLabel: tr.loading)),
     );
   }
 }
@@ -89,7 +90,7 @@ class Problem extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Prose(messageFor(error), style: Type.body),
           const SizedBox(height: 16),
-          BigButton.quiet(context, '다시 시도', onPressed: onRetry),
+          BigButton.quiet(context, tr.retry, onPressed: onRetry),
         ]),
       );
 }
@@ -167,7 +168,7 @@ Future<bool> confirm(BuildContext context, {required String title, required Stri
         const SizedBox(height: 20),
         BigButton(action, onPressed: () => Navigator.pop(context, true)),
         const SizedBox(height: 10),
-        BigButton.quiet(context, '취소', onPressed: () => Navigator.pop(context, false)),
+        BigButton.quiet(context, tr.cancel, onPressed: () => Navigator.pop(context, false)),
       ]),
     ) ??
     false;

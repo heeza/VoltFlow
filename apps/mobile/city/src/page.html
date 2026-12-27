@@ -42,7 +42,11 @@ button:focus-visible,input:focus-visible+#road{outline:3px solid #ffc91f;outline
 .main{display:block;width:100%;min-height:58px;background:#ffc91f;color:#10231c;font-size:18px;font-weight:800;border-radius:10px;letter-spacing:-.3px}
 .plain{display:block;width:100%;min-height:52px;font-size:16px;font-weight:700}
 .panel p{font-size:15px;color:#c9d6d1;line-height:1.5;margin:6px 0 20px}
-h1{font-size:clamp(38px,11vw,60px);line-height:1.12;letter-spacing:-.05em;font-weight:900;word-break:keep-all;text-wrap:balance}
+h1{font-size:clamp(38px,11vw,60px);line-height:1.12;letter-spacing:-.05em;font-weight:900;word-break:keep-all;text-wrap:balance;white-space:pre-line}
+/* Only Korean keeps its words whole between spaces; Chinese and Japanese have none, and long European words need smaller type. */
+:lang(ja) *,:lang(zh) *{word-break:normal!important}
+html:not(:lang(ko)):not(:lang(ja)):not(:lang(zh)) h1{font-size:clamp(30px,8.6vw,52px);overflow-wrap:anywhere}
+.big small:empty{display:none}
 #loading{position:fixed;inset:0;display:none;flex-direction:column;justify-content:flex-end;padding:0 24px calc(max(env(safe-area-inset-bottom),var(--safe-bottom,0px)) + 56px);background:#04070a}
 #loading p,#failed p{color:#c9d6d1;font-size:16px;line-height:1.5;margin-top:12px}
 #loading i{display:block;height:4px;background:#1c2723;margin-top:26px;overflow:hidden}
@@ -59,28 +63,28 @@ h1{font-size:clamp(38px,11vw,60px);line-height:1.12;letter-spacing:-.05em;font-w
 </style>
 </head>
 <body data-state="loading">
-<canvas id="view" aria-label="내 차가 달린 길을 다시 달리는 3D 도시"></canvas>
+<canvas id="view" data-label="view"></canvas>
 <div class="shade top"></div><div class="shade low"></div>
-<header><div id="title"></div><div id="sample" hidden>예시 주행입니다. 실제 서울 지도 위에 지어낸 기록입니다.</div></header>
-<div id="nomap" role="status" hidden>지도를 불러오지 못해 길만 보여 드립니다.</div>
+<header><div id="title"></div><div id="sample" data-say="sample" hidden></div></header>
+<div id="nomap" role="status" data-say="noMap" hidden></div>
 <footer>
   <div class="now">
     <div id="street"></div>
-    <div class="big"><span id="count">0</span><small>채</small></div>
-    <div class="what"><span>달려서 불을 켠 건물</span><span><span id="clock"></span> · <span id="km"></span></span></div>
+    <div class="big"><span id="count">0</span><small data-say="unit"></small></div>
+    <div class="what"><span data-say="lit"></span><span><span id="clock"></span> · <span id="km"></span></span></div>
   </div>
   <div class="bar">
-    <button class="icon" id="play" aria-label="재생"><svg class="go" viewBox="0 0 24 24"><path d="M6 3.5v17l15-8.500z"/></svg><svg class="pause" viewBox="0 0 24 24"><path d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg></button>
-    <div class="track"><input id="seek" type="range" min="0" max="1000" value="0" aria-label="주행 위치"><div id="road"></div></div>
-    <button class="icon" id="mute" aria-label="소리 끄기" aria-pressed="false"><svg class="on" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zm12.500 3a4 4 0 0 0-2-3.500v7a4 4 0 0 0 2-3.500zM13.500 4v2.100a6 6 0 0 1 0 11.800V20a8 8 0 0 0 0-16z"/></svg><svg class="off" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zm18.500.4-1.400-1.400-2.600 2.600L14.900 8l-1.400 1.400 2.600 2.600-2.600 2.600 1.400 1.400 2.600-2.600 2.600 2.600 1.400-1.400-2.600-2.600z"/></svg></button>
+    <button class="icon" id="play" data-label="play"><svg class="go" viewBox="0 0 24 24"><path d="M6 3.5v17l15-8.500z"/></svg><svg class="pause" viewBox="0 0 24 24"><path d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg></button>
+    <div class="track"><input id="seek" type="range" min="0" max="1000" value="0" data-label="seek"><div id="road"></div></div>
+    <button class="icon" id="mute" data-label="mute" aria-pressed="false"><svg class="on" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zm12.500 3a4 4 0 0 0-2-3.500v7a4 4 0 0 0 2-3.500zM13.500 4v2.100a6 6 0 0 1 0 11.800V20a8 8 0 0 0 0-16z"/></svg><svg class="off" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zm18.500.4-1.400-1.400-2.600 2.600L14.900 8l-1.400 1.400 2.600 2.600-2.600 2.600 1.400 1.400 2.600-2.600 2.600 2.600 1.400-1.400-2.600-2.600z"/></svg></button>
   </div>
-  <div class="credit">지도 © OpenStreetMap<span id="more"></span></div>
+  <div class="credit"><span data-say="map"></span> © OpenStreetMap<span id="more"></span></div>
 </footer>
-<section class="panel" id="ready"><h1>달린 길에만<br>불이 켜집니다</h1><p>주행을 다시 달립니다. 화면을 끌면 둘러볼 수 있습니다.</p><button class="main" id="start">달리기</button></section>
-<section class="panel" id="done"><div class="big"><span id="endcount">0</span><small>채</small></div><p>이번 주행으로 불을 켠 건물입니다. <span id="endknown"></span></p><button class="main" id="again">다시 보기</button><button class="plain" id="save">영상으로 저장</button></section>
-<section class="panel" id="saving"><p>영상을 만드는 중입니다. 출발지와 도착지 근처 350 m는 빼고 담습니다.</p><button class="plain" id="stop">그만두기</button></section>
-<div id="loading"><h1>도시를<br>짓는 중</h1><p>달린 길 주변의 건물을 하나씩 세우고 있습니다.</p><i><b id="bar"></b></i></div>
-<div id="failed"><h1>도시를 만들지 못했습니다</h1><p>인터넷 연결을 확인하고 다시 열어 주세요.</p></div>
+<section class="panel" id="ready"><h1 data-say="readyTitle"></h1><p data-say="readyText"></p><button class="main" id="start" data-say="start"></button></section>
+<section class="panel" id="done"><div class="big"><span id="endcount">0</span><small data-say="unit"></small></div><p><span data-say="done"></span> <span id="endknown"></span></p><button class="main" id="again" data-say="again"></button><button class="plain" id="save" data-say="save"></button></section>
+<section class="panel" id="saving"><p data-say="saving"></p><button class="plain" id="stop" data-say="stop"></button></section>
+<div id="loading"><h1 data-say="loadingTitle"></h1><p data-say="loadingText"></p><i><b id="bar"></b></i></div>
+<div id="failed"><h1 data-say="failedTitle"></h1><p data-say="failedText"></p></div>
 <div id="note" role="status" hidden></div>
 <!--SCRIPT-->
 </body>

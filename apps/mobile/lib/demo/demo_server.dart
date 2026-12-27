@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
+import '../l10n/l10n.dart';
 import '../core/api_client.dart';
 
 /// Before the first connection, in the 14 days, after them, or paid.
@@ -83,26 +84,26 @@ class DemoServer extends http.BaseClient {
     _preferences = {'types': <String, dynamic>{}, 'quietHours': null};
     _keys = [];
     _places = [
-      {'id': 'home', 'name': '우리 아파트', 'locationType': 'HOME', 'lat': _home.lat, 'lng': _home.lng, 'radiusMeters': 150, 'customPriceKrw': 189},
-      {'id': 'work', 'name': '판교 회사', 'locationType': 'WORK', 'lat': _work.lat, 'lng': _work.lng, 'radiusMeters': 150, 'customPriceKrw': null},
+      {'id': 'home', 'name': tr.demoHome, 'locationType': 'HOME', 'lat': _home.lat, 'lng': _home.lng, 'radiusMeters': 150, 'customPriceKrw': 189},
+      {'id': 'work', 'name': tr.demoWork, 'locationType': 'WORK', 'lat': _work.lat, 'lng': _work.lng, 'radiusMeters': 150, 'customPriceKrw': null},
     ];
     _charges = _madeUpCharges(now);
     _drives = _madeUpDrives(now);
     _alerts = [
       {
-        'id': 'a1', 'type': 'PHANTOM_DRAIN', 'severity': 'WARNING', 'title': '주차 중에 배터리가 빨리 줄었습니다', 'guide': null, 'isRead': false,
-        'body': '주차 중 4시간 동안 배터리가 3% 줄었습니다(시간당 0.8%). 감시 모드가 켜져 있습니다.',
+        'id': 'a1', 'type': 'PHANTOM_DRAIN', 'severity': 'WARNING', 'title': tr.alertDrain, 'guide': null, 'isRead': false,
+        'body': tr.demoDrainBody,
         'createdAt': _iso(now.subtract(const Duration(hours: 3))),
       },
       {
-        'id': 'a2', 'type': 'UNPLUGGED_REMINDER', 'severity': 'WARNING', 'title': '충전기가 꽂혀 있지 않습니다', 'guide': null, 'isRead': true,
-        'body': '우리 아파트에 주차 중이고 배터리가 46%입니다. 충전기를 꽂아 주세요.',
+        'id': 'a2', 'type': 'UNPLUGGED_REMINDER', 'severity': 'WARNING', 'title': tr.alertUnplugged, 'guide': null, 'isRead': true,
+        'body': tr.demoUnpluggedBody(place: tr.demoHome),
         'createdAt': _iso(now.subtract(const Duration(hours: 26))),
       },
     ];
     _rules = [
-      _rule('r1', '충전기가 빠져 있으면 알림', '0 21 * * *'),
-      _rule('r2', '추운 평일 아침에 히터 켜기', '50 7 * * 1-5'),
+      _rule('r1', tr.jobUnplugged, '0 21 * * *'),
+      _rule('r2', tr.jobPreheat, '50 7 * * 1-5'),
     ];
   }
 
@@ -129,10 +130,10 @@ class DemoServer extends http.BaseClient {
             'AC_SLOW', kwh, 189, place: 'home'));
       } else if (i % 11 == 2) {
         all.add(_charge('s$i', at.add(Duration(hours: 19, minutes: random.nextInt(50))), const Duration(minutes: 26), 'SUPERCHARGER',
-            28 + random.nextInt(80) / 10, 339, provider: '테슬라 슈퍼차저'));
+            28 + random.nextInt(80) / 10, 339, provider: tr.demoSupercharger));
       } else if (i % 17 == 3) {
         all.add(_charge('f$i', at.add(Duration(hours: 14, minutes: random.nextInt(50))), const Duration(minutes: 32), 'DC_FAST',
-            24 + random.nextInt(60) / 10, 348.4, provider: '환경부', needsReview: i == 3));
+            24 + random.nextInt(60) / 10, 348.4, provider: tr.demoMinistry, needsReview: i == 3));
       }
     }
     return all;
@@ -142,7 +143,7 @@ class DemoServer extends http.BaseClient {
           {String? place, String? provider, bool needsReview = false}) =>
       _priced({
         'chargeId': id, 'startedAt': _iso(start), 'endedAt': _iso(start.add(long)), 'chargeType': type, 'energyAddedKwh': kwh,
-        'placeId': place, 'locationName': place == null ? null : '우리 아파트', 'providerNameKo': provider,
+        'placeId': place, 'locationName': place == null ? null : tr.demoHome, 'providerNameKo': provider,
         'needsReview': needsReview, 'isManualOverride': false,
       }, price);
 
@@ -261,7 +262,7 @@ class DemoServer extends http.BaseClient {
       ('PATCH', ['charges', final id, 'tariff']) => _reprice(id, body),
       ('GET', ['vehicles']) => _ok([
           if (_connected)
-            {'id': 'car', 'displayName': '모델 Y', 'modelCode': 'modely', 'batteryCapacityKwh': 78.4, 'virtualKeyPaired': _approved, 'telemetryEnabled': _approved},
+            {'id': 'car', 'displayName': tr.modelName(code: 'Y'), 'modelCode': 'modely', 'batteryCapacityKwh': 78.4, 'virtualKeyPaired': _approved, 'telemetryEnabled': _approved},
         ]),
       (_, ['vehicles', 'car', ...final rest]) => _vehicle(method, rest, query, body),
       // Signing out, syncing, registering a phone: nothing to show for them here.
@@ -297,7 +298,7 @@ class DemoServer extends http.BaseClient {
         null => null,
         final since => {
             'kind': 'SLOW', 'since': _iso(since), 'limitAt': _iso(since.add(const Duration(hours: 14))),
-            'placeId': 'home', 'placeName': '우리 아파트',
+            'placeId': 'home', 'placeName': tr.demoHome,
             'limitApplies': _places.where((p) => p['id'] == 'home').firstOrNull?['chargingLimitApplies'] != false,
           },
       };
@@ -337,7 +338,7 @@ class DemoServer extends http.BaseClient {
   List<Json> _uses() {
     final hour = _clock().subtract(const Duration(hours: 1));
     Json use(String kind, int hoursAgo, {String? recipient}) => {
-          'kind': kind, 'vehicleId': 'car', 'vehicleName': '모델 Y', 'recipient': recipient,
+          'kind': kind, 'vehicleId': 'car', 'vehicleName': tr.modelName(code: 'Y'), 'recipient': recipient,
           'firstAt': _iso(hour.subtract(Duration(hours: hoursAgo, minutes: 20))), 'lastAt': _iso(hour.subtract(Duration(hours: hoursAgo))),
         };
     return [use('VIEW', 0), use('COLLECT', 0), use('COLLECT', 9), use('CHARGE_COST', 12), use('ALERT', 13), use('COLLECT', 22)];

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../core/format.dart';
 import '../../core/models.dart' hide Page;
 import '../../core/providers.dart';
@@ -69,7 +70,7 @@ class CarScreen extends ConsumerWidget {
           Expanded(
             child: Semantics(
               button: true,
-              label: '${vehicle.name}, 차와 설정 보기',
+              label: tr.carAndSettings(name: vehicle.name),
               excludeSemantics: true,
               child: InkWell(
                 onTap: () => showGarageSheet<void>(context, (_) => const GarageSheet()),
@@ -84,7 +85,7 @@ class CarScreen extends ConsumerWidget {
               ),
             ),
           ),
-          if (state?.lastSeenAt case final seen?) Text('${ago(seen, now)} 기록', style: sub),
+          if (state?.lastSeenAt case final seen?) Text(tr.recorded(ago: ago(seen, now)), style: sub),
         ]),
         FittedBox(
           fit: BoxFit.scaleDown,
@@ -93,7 +94,7 @@ class CarScreen extends ConsumerWidget {
             constraints: const BoxConstraints(minWidth: 342),
             child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, crossAxisAlignment: CrossAxisAlignment.end, children: [
               Semantics(
-                label: level == null ? '배터리 잔량을 아직 모릅니다' : '배터리 $level퍼센트',
+                label: level == null ? tr.levelUnknown : tr.levelSpoken(n: level),
                 excludeSemantics: true,
                 // Already far larger than any text setting asks for.
                 child: MediaQuery.withNoTextScaling(
@@ -107,7 +108,7 @@ class CarScreen extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.only(left: 12, bottom: 14),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    Text('갈 수 있는 거리', style: sub),
+                    Text(tr.range, style: sub),
                     Text('${range.round()} km', style: Type.figure.copyWith(fontSize: 26, fontWeight: FontWeight.w800)),
                   ]),
                 ),
@@ -182,22 +183,22 @@ class _Bay extends ConsumerWidget {
         physics: const NeverScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(24, 24, 4, 0),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (s == null) Text('차 상태를\n불러오는 중', style: sub),
+          if (s == null) Text(tr.carLoading, style: sub),
           if (s != null && cutOff) ...[
-            Text('연결 멈춤', style: Type.section.copyWith(fontSize: 22)),
+            Text(tr.linkStopped, style: Type.section.copyWith(fontSize: 22)),
             const SizedBox(height: 4),
-            Text(seen == null ? '받은 기록이\n없습니다' : '마지막 기록을\n보여줍니다', style: sub),
+            Text(seen == null ? tr.noRecordYet : tr.showingLast, style: sub),
           ] else if (s != null && asleep) ...[
-            Text('자는 중', style: Type.section.copyWith(fontSize: 22)),
+            Text(tr.asleep, style: Type.section.copyWith(fontSize: 22)),
             const SizedBox(height: 4),
-            Text(seen == null ? '아직 받은\n기록이\n없습니다' : '깨우지 않고\n마지막 기록을\n보여줍니다', style: sub),
+            Text(seen == null ? tr.asleepNoRecord : tr.asleepShowingLast, style: sub),
           ],
           if (s != null && !asleep && !cutOff) ...[
-            if (s.charging) fact('지금', '충전 중'),
-            if (s.driving) fact('지금', '주행 중'),
-            if (s.insideTempC != null) fact('실내', '${s.insideTempC!.round()}°'),
-            if (s.outsideTempC != null) fact('바깥', '${s.outsideTempC!.round()}°'),
-            if (s.sentryMode != null) fact('감시 모드', s.sentryMode! ? '켜짐' : '꺼짐'),
+            if (s.charging) fact(tr.now, tr.chargingNow),
+            if (s.driving) fact(tr.now, tr.drivingNow),
+            if (s.insideTempC != null) fact(tr.inside, '${s.insideTempC!.round()}°'),
+            if (s.outsideTempC != null) fact(tr.outside, '${s.outsideTempC!.round()}°'),
+            if (s.sentryMode != null) fact(tr.sentry, s.sentryMode! ? tr.on : tr.off),
           ],
         ]),
       ),
@@ -258,24 +259,24 @@ class CarButtons extends ConsumerWidget {
       return MediaQuery.withClampedTextScaling(
         maxScaleFactor: 1.2,
         child: Stack(children: [
-          part(const Rect.fromLTRB(62, 34, 178, 124), 'frunk', label: '앞 트렁크', hint: '열기', color: onBody, onTap: () async {
+          part(const Rect.fromLTRB(62, 34, 178, 124), 'frunk', label: tr.frunk, hint: tr.open, color: onBody, onTap: () async {
             // The car cannot close it again by itself.
             final sure = await confirm(context,
-                title: '앞 트렁크를 열까요?', body: '앞 트렁크는 앱으로 닫을 수 없습니다. 열고 나면 차에서 직접 눌러 닫아야 합니다.', action: '앞 트렁크 열기');
+                title: tr.frunkAsk, body: tr.frunkBody, action: tr.frunkOpen);
             if (sure && context.mounted) {
-              await runCommand(context, 'frunk', action: '앞 트렁크 열기', done: '앞 트렁크를 열었습니다.');
+              await runCommand(context, 'frunk', action: tr.frunkOpen, done: tr.frunkDone);
             }
           }),
           part(const Rect.fromLTRB(76, 210, 164, 364), lock,
               icon: isLocked ? VfIcon.lock : VfIcon.unlock,
-              label: locked == null ? '문 잠그기' : (isLocked ? '잠겨 있음' : '열려 있음'),
-              hint: locked == null ? null : (isLocked ? '눌러서 열기' : '눌러서 잠그기'),
+              label: locked == null ? tr.lock : (isLocked ? tr.locked : tr.unlocked),
+              hint: locked == null ? null : (isLocked ? tr.tapToUnlock : tr.tapToLock),
               color: const Color(0xFFFFFFFF),
               onTap: () => isLocked
-                  ? runCommand(context, 'unlock', action: '문 열기', done: '문 잠금을 풀었습니다.')
-                  : runCommand(context, 'lock', action: '문 잠그기', done: '문을 잠갔습니다.')),
+                  ? runCommand(context, 'unlock', action: tr.unlock, done: tr.unlockDone)
+                  : runCommand(context, 'lock', action: tr.lock, done: tr.lockDone)),
           part(const Rect.fromLTRB(66, 424, 174, 480), 'trunk',
-              label: '트렁크 여닫기', color: onBody, onTap: () => runCommand(context, 'trunk', action: '트렁크 여닫기', done: '트렁크를 작동했습니다.')),
+              label: tr.trunkMove, color: onBody, onTap: () => runCommand(context, 'trunk', action: tr.trunkMove, done: tr.trunkDone)),
         ]),
       );
     });
@@ -303,12 +304,12 @@ class CarNotice extends ConsumerWidget {
 
   /// Null when there is nothing to do.
   static String? textFor(Vehicle vehicle, Subscription? subscription, DateTime now, [ChargingBay? bay]) {
-    if (subscription != null && subscription.cutOff) return '테슬라 연결이 멈췄습니다. Pro를 시작하면 다시 연결됩니다';
-    if (!vehicle.virtualKeyPaired) return '차를 조작하려면 테슬라 앱에서 승인이 필요합니다';
+    if (subscription != null && subscription.cutOff) return tr.noticeCutOff;
+    if (!vehicle.virtualKeyPaired) return tr.noticeApprove;
     if (_bayText(bay, now) case final text?) return text;
     if (subscription != null && subscription.trial) {
       final days = subscription.trialDaysLeft(now);
-      if (days <= _remindAt) return '무료 체험이 $days일 남았습니다';
+      if (days <= _remindAt) return tr.noticeTrial(n: days);
     }
     return null;
   }
@@ -316,8 +317,8 @@ class CarNotice extends ConsumerWidget {
   static String? _bayText(ChargingBay? bay, DateTime now) => bay == null || !bay.urgentAt(now)
       ? null
       : bay.over(now)
-          ? '충전 구역 제한 시간이 지났습니다. 차를 옮기세요'
-          : '${bay.deadline(now)}까지 차를 옮기세요. 넘기면 과태료 대상입니다';
+          ? tr.bayNoticeOver
+          : tr.bayNoticeBy(time: bay.deadline(now));
 
   Widget _row(BuildContext context, String text, VoidCallback onTap) => Material(
         color: context.garage.panel,
@@ -366,9 +367,9 @@ class _Actions extends ConsumerWidget {
     return Material(
       color: g.wall,
       child: Row(children: [
-        action(VfIcon.fan, climateBusy ? busy.text : (inside != null && inside >= 25 ? '에어컨 켜기' : '히터 켜기'), (_) => const ClimateSheet()),
-        action(VfIcon.nav, '길 보내기', (_) => const NavSheet()),
-        action(VfIcon.key, '키 빌려주기', (_) => const TempKeySheet()),
+        action(VfIcon.fan, climateBusy ? busy.text : (inside != null && inside >= 25 ? tr.coolOn : tr.heatOn), (_) => const ClimateSheet()),
+        action(VfIcon.nav, tr.sendRoute, (_) => const NavSheet()),
+        action(VfIcon.key, tr.lendKey, (_) => const TempKeySheet()),
       ]),
     );
   }

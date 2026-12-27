@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../core/providers.dart';
 import '../../widgets/common.dart';
 import '../../widgets/icons.dart';
@@ -13,7 +14,7 @@ class GarageSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final current = ref.watch(vehicleProvider);
-    return SheetBody(title: '내 차', children: [
+    return SheetBody(title: tr.myCar, children: [
       for (final vehicle in ref.watch(vehiclesProvider).value ?? const [])
         InfoRow(
           title: vehicle.name,
@@ -24,8 +25,8 @@ class GarageSheet extends ConsumerWidget {
           },
         ),
       InfoRow(
-        title: '설정',
-        detail: '알림, 장소, 테슬라 연결, 계정',
+        title: tr.settings,
+        detail: tr.settingsWhat,
         trailing: const VfIconView(VfIcon.next, size: 20),
         onTap: () {
           final navigator = Navigator.of(context)..pop();

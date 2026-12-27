@@ -6,6 +6,8 @@ import 'package:flutter/painting.dart';
 import 'package:flutter_scene/gpu.dart' show SamplerAddressMode;
 import 'package:flutter_scene/scene.dart';
 
+import '../../l10n/l10n.dart';
+
 /// Everything painted on the garage, drawn here instead of shipped as pictures: lettering, stripes, scuffs, soft light.
 class GarageArt {
   GarageArt._(List<Texture2D> t)
@@ -20,12 +22,12 @@ class GarageArt {
         _picture(512, 512, _scuffs, content: TextureContent.data, sampling: const TextureSampling()),
         _picture(1024, 256, (canvas) {
           _text(canvas, 'B2', const Offset(180, 128), 190, FontWeight.w900);
-          _text(canvas, '전기차 충전 구역', const Offset(640, 134), 92, FontWeight.w800);
+          _text(canvas, tr.floorSign, const Offset(640, 134), 92, FontWeight.w800);
         }),
         _picture(1040, 220, _plate),
         _picture(170, 256 * 11, _digitStrip),
         _picture(106, 256, (canvas) => _text(canvas, ',', const Offset(53, 118), 250, FontWeight.w900)),
-        _picture(208, 256, (canvas) => _text(canvas, '원', const Offset(104, 140), 190, FontWeight.w900)),
+        _picture(208, 256, (canvas) => _text(canvas, tr.wonSign, const Offset(104, 140), 190, FontWeight.w900)),
         _picture(256, 32, (canvas) => _stripes(canvas, 256, 32, 32)),
         _picture(256, 390, (canvas) => _stripes(canvas, 256, 390, 72)),
         Future.value(Texture2D.fromPixels(

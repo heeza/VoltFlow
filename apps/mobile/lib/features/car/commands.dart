@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../core/api_client.dart';
 import '../../core/messages.dart';
 import '../../core/models.dart' hide Page;
@@ -13,7 +14,7 @@ class RunningCommand {
   const RunningCommand(this.name, {this.waking = false});
   final String name;
   final bool waking;
-  String get text => waking ? '깨우는 중' : '보내는 중';
+  String get text => waking ? tr.waking : tr.sending;
 }
 
 class CommandRunner extends Notifier<RunningCommand?> {
@@ -63,7 +64,7 @@ Future<bool> runCommandIn(BuildContext context, ProviderContainer ref, String co
     return false;
   }
   Future<bool> askToWake() => confirm(context,
-      title: '차를 깨울까요?', body: '차가 자고 있습니다. 깨우면 배터리를 조금 쓰고, 깨어나는 데 1분쯤 걸릴 수 있습니다.', action: '깨워서 $action');
+      title: tr.wakeAsk, body: tr.wakeBody, action: tr.wakeAnd(action: action));
   try {
     var wake = false;
     // Right after an answered command the live state may still say asleep.
@@ -82,7 +83,7 @@ Future<bool> runCommandIn(BuildContext context, ProviderContainer ref, String co
     return result.done;
   } on ApiError catch (error) {
     if (context.mounted) {
-      showMessage(context, error.code == 'offline' ? '연결이 끊겨 실행됐는지 확인하지 못했습니다. 차를 직접 확인해 주세요.' : messageFor(error));
+      showMessage(context, error.code == 'offline' ? tr.cmdOffline : messageFor(error));
     }
     return false;
   }

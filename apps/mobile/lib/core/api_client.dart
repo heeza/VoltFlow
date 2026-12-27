@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../l10n/l10n.dart';
+
 /// What went wrong, as the server's stable `error` code. [messageFor] in messages.dart turns it into a sentence.
 class ApiError implements Exception {
   const ApiError(this.code, {this.status, this.feature});
@@ -143,6 +145,7 @@ class ApiClient {
 
   Future<http.Response> _dispatch(String method, Uri uri, {Object? body, String? token, Duration timeout = _timeout}) async {
     final request = http.Request(method, uri);
+    request.headers['Accept-Language'] = languageTag;
     if (token != null) request.headers['Authorization'] = 'Bearer $token';
     if (body != null) {
       request.headers['Content-Type'] = 'application/json; charset=utf-8';

@@ -15,7 +15,7 @@ WITH next AS (
 )
 SELECT e.id, e.vehicle_id AS "vehicleId", a.user_id AS "userId", e.alert_type AS type,
        COALESCE(d.severity, e.severity) AS severity, ${ALERT_TITLE} AS title,
-       COALESCE(d.guide_ko, ${ALERT_BODY}) AS body
+       COALESCE(d.guide_ko, ${ALERT_BODY}) AS body, e.metadata
 FROM claimed e JOIN vehicles v ON v.id = e.vehicle_id JOIN tesla_accounts a ON a.id = v.tesla_account_id
 ${DICTIONARY_JOIN}`;
 
@@ -28,10 +28,11 @@ export const MAX_DEVICES_PER_USER = 10;
  * may belong to a new user and the token moves. No row back = refused, or the user is gone.
  */
 export const REGISTER_DEVICE_SQL = `
-INSERT INTO user_devices (user_id, platform, push_token, app_version)
-SELECT id,$2,$3,$4 FROM users WHERE id = $1 FOR KEY SHARE
+INSERT INTO user_devices (user_id, platform, push_token, app_version, language)
+SELECT id,$2,$3,$4,$5 FROM users WHERE id = $1 FOR KEY SHARE
 ON CONFLICT (push_token) DO UPDATE SET user_id = EXCLUDED.user_id, platform = EXCLUDED.platform,
-  app_version = EXCLUDED.app_version, registration = uuid_generate_v4(), registered_at = clock_timestamp()
+  app_version = EXCLUDED.app_version, language = EXCLUDED.language,
+  registration = uuid_generate_v4(), registered_at = clock_timestamp()
 WHERE user_devices.user_id = EXCLUDED.user_id OR NOT EXISTS (
   SELECT 1 FROM user_refresh_families f JOIN user_refresh_tokens t ON t.family_id = f.id
   WHERE f.user_id = user_devices.user_id AND f.revoked_at IS NULL

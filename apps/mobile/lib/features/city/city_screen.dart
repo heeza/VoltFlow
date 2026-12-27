@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../../l10n/l10n.dart';
 import '../../core/api_client.dart';
 import '../../core/messages.dart';
 import '../../core/models.dart';
@@ -73,7 +74,11 @@ class _CityScreenState extends ConsumerState<CityScreen> {
 
   Future<void> _hear(String text) async {
     final message = jsonDecode(text) as Json;
-    if (message['ready'] == true) return _open();
+    if (message['ready'] == true) {
+      // Before the drive is loaded: the page waits with words of its own.
+      await _page.runJavaScript('city.speak(${jsonEncode(languageTag)})');
+      return _open();
+    }
     if (message['film'] case final String piece) {
       _film.add(base64Decode(piece));
       if (message['last'] == true) await _share(message['name'] as String);
@@ -112,7 +117,7 @@ class _CityScreenState extends ConsumerState<CityScreen> {
     try {
       await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: name.endsWith('mp4') ? 'video/mp4' : 'video/webm')]));
     } on Exception {
-      if (mounted) showMessage(context, '영상을 내보내지 못했습니다.');
+      if (mounted) showMessage(context, tr.filmFailed);
     }
   }
 

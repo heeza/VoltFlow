@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../core/format.dart';
 import '../../core/models.dart' hide Page;
 import '../../core/providers.dart';
@@ -32,9 +33,9 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> with SheetWork {
 
   Future<void> _save() async {
     final price = double.tryParse(_price.text.trim());
-    if (price == null || price < 1 || price > 2000) return setState(() => problem = '1 kWh 요금을 1원에서 2,000원 사이로 넣어 주세요.');
+    if (price == null || price < 1 || price > 2000) return setState(() => problem = tr.needPrice);
     final name = _place.text.trim();
-    if (_remember && name.isEmpty) return setState(() => problem = '이 장소의 이름을 넣어 주세요.');
+    if (_remember && name.isEmpty) return setState(() => problem = tr.needThisPlaceName);
     await work(() async {
       await ref.read(apiProvider).patch('/charges/${widget.charge.id}/tariff', {
         'unitPriceKrw': price,
@@ -52,16 +53,16 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> with SheetWork {
     final now = ref.watch(clockProvider)();
     final sub = Type.body.copyWith(color: context.garage.sub);
     return SheetBody(title: c.place, children: [
-      Text('${dayAndClock(c.startedAt, now)}부터${c.endedAt == null ? '' : ' ${clock(c.endedAt!)}까지'}', style: sub),
+      Text(c.endedAt == null ? tr.since(from: dayAndClock(c.startedAt, now)) : tr.fromTo(from: dayAndClock(c.startedAt, now), to: clock(c.endedAt!)), style: sub),
       const SizedBox(height: 12),
-      InfoRow(title: '충전한 양', value: c.energyKwh == null ? '모름' : '${oneDecimal(c.energyKwh!)} kWh'),
-      InfoRow(title: '1 kWh 요금', value: c.unitPriceKrw == null ? '모름' : '${oneDecimal(c.unitPriceKrw!)}원', valueDetail: c.manual ? '직접 고친 요금' : null),
-      InfoRow(title: '낸 돈', value: c.costKrw == null ? '계산 중' : won(c.costKrw!)),
+      InfoRow(title: tr.charged, value: c.energyKwh == null ? tr.unknown : '${oneDecimal(c.energyKwh!)} kWh'),
+      InfoRow(title: tr.priceRow, value: c.unitPriceKrw == null ? tr.unknown : tr.won(amount: oneDecimal(c.unitPriceKrw!)), valueDetail: c.manual ? tr.priceTyped : null),
+      InfoRow(title: tr.paid, value: c.costKrw == null ? tr.settling : won(c.costKrw!)),
       if (c.needsReview && !_editing)
-        Padding(padding: const EdgeInsets.only(top: 6), child: Prose('충전소 요금을 찾지 못해 평균 요금으로 계산했습니다. 실제 요금을 넣어 주세요.', style: sub)),
+        Padding(padding: const EdgeInsets.only(top: 6), child: Prose(tr.priceGuessed, style: sub)),
       const SizedBox(height: 16),
       if (!_editing)
-        BigButton('요금 고치기', onPressed: () => setState(() => _editing = true))
+        BigButton(tr.priceFix, onPressed: () => setState(() => _editing = true))
       else ...[
         TextField(
           controller: _price,
@@ -69,19 +70,19 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> with SheetWork {
           style: Type.body,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d.]'))],
-          decoration: const InputDecoration(hintText: '1 kWh에 얼마였나요?', suffixText: '원'),
+          decoration: InputDecoration(hintText: tr.priceAsk, suffixText: tr.wonSign),
         ),
         InfoRow(
           divider: false,
-          title: '이 장소에서는 항상 이 요금으로',
+          title: tr.priceAlwaysHere,
           trailing: Switch(value: _remember, onChanged: (v) => setState(() => _remember = v)),
         ),
         if (_remember) ...[
-          TextField(controller: _place, maxLength: 40, style: Type.body, decoration: const InputDecoration(hintText: '장소 이름 (예: 우리 아파트)', counterText: '')),
+          TextField(controller: _place, maxLength: 40, style: Type.body, decoration: InputDecoration(hintText: tr.placeNameHint, counterText: '')),
           const SizedBox(height: 14),
         ],
         SheetProblem(problem),
-        BigButton('이 요금으로 다시 계산하기', busy: busy, onPressed: _save),
+        BigButton(tr.priceRedo, busy: busy, onPressed: _save),
       ],
     ]);
   }

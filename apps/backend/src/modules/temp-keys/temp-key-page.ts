@@ -1,11 +1,13 @@
 import { createHash } from 'crypto';
+import { LANGUAGES, type Language } from '../common/language';
 import { TEMP_KEY_CAR_SVG } from './temp-key-car';
 import { TEMP_KEY_FONT_WOFF2 } from './temp-key-font';
+import { TEMP_KEY_WORDS } from './temp-key-words';
 import { WAKING_TEMP_KEY_SCOPES } from './temp-keys.repository';
 
 /**
  * The page behind a shared temporary key link (`/k/<token>`). It holds no key data: the script reads the
- * token from its own address and calls the public API, so the same HTML is served for every link and a
+ * token from its own address and calls the public API, so the same HTML is served for every link in one language and a
  * messenger's link preview learns nothing about the car.
  */
 const STYLE = `
@@ -23,6 +25,10 @@ const STYLE = `
   :root { --floor: #121b18; --panel: #24302c; --line: #c3ceca; --ink: #eef4f1; --sub: #9db0a8; --bad: #ff8a78; }
 }
 * { box-sizing: border-box; margin: 0; }
+/* Only Korean keeps its words whole between spaces. Long European words need smaller buttons. */
+:lang(ja), :lang(zh) { word-break: normal; }
+html:not(:lang(ko)):not(:lang(ja)):not(:lang(zh)) #keys button { font-size: 14px; hyphens: auto; }
+html:not(:lang(ko)):not(:lang(ja)):not(:lang(zh)) h1 { font-size: 38px; }
 [hidden] { display: none !important; }
 body {
   min-height: 100dvh; background: var(--floor); color: var(--ink); line-height: 1.45; font-weight: 600; font-size: 15px;
@@ -92,24 +98,24 @@ footer { margin-top: auto; padding-top: 8px; font-size: 13px; text-align: center
 const SCRIPT = `
 (function () {
   'use strict';
+  var words = JSON.parse(document.getElementById('words').textContent), language = document.documentElement.lang;
   var api = '/api/v1/public/temp-keys/' + encodeURIComponent(location.pathname.split('/')[2] || '');
   var COMMANDS = [
-    { id: 'unlock', label: '문 열기', done: '문 잠금을 풀었습니다.', onCar: true },
-    { id: 'lock', label: '문 잠그기', done: '문을 잠갔습니다.', onCar: true },
-    { id: 'trunk', label: '트렁크 여닫기', done: '트렁크를 작동했습니다.', onCar: true },
-    { id: 'frunk', label: '앞 트렁크 열기', done: '앞 트렁크를 열었습니다.', onCar: true },
-    { id: 'flash_lights', label: '라이트 깜빡이기', done: '라이트를 깜빡였습니다.' },
-    { id: 'honk', label: '경적 울리기', done: '경적을 울렸습니다.' }
+    { id: 'unlock', label: words.unlock, done: words.unlocked, onCar: true },
+    { id: 'lock', label: words.lock, done: words.locked, onCar: true },
+    { id: 'trunk', label: words.trunk, done: words.trunkDone, onCar: true },
+    { id: 'frunk', label: words.frunk, done: words.frunkDone, onCar: true },
+    { id: 'flash_lights', label: words.flash, done: words.flashed },
+    { id: 'honk', label: words.honk, done: words.honked }
   ];
   // Same set as WAKING_TEMP_KEY_SCOPES: honking and flashing never wake the car.
   var WAKING = ${JSON.stringify(Object.fromEntries([...WAKING_TEMP_KEY_SCOPES].map((scope) => [scope, true])))};
-  var ASK_OWNER = '지금은 이 키로 차를 조작할 수 없습니다. 키를 보낸 분에게 알려 주세요.';
   var FAILURES = {
-    vehicle_asleep: '차가 절전 중이라 실행되지 않았습니다. 잠시 후 다시 눌러 주세요.',
-    vehicle_wake_failed: '차가 응답하지 않습니다. 잠시 후 다시 눌러 주세요.',
-    tesla_rejected: '차가 요청을 거절했습니다. 차 상태를 확인하고 다시 눌러 주세요.',
-    tesla_request_failed: '실행됐는지 확인하지 못했습니다. 차를 직접 확인해 주세요.',
-    live_tesla_api_disabled: ASK_OWNER, vehicle_ref_not_stored: ASK_OWNER, tesla_token_expired: ASK_OWNER
+    vehicle_asleep: words.asleep,
+    vehicle_wake_failed: words.silent,
+    tesla_rejected: words.rejected,
+    tesla_request_failed: words.unknown,
+    live_tesla_api_disabled: words.askOwner, vehicle_ref_not_stored: words.askOwner, tesla_token_expired: words.askOwner
   };
   var $ = function (id) { return document.getElementById(id); };
   var expiresAt = 0, timer = 0, busy = false, canWake = false;
@@ -128,7 +134,7 @@ const SCRIPT = `
     show('closed');
   }
   function ended() {
-    close('사용할 수 없는 키입니다', '기간이 끝났거나 회수된 키입니다. 계속 필요하면 키를 보낸 분에게 새 링크를 요청하세요.', false);
+    close(words.endedTitle, words.endedText, false);
   }
   function say(text, kind) {
     $('status').textContent = text;
@@ -136,22 +142,25 @@ const SCRIPT = `
     $('status').scrollIntoView({ block: 'nearest' }); // Short screens: the answer is below the car.
   }
 
+  function amount(number, unit) {
+    return new Intl.NumberFormat(language, { style: 'unit', unit: unit, unitDisplay: 'short' }).format(number);
+  }
   function tick() {
     var left = Math.ceil((expiresAt - Date.now()) / 60000);
     if (left <= 0) { if (!busy) ended(); return; }
     var days = Math.floor(left / 1440), hours = Math.floor(left % 1440 / 60), minutes = left % 60;
     var parts = [];
-    if (days) parts.push(days + '일');
-    if (hours) parts.push(hours + '시간');
-    if (minutes && !days) parts.push(minutes + '분');
-    var until = new Date(expiresAt).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-    $('left').textContent = parts.join(' ') + ' 남음';
-    $('expiry').textContent = until + '까지 쓸 수 있습니다';
+    if (days) parts.push(amount(days, 'day'));
+    if (hours) parts.push(amount(hours, 'hour'));
+    if (minutes && !days) parts.push(amount(minutes, 'minute'));
+    var until = new Date(expiresAt).toLocaleString(language, { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    $('left').textContent = words.left.replace('{time}', parts.join(' '));
+    $('expiry').textContent = words.until.replace('{time}', until);
   }
 
   function render(key) {
-    $('car').textContent = key.vehicle_display_name || '테슬라 차량';
-    $('label').textContent = key.label || '임시 키';
+    $('car').textContent = key.vehicle_display_name || words.car;
+    $('label').textContent = key.label || words.key;
     var allowed = COMMANDS.filter(function (command) { return key.scopes.indexOf(command.id) !== -1; });
     canWake = allowed.some(function (command) { return WAKING[command.id]; });
     $('keys').textContent = '';
@@ -175,11 +184,11 @@ const SCRIPT = `
     show('loading');
     fetch(api, { cache: 'no-store' }).then(function (response) {
       if (response.status === 404) return ended();
-      if (response.status === 429) return close('잠시 기다려 주세요', '요청이 많습니다. 1분 뒤에 다시 시도해 주세요.', true);
+      if (response.status === 429) return close(words.waitTitle, words.waitText, true);
       if (!response.ok) throw new Error();
       return response.json().then(render);
     }).catch(function () {
-      close('키를 불러오지 못했습니다', '인터넷 연결을 확인하고 다시 시도해 주세요.', true);
+      close(words.failedTitle, words.failedText, true);
     });
   }
 
@@ -190,26 +199,26 @@ const SCRIPT = `
     $('bay').classList.remove('done');
     buttons.forEach(function (item) { item.disabled = true; });
     button.classList.add('busy');
-    say('차에 보내는 중입니다.');
-    var slow = setTimeout(function () { say('아직 보내는 중입니다. 차가 절전 중이면 조금 더 걸립니다.'); }, 4000);
+    say(words.sending);
+    var slow = setTimeout(function () { say(words.slow); }, 4000);
     fetch(api + '/command', {
       method: 'POST', cache: 'no-store',
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ command: command.id })
     }).then(function (response) {
       if (response.status === 404) return ended();
-      if (response.status === 429) return say('너무 자주 눌렀습니다. 1분 뒤에 다시 눌러 주세요.', 'bad');
-      if (!response.ok) return say(ASK_OWNER, 'bad');
+      if (response.status === 429) return say(words.tooOften, 'bad');
+      if (!response.ok) return say(words.askOwner, 'bad');
       return response.json().then(function (result) {
         if (result.accepted) {
           say(command.done);
           $('bay').classList.add('done');
         }
         else if (result.reason === 'vehicle_asleep' && canWake && !WAKING[command.id]) {
-          say('차가 절전 중이라 실행되지 않았습니다. 문이나 트렁크를 먼저 조작하면 차가 깨어납니다.', 'bad');
+          say(words.wakeFirst, 'bad');
         } else say(FAILURES[result.reason] || FAILURES.tesla_rejected, 'bad');
       });
     }).catch(function () {
-      say('연결이 끊겨 실행됐는지 확인하지 못했습니다. 차를 직접 확인해 주세요.', 'bad');
+      say(words.lost, 'bad');
     }).then(function () {
       clearTimeout(slow);
       busy = false;
@@ -224,21 +233,23 @@ const SCRIPT = `
 })();
 `;
 
-export const TEMP_KEY_PAGE_HTML = `<!DOCTYPE html>
-<html lang="ko">
+function page(language: Language): string {
+  const words = TEMP_KEY_WORDS[language];
+  return `<!DOCTYPE html>
+<html lang="${language}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="format-detection" content="telephone=no">
-<meta property="og:title" content="VoltFlow 임시 키">
-<meta property="og:description" content="링크를 열면 허용된 기능을 쓸 수 있습니다. 다른 사람에게 전달하지 마세요.">
-<title>VoltFlow 임시 키</title>
+<meta property="og:title" content="${words.title}">
+<meta property="og:description" content="${words.description}">
+<title>${words.title}</title>
 <style>${STYLE}</style>
 </head>
 <body>
 <main>
-<p id="loading" role="status">키를 확인하는 중입니다.</p>
+<p id="loading" role="status">${words.loading}</p>
 <section id="key" hidden>
 <p id="who"><strong id="car"></strong> <span id="label"></span></p>
 <h1 id="left"></h1>
@@ -247,7 +258,7 @@ export const TEMP_KEY_PAGE_HTML = `<!DOCTYPE html>
 <section id="closed" hidden>
 <h1 id="closed-title"></h1>
 <p id="closed-text"></p>
-<button id="retry" type="button">다시 시도</button>
+<button id="retry" type="button">${words.retry}</button>
 </section>
 <div id="bay" class="dark">
 <div class="stop left"></div><div class="stop right"></div>
@@ -258,12 +269,17 @@ ${TEMP_KEY_CAR_SVG}
 <div id="more"></div>
 <p id="status" role="status"></p>
 </section>
-<noscript>이 키를 쓰려면 브라우저에서 JavaScript를 켜 주세요.</noscript>
-<footer>이 링크가 곧 차 키입니다. 다른 사람에게 전달하지 마세요. 사용 기록은 차 주인에게 보입니다. <a href="/privacy">개인정보 처리방침</a></footer>
+<noscript>${words.noscript}</noscript>
+<footer>${words.footer} <a href="/privacy">${words.privacy}</a></footer>
 </main>
+<script type="application/json" id="words">${JSON.stringify(words)}</script>
 <script>${SCRIPT}</script>
 </body>
 </html>`;
+}
+
+/** The page in each language. The words are data for the script, so one policy covers every page. */
+export const TEMP_KEY_PAGES = Object.fromEntries(LANGUAGES.map((language) => [language, page(language)])) as Record<Language, string>;
 
 const hash = (source: string) => `'sha256-${createHash('sha256').update(source).digest('base64')}'`;
 

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../l10n/l10n.dart';
 import '../../core/api_client.dart';
 import '../../core/format.dart';
 import '../../core/messages.dart';
@@ -42,7 +43,7 @@ class _ClimateSheetState extends ConsumerState<ClimateSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => SheetBody(title: '실내 온도', children: [
+  Widget build(BuildContext context) => SheetBody(title: tr.cabinTemp, children: [
         Center(child: Text(_degrees(_target), style: Type.won)),
         Slider(
           value: _target,
@@ -52,13 +53,13 @@ class _ClimateSheetState extends ConsumerState<ClimateSheet> {
           activeColor: Garage.green,
           inactiveColor: context.garage.track,
           label: _degrees(_target),
-          semanticFormatterCallback: (v) => '$v도',
+          semanticFormatterCallback: (v) => tr.degreesSpoken(n: v),
           onChanged: (v) => setState(() => _target = v),
         ),
         const SizedBox(height: 12),
-        BigButton('이 온도로 켜기', onPressed: _start),
+        BigButton(tr.climateOnAt, onPressed: _start),
         const SizedBox(height: 10),
-        BigButton.quiet(context, '끄기', onPressed: _stop),
+        BigButton.quiet(context, tr.turnOff, onPressed: _stop),
       ]);
 }
 
@@ -69,14 +70,14 @@ class _Climate {
 
   Future<void> start(double target) async {
     if (!context.mounted) return;
-    final on = await runCommandIn(context, container, 'climate_on', action: '켜기', done: null);
+    final on = await runCommandIn(context, container, 'climate_on', action: tr.turnOn, done: null);
     if (!on || !context.mounted) return;
     await runCommandIn(context, container, 'set_temps',
-        params: {'driver_temp': target, 'passenger_temp': target}, action: '온도 맞추기', done: '실내 온도를 ${_degrees(target)}로 맞춥니다.', justAnswered: true);
+        params: {'driver_temp': target, 'passenger_temp': target}, action: tr.climateSet, done: tr.climateSetDone(temp: _degrees(target)), justAnswered: true);
   }
 
   Future<void> stop() async {
-    if (context.mounted) await runCommandIn(context, container, 'climate_off', action: '끄기', done: '공조를 껐습니다.');
+    if (context.mounted) await runCommandIn(context, container, 'climate_off', action: tr.turnOff, done: tr.climateOffDone);
   }
 }
 
@@ -117,7 +118,7 @@ class _NavSheetState extends ConsumerState<NavSheet> with SheetWork {
   }
 
   Future<void> _find() async {
-    if (_text.text.trim().isEmpty) return setState(() => problem = '지도 앱에서 공유한 글이나 링크를 넣어 주세요.');
+    if (_text.text.trim().isEmpty) return setState(() => problem = tr.navNeedText);
     await work(() async => _found = await _share(dryRun: true));
   }
 
@@ -135,32 +136,32 @@ class _NavSheetState extends ConsumerState<NavSheet> with SheetWork {
     final sub = Type.body.copyWith(color: context.garage.sub);
     final found = _found;
     if (_sent) {
-      return SheetBody(title: '차로 보냈습니다', children: [
-        Prose('차에 타면 내비게이션에 목적지가 떠 있습니다.', style: sub),
+      return SheetBody(title: tr.navSent, children: [
+        Prose(tr.navSentBody, style: sub),
         const SizedBox(height: 20),
-        BigButton('닫기', onPressed: () => Navigator.pop(context)),
+        BigButton(tr.close, onPressed: () => Navigator.pop(context)),
       ]);
     }
     if (found != null) {
-      return SheetBody(title: found.name ?? '지도에서 고른 위치', children: [
+      return SheetBody(title: found.name ?? tr.navPicked, children: [
         if (found.address != null) Text(found.address!, style: sub),
         const SizedBox(height: 20),
         SheetProblem(problem),
-        BigButton('차로 보내기', busy: busy, onPressed: _send),
+        BigButton(tr.navSend, busy: busy, onPressed: _send),
         const SizedBox(height: 10),
-        BigButton.quiet(context, '다른 곳 찾기', onPressed: busy ? null : () => setState(() => _found = problem = null)),
+        BigButton.quiet(context, tr.navOther, onPressed: busy ? null : () => setState(() => _found = problem = null)),
       ]);
     }
-    return SheetBody(title: '길 보내기', children: [
-      Prose('티맵, 카카오맵, 네이버 지도에서 공유한 글을 붙여 넣으세요.', style: sub),
+    return SheetBody(title: tr.sendRoute, children: [
+      Prose(tr.navHow, style: sub),
       const SizedBox(height: 14),
       TextField(controller: _text, minLines: 2, maxLines: 4, maxLength: 2000, style: Type.body,
-          decoration: const InputDecoration(hintText: '공유한 링크나 장소', counterText: '')),
+          decoration: InputDecoration(hintText: tr.navHint, counterText: '')),
       const SizedBox(height: 14),
       SheetProblem(problem),
-      BigButton('장소 찾기', busy: busy, onPressed: _find),
+      BigButton(tr.navFind, busy: busy, onPressed: _find),
       const SizedBox(height: 10),
-      BigButton.quiet(context, '복사한 글 붙여 넣기', onPressed: busy ? null : _paste),
+      BigButton.quiet(context, tr.navPaste, onPressed: busy ? null : _paste),
     ]);
   }
 }
@@ -172,16 +173,22 @@ class TempKeySheet extends ConsumerStatefulWidget {
 }
 
 class _TempKeySheetState extends ConsumerState<TempKeySheet> with SheetWork {
-  static const _durations = {60: '1시간', 180: '3시간', 720: '12시간', 1440: '하루', 10080: '일주일'};
+  static Map<int, String> get _durations => {60: tr.hours(n: 1), 180: tr.hours(n: 3), 720: tr.hours(n: 12), 1440: tr.keyDay, 10080: tr.keyWeek};
   static const _scopes = {
-    '문 열고 잠그기': ['unlock', 'lock'],
-    '트렁크': ['trunk'],
-    '앞 트렁크': ['frunk'],
-    '라이트와 경적': ['flash_lights', 'honk'],
+    'doors': ['unlock', 'lock'],
+    'trunk': ['trunk'],
+    'frunk': ['frunk'],
+    'lights': ['flash_lights', 'honk'],
   };
+  static String _scopeName(String scope) => switch (scope) {
+        'doors' => tr.keyDoors,
+        'trunk' => tr.keyTrunk,
+        'frunk' => tr.frunk,
+        _ => tr.keyLights,
+      };
   final _label = TextEditingController();
   int _minutes = 60;
-  final _chosen = {'문 열고 잠그기', '라이트와 경적'};
+  final _chosen = {'doors', 'lights'};
   TempKey? _created;
 
   @override
@@ -213,56 +220,56 @@ class _TempKeySheetState extends ConsumerState<TempKeySheet> with SheetWork {
     final sub = Type.body.copyWith(color: g.sub);
     final now = ref.watch(clockProvider)();
     if (_created case final key?) {
-      return SheetBody(title: '키를 만들었습니다', children: [
-        Prose('이 링크를 받은 사람은 ${left(key.expiresAt, now).replaceAll(' 남음', '')} 동안 차를 쓸 수 있습니다. 링크는 지금만 볼 수 있습니다.', style: sub),
+      return SheetBody(title: tr.keyMade, children: [
+        Prose(tr.keyMadeBody(span: remaining(key.expiresAt, now)), style: sub),
         const SizedBox(height: 14),
         SelectableText(key.shareUrl!, style: Type.small),
         const SizedBox(height: 20),
-        BigButton('링크 보내기', onPressed: () => SharePlus.instance.share(ShareParams(text: '${key.label ?? '차 키'}\n${key.shareUrl}'))),
+        BigButton(tr.keySend, onPressed: () => SharePlus.instance.share(ShareParams(text: '${key.label ?? tr.keyCar}\n${key.shareUrl}'))),
         const SizedBox(height: 10),
-        BigButton.quiet(context, '링크 복사하기', onPressed: () async {
+        BigButton.quiet(context, tr.keyCopy, onPressed: () async {
           await Clipboard.setData(ClipboardData(text: key.shareUrl!));
-          if (context.mounted) setState(() => problem = '링크를 복사했습니다.');
+          if (context.mounted) setState(() => problem = tr.keyCopied);
         }),
         const SizedBox(height: 10),
         SheetProblem(problem),
       ]);
     }
     final active = (ref.watch(tempKeysProvider).value ?? const []).where((k) => k.activeAt(now)).toList();
-    return SheetBody(title: '키 빌려주기', children: [
-      Prose('앱이 없어도 링크만 열면 고른 기능을 쓸 수 있습니다.', style: sub),
+    return SheetBody(title: tr.lendKey, children: [
+      Prose(tr.keyIntro, style: sub),
       const SizedBox(height: 14),
       for (final key in active)
         InfoRow(
-          title: key.label ?? '이름 없는 키',
+          title: key.label ?? tr.keyNoName,
           detail: left(key.expiresAt, now),
           trailing: TextButton(
             onPressed: busy ? null : () => _revoke(key),
-            child: Text('회수하기', style: Type.body.copyWith(color: g.danger, fontWeight: FontWeight.w800)),
+            child: Text(tr.keyRevoke, style: Type.body.copyWith(color: g.danger, fontWeight: FontWeight.w800)),
           ),
         ),
       if (active.isNotEmpty) const Divider(),
       const SizedBox(height: 14),
       TextField(controller: _label, maxLength: 40, style: Type.body,
-          decoration: const InputDecoration(hintText: '누구에게 빌려주나요? (예: 대리기사님)', counterText: '')),
+          decoration: InputDecoration(hintText: tr.keyWho, counterText: '')),
       const SizedBox(height: 16),
-      const Text('언제까지', style: Type.strong),
+      Text(tr.keyUntil, style: Type.strong),
       const SizedBox(height: 8),
       Wrap(spacing: 8, runSpacing: 8, children: [
         for (final e in _durations.entries) _Choice(e.value, selected: _minutes == e.key, onTap: () => setState(() => _minutes = e.key)),
       ]),
       const SizedBox(height: 16),
-      const Text('쓸 수 있는 기능', style: Type.strong),
+      Text(tr.keyCan, style: Type.strong),
       const SizedBox(height: 8),
       Wrap(spacing: 8, runSpacing: 8, children: [
         for (final name in _scopes.keys)
-          _Choice(name, selected: _chosen.contains(name),
+          _Choice(_scopeName(name), selected: _chosen.contains(name),
               onTap: () => setState(() => _chosen.contains(name) ? _chosen.remove(name) : _chosen.add(name))),
       ]),
       const SizedBox(height: 20),
       SheetProblem(problem),
       PlanLimitLink(problem),
-      BigButton('링크 만들기', busy: busy, onPressed: _chosen.isEmpty ? null : _create),
+      BigButton(tr.keyMake, busy: busy, onPressed: _chosen.isEmpty ? null : _create),
     ]);
   }
 }
@@ -308,7 +315,7 @@ class _ApprovalSheetState extends ConsumerState<ApprovalSheet> with SheetWork {
 
   Future<void> _open() => work(() async {
         _opened = await openVirtualKey(ref, widget.vehicle);
-        if (!_opened) problem = '테슬라 앱을 열지 못했습니다. 테슬라 앱이 설치되어 있는지 확인해 주세요.';
+        if (!_opened) problem = tr.approveNoApp;
       });
 
   Future<void> _finish() => work(() async {
@@ -316,15 +323,15 @@ class _ApprovalSheetState extends ConsumerState<ApprovalSheet> with SheetWork {
             body: {'ownerApprovedInTeslaApp': true}, timeout: ApiClient.commandTimeout) as Json;
         if (json['teslaAccepted'] != true) {
           problem = switch (json['reason']) {
-            'live_tesla_api_disabled' => '서버에서 테슬라 연결이 꺼져 있습니다.',
-            'plan_required' => '이 차는 14일 체험을 이미 썼습니다. Pro를 시작한 뒤 연결할 수 있습니다.',
-            'request_limit_reached' => '이번 달에 너무 여러 번 시도했습니다. 다음 달 1일에 다시 해 주세요.',
-            'missing_key' => '테슬라가 아직 승인을 확인하지 못했습니다. 승인을 마친 뒤 다시 눌러 주세요.',
-            'unsupported_firmware' => '차 소프트웨어가 오래되어 연결할 수 없습니다. 차를 업데이트한 뒤 다시 눌러 주세요.',
-            'unsupported_hardware' => '이 차는 테슬라가 데이터 연결을 지원하지 않는 모델입니다.',
-            'max_configs' => '이 차에 연결된 다른 앱이 너무 많습니다. 쓰지 않는 앱의 연결을 끊고 다시 눌러 주세요.',
-            'access_token_expired' => '테슬라 로그인이 만료되었습니다. 테슬라 계정을 다시 연결해 주세요.',
-            _ => '차 데이터 연결을 켜지 못했습니다. 승인을 다시 하실 필요는 없습니다. 잠시 후 다시 눌러 주세요.',
+            'live_tesla_api_disabled' => tr.approveDisabled,
+            'plan_required' => tr.approveTrialUsed,
+            'request_limit_reached' => tr.approveLimit,
+            'missing_key' => tr.approveMissing,
+            'unsupported_firmware' => tr.approveFirmware,
+            'unsupported_hardware' => tr.approveHardware,
+            'max_configs' => tr.approveTooMany,
+            'access_token_expired' => tr.approveExpired,
+            _ => tr.approveFailed,
           };
           if (json['reason'] == 'plan_required') ref.invalidate(subscriptionProvider);
           return;
@@ -335,20 +342,20 @@ class _ApprovalSheetState extends ConsumerState<ApprovalSheet> with SheetWork {
       });
 
   @override
-  Widget build(BuildContext context) => SheetBody(title: '차 조작 승인하기', children: [
+  Widget build(BuildContext context) => SheetBody(title: tr.approveTitle, children: [
         if (ref.watch(subscriptionProvider).value case final s? when s.free && s.trialAvailable == true) ...[
-          const Prose('승인을 마치면 14일 무료 체험이 시작됩니다. 결제 정보는 필요 없고, 끝나도 자동으로 결제되지 않습니다.', style: Type.strong),
+          Prose(tr.approveTrial, style: Type.strong),
           const SizedBox(height: 12),
         ],
-        Prose('차 옆에서 카드키를 들고 진행해 주세요. 테슬라 앱이 열리면 VoltFlow 키 추가를 승인하고, 돌아와서 승인을 마쳤다고 눌러 주세요.',
+        Prose(tr.approveHow,
             style: Type.body.copyWith(color: context.garage.sub)),
         const SizedBox(height: 20),
         SheetProblem(problem),
-        if (_opened) BigButton('승인을 마쳤습니다', busy: busy, onPressed: _finish) else BigButton('테슬라 앱에서 승인하기', busy: busy, onPressed: _open),
+        if (_opened) BigButton(tr.approveDone, busy: busy, onPressed: _finish) else BigButton(tr.approveOpen, busy: busy, onPressed: _open),
         const SizedBox(height: 10),
         if (_opened)
-          BigButton.quiet(context, '테슬라 앱 다시 열기', onPressed: busy ? null : _open)
+          BigButton.quiet(context, tr.approveReopen, onPressed: busy ? null : _open)
         else
-          BigButton.quiet(context, '이미 승인했습니다', onPressed: busy ? null : _finish),
+          BigButton.quiet(context, tr.approveAlready, onPressed: busy ? null : _finish),
       ]);
 }

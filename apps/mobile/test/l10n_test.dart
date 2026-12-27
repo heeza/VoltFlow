@@ -1,0 +1,130 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show ButtonStyleButton, InkWell;
+import 'package:voltflow/app.dart';
+import 'package:voltflow/core/api_client.dart';
+import 'package:voltflow/core/providers.dart';
+import 'package:voltflow/core/session.dart';
+import 'package:voltflow/demo/demo.dart';
+import 'package:voltflow/demo/demo_server.dart';
+import 'package:voltflow/l10n/l10n.dart';
+
+import 'support.dart';
+
+/// The sample car's screens in every language, on a narrow phone. A text that does not fit throws.
+/// `--dart-define=EVERY_LANGUAGE=true` opens every sheet in all of them; do that after changing a translation.
+void main() {
+  setUpAll(loadAppFont);
+
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    // Some screens never come to rest, such as a car that is charging.
+    for (var i = 0; i < 20 && tester.binding.hasScheduledFrame; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  final targets = find.byWidgetPredicate((w) =>
+      w is GestureDetector && w.onTap != null || w is InkWell && w.onTap != null || w is ButtonStyleButton && w.onPressed != null).hitTestable();
+
+  Future<void> open(WidgetTester tester, {bool signedIn = true, double height = 2400}) async {
+    tester.view
+      ..physicalSize = Size(360, height)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(demoApp(DemoServer(clock: () => now), (messenger) => VoltFlowApp(messenger: messenger), more: [
+      tokenStoreProvider.overrideWithValue(MemoryTokens(signedIn ? const Tokens('demo', 'demo') : null)),
+      clockProvider.overrideWithValue(() => now),
+    ]));
+    await settle(tester);
+  }
+
+  for (final language in languages.keys) {
+    final problems = <String>{};
+    // Opening everything takes most of a minute per language, so by default only the longest words and a language without spaces do.
+    final deep = const bool.fromEnvironment('EVERY_LANGUAGE') || {'de', 'fr', 'ja'}.contains(language);
+
+    void look(WidgetTester tester, String where) {
+      for (Object? error = tester.takeException(); error != null; error = tester.takeException()) {
+        final text = error.toString();
+        // The city is a web page, and tests have none.
+        if (text.contains('WebViewPlatform')) continue;
+        problems.add('$where: ${RegExp('(overflowed by.*|^.*)').firstMatch(text)?.group(0)}');
+      }
+      if (language == 'ko') return;
+      for (final text in tester.widgetList<RichText>(find.byType(RichText))) {
+        final words = text.text.toPlainText();
+        // The language list names each language in its own words.
+        if (RegExp('[가-힣]').hasMatch(words) && words != languages['ko']) problems.add('$where: Korean "$words"');
+      }
+    }
+
+    Future<void> speak(WidgetTester tester) async {
+      LanguageChoice.picked = language;
+      useLanguage(language);
+      addTearDown(() {
+        LanguageChoice.picked = 'ko';
+        useLanguage('ko');
+      });
+      problems.clear();
+    }
+
+    testWidgets('$language fits on the sign-in screen', (tester) async {
+      await speak(tester);
+      await open(tester, signedIn: false, height: 740);
+      look(tester, 'sign-in');
+      expect(problems, isEmpty);
+    });
+
+    for (final (tab, name) in [(() => tr.tabCar), (() => tr.tabCharging), (() => tr.tabDrives), (() => tr.tabAlerts)].indexed) {
+      testWidgets('$language fits on tab ${tab + 1}${deep ? ' and everything it opens' : ''}', (tester) async {
+        await speak(tester);
+        Future<void> start() async {
+          await tester.pumpWidget(const SizedBox());
+          await open(tester);
+          await tester.tap(find.text(name()).last);
+          await settle(tester);
+        }
+
+        await start();
+        look(tester, name());
+        if (!deep) return expect(problems, isEmpty);
+        final count = targets.evaluate().length;
+        for (var i = 0; i < count; i++) {
+          if (i > 0) await start();
+          if (i >= targets.evaluate().length) break;
+          await tester.tapAt(tester.getCenter(targets.at(i)));
+          await settle(tester);
+          look(tester, '${name()} > $i');
+        }
+        expect(problems, isEmpty);
+      });
+    }
+
+    testWidgets('$language fits in the settings${deep ? ' and everything they open' : ''}', (tester) async {
+      await speak(tester);
+      Future<void> start() async {
+        await tester.pumpWidget(const SizedBox());
+        await open(tester);
+        await tester.tap(find.text(tr.modelName(code: 'Y')).first);
+        await settle(tester);
+        await tester.tap(find.text(tr.settings).last);
+        await settle(tester);
+      }
+
+      await start();
+      look(tester, 'settings');
+      final count = deep ? targets.evaluate().length : 0;
+      for (var i = 0; i < count; i++) {
+        if (i > 0) await start();
+        if (i >= targets.evaluate().length) break;
+        await tester.tapAt(tester.getCenter(targets.at(i)));
+        await settle(tester);
+        look(tester, 'settings > $i');
+      }
+      expect(problems, isEmpty);
+    });
+  }
+}

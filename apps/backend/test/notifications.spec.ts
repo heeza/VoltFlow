@@ -53,7 +53,7 @@ it('dispatches a claimed alert once, clears invalid registrations and isolates f
   const db = new InMemoryNotificationStore();
   const user = randomUUID();
   for (const token of ['stale','broken','ok']) await db.register(user, { platform: 'ios', pushToken: token });
-  const event = { id: randomUUID(), userId: user, vehicleId: randomUUID(), type: 'SERVICE_MODE_MOVE', severity: 'CRITICAL', title: '제목', body: '안내' };
+  const event = { id: randomUUID(), userId: user, vehicleId: randomUUID(), type: 'SERVICE_MODE_MOVE', severity: 'CRITICAL', title: '제목', body: '안내', metadata: null };
   db.pending.push(event);
   const send = vi.fn(async (token: string) => {
     if (token === 'broken') throw new Error('failure');
@@ -70,11 +70,27 @@ it('dispatches a claimed alert once, clears invalid registrations and isolates f
   expect((await db.devices(user)).map(d => d.pushToken)).toEqual(['broken','ok']);
 });
 
+it('writes to each phone in its own language, and in Korean to app versions that name none', async () => {
+  const db = new InMemoryNotificationStore();
+  const api = new NotificationsController(db, entitlementsFor('PRO'));
+  const user = randomUUID();
+  expect(() => api.register(user, { platform: 'ios', pushToken: 'x', language: 'sv' })).toThrow();
+  await api.register(user, { platform: 'android', pushToken: 'old' });
+  await api.register(user, { platform: 'ios', pushToken: 'german', language: 'de' });
+  db.pending.push({ id: randomUUID(), userId: user, vehicleId: randomUUID(), type: 'SERVICE_MODE_MOVE', severity: 'CRITICAL',
+    title: '정비를 맡긴 차가 움직였습니다', body: '안내', metadata: null });
+  const send = vi.fn(async (_token: string, _message: { title: string }) => 'sent' as const);
+  vi.stubEnv('PUSH_ENABLED', 'true');
+  try { await new PushDispatchWorker(db, { ios: { send }, android: { send } }, entitlementsFor('PRO')).tick(); } finally { vi.unstubAllEnvs(); }
+  expect(send.mock.calls.map(([token, message]) => [token, message.title])).toEqual([
+    ['old', '정비를 맡긴 차가 움직였습니다'], ['german', 'Dein Auto in der Werkstatt wurde bewegt']]);
+});
+
 it('leaves the queue alone while push is disabled, then honors preferences and absent devices', async () => {
   const db = new InMemoryNotificationStore();
   const userId = randomUUID(), other = randomUUID();
   const event = { id: randomUUID(), userId, vehicleId: randomUUID(), type: 'PHANTOM_DRAIN',
-    severity: 'WARNING', title: '제목', body: '내용' };
+    severity: 'WARNING', title: '제목', body: '내용', metadata: null };
   const empty = { ...event, id: randomUUID(), userId: other };
   db.pending.push(event, empty);
   await db.register(userId, { platform: 'android', pushToken: 'registered' });

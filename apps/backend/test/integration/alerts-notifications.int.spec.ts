@@ -104,6 +104,17 @@ integration("does not let another account take over a signed-in owner's push tok
   await pool.query('DELETE FROM user_devices WHERE user_id = $1', [other]);
 });
 
+integration('keeps the language of a phone and changes it when the app registers again', async () => {
+  const device = { platform: 'ios' as const, pushToken: randomUUID() };
+  await notifications.register(user, { ...device, language: 'de' });
+  expect((await notifications.devices(user)).map(d => d.language)).toEqual(['de']);
+  await notifications.register(user, { ...device, language: 'zh-Hant' });
+  expect((await notifications.devices(user)).map(d => d.language)).toEqual(['zh-Hant']);
+  await notifications.register(user, device);
+  expect((await notifications.devices(user)).map(d => d.language)).toEqual([null]);
+  await pool.query('DELETE FROM user_devices WHERE user_id = $1', [user]);
+});
+
 integration('keeps the ten newest devices per user, also under concurrent registration', async () => {
   const add = (pushToken: string) => notifications.register(other, { platform: 'ios', pushToken });
   const tokens = Array.from({ length: 11 }, () => randomUUID());

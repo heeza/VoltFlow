@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../core/format.dart';
 import '../../core/models.dart' hide Page;
 import '../../core/providers.dart';
@@ -47,14 +48,14 @@ class ChargingScreen extends ConsumerWidget {
     final now = Month.of(ref.watch(clockProvider)());
     void show(Month m) => ref.read(shownMonthProvider.notifier).show(m);
     return Row(children: [
-      Text(month.year == now.year ? '${month.month}월' : '${month.year}년 ${month.month}월', style: Type.title),
+      Text(month.year == now.year ? sentence(monthName(month)) : sentence(monthAndYear(month)), style: Type.title),
       const SizedBox(width: 6),
-      IconButton(tooltip: '이전 달', onPressed: () => show(month.previous), icon: const VfIconView(VfIcon.back, size: 22)),
-      if (month != now) IconButton(tooltip: '다음 달', onPressed: () => show(month.next), icon: const VfIconView(VfIcon.next, size: 22)),
+      IconButton(tooltip: tr.previousMonth, onPressed: () => show(month.previous), icon: const VfIconView(VfIcon.back, size: 22)),
+      if (month != now) IconButton(tooltip: tr.nextMonth, onPressed: () => show(month.next), icon: const VfIconView(VfIcon.next, size: 22)),
       const Spacer(),
       if (data != null && data.totals.sessions > 0)
         IconButton(
-          tooltip: '정산 공유하기',
+          tooltip: tr.shareMonth,
           onPressed: () => showGarageSheet<void>(context, (_) => ReceiptSheet(month: month, totals: data.totals)),
           icon: const VfIconView(VfIcon.share),
         ),
@@ -68,9 +69,9 @@ class ChargingScreen extends ConsumerWidget {
     if (t.sessions == 0) {
       return [
         const SizedBox(height: 24),
-        _inset(const Text('충전 기록이 없습니다', style: Type.section)),
+        _inset(Text(tr.chargesEmpty, style: Type.section)),
         const SizedBox(height: 6),
-        _inset(Prose('충전을 마치면 요금이 자동으로 계산되어 여기에 나타납니다.', style: sub)),
+        _inset(Prose(tr.chargesEmptyBody, style: sub)),
       ];
     }
     final night = _nightBand(ref);
@@ -80,16 +81,17 @@ class ChargingScreen extends ConsumerWidget {
         fit: BoxFit.scaleDown,
         alignment: Alignment.centerLeft,
         child: Text.rich(TextSpan(children: [
-          TextSpan(text: thousands(t.costKrw), style: Type.won),
-          TextSpan(text: ' 원', style: Type.won.copyWith(fontSize: 32, letterSpacing: -4)),
+          // The sign stands before or after the number, whatever the language wants.
+          for (final (i, part) in amountParts(won(t.costKrw)).indexed)
+            TextSpan(text: i == 0 || part.number ? part.text : ' ${part.text.trim()}', style: part.number ? Type.won : Type.won.copyWith(fontSize: 32, letterSpacing: -4)),
         ])),
       )),
       const SizedBox(height: 8),
-      _inset(Text('${t.sessions}번 충전해 ${oneDecimal(t.energyKwh)} kWh를 채웠습니다', style: sub)),
-      if (t.unsettled > 0) _inset(Text('${t.unsettled}번은 아직 요금을 계산하고 있습니다', style: sub)),
+      _inset(Text(tr.chargesSummary(n: t.sessions, energy: oneDecimal(t.energyKwh)), style: sub)),
+      if (t.unsettled > 0) _inset(Text(tr.chargesUnsettled(n: t.unsettled), style: sub)),
       if (t.savingsKrw > 0) ...[const SizedBox(height: 18), _versusGasoline(context, t)],
       const SizedBox(height: 28),
-      _inset(const Text('충전한 시간', style: Type.section)),
+      _inset(Text(tr.chargeTimes, style: Type.section)),
       const SizedBox(height: 8),
       _inset(_axis(context, night)),
       for (final charge in data.items) _inset(_ChargeRow(charge, night: night)),
@@ -121,9 +123,9 @@ class ChargingScreen extends ConsumerWidget {
           );
         });
     return Column(children: [
-      bar(t.costKrw / t.gasolineKrw, Garage.green, Colors.white, '전기', won(t.costKrw)),
+      bar(t.costKrw / t.gasolineKrw, Garage.green, Colors.white, tr.electricity, won(t.costKrw)),
       const SizedBox(height: 8),
-      bar(1, g.isDark ? const Color(0xFF3A4A44) : const Color(0xFFCFD8D4), g.ink, '휘발유였다면', won(t.gasolineKrw)),
+      bar(1, g.isDark ? const Color(0xFF3A4A44) : const Color(0xFFCFD8D4), g.ink, tr.ifGasoline, won(t.gasolineKrw)),
     ]);
   }
 
@@ -146,13 +148,13 @@ class ChargingScreen extends ConsumerWidget {
     final style = Type.small.copyWith(fontSize: 12, color: context.garage.sub);
     if (night != null) {
       return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Text('낮 12시', style: style),
-        Text('전기가 싼 ${night.start}시~${night.end}시', style: style.copyWith(color: context.garage.isDark ? const Color(0xFFB4B8F5) : Garage.night, fontWeight: FontWeight.w700)),
-        Text('낮 12시', style: style),
+        Text(tr.noon, style: style),
+        Text(tr.cheapHours(from: night.start, to: night.end), style: style.copyWith(color: context.garage.isDark ? const Color(0xFFB4B8F5) : Garage.night, fontWeight: FontWeight.w700)),
+        Text(tr.noon, style: style),
       ]);
     }
     return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-      Text('낮 12시', style: style), Text('밤 12시', style: style), Text('낮 12시', style: style),
+      Text(tr.noon, style: style), Text(tr.midnight, style: style), Text(tr.noon, style: style),
     ]);
   }
 }
@@ -165,7 +167,6 @@ class _ChargeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final g = context.garage;
-    final started = kst(charge.startedAt);
     final small = Type.small.copyWith(color: g.sub);
     return InkWell(
       onTap: () => showGarageSheet<void>(context, (_) => ChargeSheet(charge)),
@@ -176,13 +177,13 @@ class _ChargeRow extends StatelessWidget {
             Expanded(
               child: Text.rich(TextSpan(children: [
                 TextSpan(text: charge.place, style: Type.strong),
-                TextSpan(text: '  ${started.month}월 ${started.day}일', style: small),
+                TextSpan(text: '  ${monthDay(charge.startedAt)}', style: small),
               ])),
             ),
             const SizedBox(width: 8),
-            Text(charge.costKrw == null ? '계산 중' : won(charge.costKrw!), style: Type.strong),
+            Text(charge.costKrw == null ? tr.settling : won(charge.costKrw!), style: Type.strong),
           ]),
-          if (charge.needsReview) Text('요금을 확인해 주세요', style: small.copyWith(color: g.danger)),
+          if (charge.needsReview) Text(tr.checkPrice, style: small.copyWith(color: g.danger)),
           const SizedBox(height: 7),
           CustomPaint(size: const Size.fromHeight(20), painter: DayTrackPainter(charge, night, g)),
         ]),

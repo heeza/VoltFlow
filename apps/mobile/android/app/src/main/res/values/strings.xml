@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="send_to_car">Send route to car</string>
+    <string name="alerts_channel">Car alerts</string>
+</resources>

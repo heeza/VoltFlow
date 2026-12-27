@@ -82,7 +82,7 @@ CSV 내보내기 규칙 (주행·충전 공통):
 | 안전 알림 분석 (Pro) | `GET /vehicles/:vehicleId/alerts/analysis?days=90` | 최대 365일입니다. 유형별 KST 월별 건수(`monthly`), 유형별 합계(`totals`), 방전 통계(`phantomDrain`: 건수, 평균·최대 시간당 감소율 %/h, 총 감소 %), 미충전 리마인더 건수, 유형별 마지막 알림 시각(`lastByType`)을 돌려줍니다. |
 | 읽음 처리 | `POST /vehicles/:vehicleId/alerts/read` | |
 | 안 읽은 개수 | `GET /alerts/unread-count` | |
-| 기기 등록 · 해제 | `POST /devices`, `DELETE /devices/:deviceId` | FCM 또는 APNs 토큰을 등록합니다. 만료된 토큰은 자동으로 지웁니다. 다른 계정이 쓰는 토큰은 그 계정이 어디서든 로그인 중이면 409 `push_token_in_use`로 거절합니다. 앱은 로그아웃하기 전에 `DELETE /devices/:deviceId`를 부르고, 409를 받으면 새 토큰을 발급받아 다시 등록해야 합니다. 계정당 기기는 10대까지이고, 넘으면 가장 오래전에 등록한 기기를 지웁니다. |
+| 기기 등록 · 해제 | `POST /devices`, `DELETE /devices/:deviceId` | FCM 또는 APNs 토큰을 등록합니다. `language`(ko, en, ja, zh, zh-Hant, de, fr, es, it, nl)를 함께 보내면 푸시가 그 언어로 갑니다. 만료된 토큰은 자동으로 지웁니다. 다른 계정이 쓰는 토큰은 그 계정이 어디서든 로그인 중이면 409 `push_token_in_use`로 거절합니다. 앱은 로그아웃하기 전에 `DELETE /devices/:deviceId`를 부르고, 409를 받으면 새 토큰을 발급받아 다시 등록해야 합니다. 계정당 기기는 10대까지이고, 넘으면 가장 오래전에 등록한 기기를 지웁니다. |
 | 알림 설정 | `GET·PUT /notification-preferences` | 유형별로 끌 수 있고, 방해 금지 시간을 정할 수 있습니다(CRITICAL은 예외). FREE가 안전 알림 2종(방전, 미충전 리마인더)을 모두 `true`로 보내면 402입니다. |
 | 안전 알림 | 워커 (60초) | 다음 세 가지를 감지합니다. 같은 알림은 `dedupe_key`로 한 번만 만듭니다. |
 | 푸시 전송 | 워커 (10초) | FCM v1과 APNs HTTP/2로 보냅니다. 발송 전에 claim을 먼저 커밋해 같은 알림을 두 번 보내지 않습니다. 생성 후 6시간이 지난 알림은 알림함에만 남깁니다. FREE는 안전 알림 1종만 푸시합니다(아래 §8). |

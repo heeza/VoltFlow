@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../core/config.dart';
 import '../core/providers.dart';
 import '../core/theme.dart';
@@ -27,7 +28,7 @@ class Shell extends ConsumerStatefulWidget {
 }
 
 class _ShellState extends ConsumerState<Shell> {
-  static const _tabs = [(VfIcon.car, '차'), (VfIcon.bolt, '충전'), (VfIcon.road, '주행'), (VfIcon.bell, '알림')];
+  static List<(VfIcon, String)> get _tabs => [(VfIcon.car, tr.tabCar), (VfIcon.bolt, tr.tabCharging), (VfIcon.road, tr.tabDrives), (VfIcon.bell, tr.tabAlerts)];
   int _tab = 0;
   late final StreamSubscription<String> _opened;
   late final StreamSubscription<void> _received;
@@ -78,7 +79,7 @@ class _ShellState extends ConsumerState<Shell> {
           value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
           child: Scaffold(
             body: switch (_tab) {
-              0 => AppConfig.garage3d ? const GarageScreen() : const CarScreen(),
+              0 => AppConfig.garage3d ? GarageScreen(key: ValueKey(languageTag)) : const CarScreen(),
               1 => const ChargingScreen(),
               2 => const DrivesScreen(),
               _ => const AlertsScreen(),
@@ -110,7 +111,7 @@ class _ShellState extends ConsumerState<Shell> {
       child: Semantics(
         selected: on,
         button: true,
-        label: unread > 0 ? '$label, 안 읽은 알림 $unread개' : label,
+        label: unread > 0 ? tr.unread(label: label, n: unread) : label,
         excludeSemantics: true,
         child: InkWell(
           onTap: () => setState(() => _tab = index),

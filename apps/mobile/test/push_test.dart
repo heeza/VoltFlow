@@ -71,7 +71,7 @@ void main() {
     expect(server.to('POST /devices'), isEmpty);
     await tester.tap(find.text('켜기'));
     await tester.pumpAndSettle();
-    expect(server.to('POST /devices').single.body, {'platform': 'android', 'pushToken': 't1', 'appVersion': AppConfig.version});
+    expect(server.to('POST /devices').single.body, {'platform': 'android', 'pushToken': 't1', 'language': 'ko', 'appVersion': AppConfig.version});
     expect(find.text('이 폰으로 알림 받기'), findsNothing);
   });
 

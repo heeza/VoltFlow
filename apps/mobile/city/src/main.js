@@ -9,6 +9,7 @@ import { buildCar } from './car.js';
 import { Film, INTRO } from './film.js';
 import { Sound } from './sound.js';
 import { tileSource } from './tiles.js';
+import { languageOf, WORDS } from './words.js';
 
 const $ = (id) => document.getElementById(id);
 const wait = () => new Promise((r) => setTimeout(r));
@@ -146,8 +147,20 @@ function count(s) {
   return lo;
 }
 
-const number = new Intl.NumberFormat('ko-KR');
-const clock = new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Seoul' });
+let say, number, clock, km;
+/** Puts the page into one language: the phone's at first, then the one the app is set to. */
+function speak(tag) {
+  const language = languageOf(tag);
+  say = WORDS[language];
+  number = new Intl.NumberFormat(language);
+  km = new Intl.NumberFormat(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  clock = new Intl.DateTimeFormat(language, { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Seoul' });
+  document.documentElement.lang = language;
+  document.title = say.page;
+  for (const e of document.querySelectorAll('[data-say]')) e.textContent = say[e.dataset.say];
+  for (const e of document.querySelectorAll('[data-label]')) e.setAttribute('aria-label', say[e.dataset.label]);
+}
+speak(navigator.language);
 const text = (id, value) => { const e = $(id); if (e.textContent !== value) e.textContent = value; };
 
 function draw(now) {
@@ -181,7 +194,7 @@ function draw(now) {
   text('count', number.format(n));
   text('street', names[Math.round(c.s / 25)] || '');
   text('clock', clock.format(c.car.time * 1000));
-  text('km', `${(c.s / 1000).toFixed(1)} km`);
+  text('km', `${km.format(c.s / 1000)} km`);
   $('road').style.setProperty('--p', c.s / route.length);
   if (document.activeElement !== $('seek') || !held) $('seek').value = Math.round((time / film.length) * 1000);
   document.body.classList.toggle('driving', driving);
@@ -215,7 +228,7 @@ function play(on = !playing) {
   playing = on;
   finished = false;
   document.body.dataset.state = on ? 'playing' : 'paused';
-  $('play').setAttribute('aria-label', on ? '멈추기' : '재생');
+  $('play').setAttribute('aria-label', on ? say.pause : say.play);
   if (on && !sound && window.AudioContext) sound = new Sound();
   sound?.ctx.resume();
 }
@@ -227,7 +240,7 @@ function end() {
   document.body.dataset.state = 'done';
   text('endcount', number.format(count(Infinity)));
   // Only the latest drives are looked at, so the words do not say "for the first time".
-  $('endknown').textContent = !known ? '' : known > lit.length * 0.95 ? '대부분 최근에도 지나간 건물입니다.' : `그중 ${number.format(lit.length - known)}채는 최근에 지나지 않은 건물입니다.`;
+  $('endknown').textContent = !known ? '' : known > lit.length * 0.95 ? say.knownMost : say.fresh.replace('{n}', number.format(lit.length - known));
   $('again').focus({ preventScroll: true });
 }
 
@@ -248,7 +261,7 @@ canvas.addEventListener('wheel', (e) => { e.preventDefault(); turn.zoom = Math.m
 $('start').onclick = () => { $('start').hidden = true; play(true); };
 $('play').onclick = () => play();
 $('again').onclick = () => { time = 0; play(true); };
-$('mute').onclick = () => { loud = !loud; $('mute').setAttribute('aria-pressed', String(!loud)); $('mute').setAttribute('aria-label', loud ? '소리 끄기' : '소리 켜기'); };
+$('mute').onclick = () => { loud = !loud; $('mute').setAttribute('aria-pressed', String(!loud)); $('mute').setAttribute('aria-label', loud ? say.mute : say.unmute); };
 const seek = $('seek');
 seek.addEventListener('pointerdown', () => { held = true; });
 for (const name of ['pointerup', 'pointercancel', 'change']) seek.addEventListener(name, () => { held = false; });
@@ -258,8 +271,8 @@ addEventListener('keydown', (e) => { if (e.code === 'Space' && e.target === docu
 /** Films the whole drive again at 720 x 1280, without the streets around both ends. */
 $('save').onclick = () => {
   const type = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find((t) => window.MediaRecorder?.isTypeSupported(t));
-  if (!type) { note('이 기기에서는 영상을 만들 수 없습니다.'); return; }
-  if (route.length < PRIVATE * 2 + 500) { note('출발지와 도착지 근처를 빼면 남는 길이 너무 짧아 영상을 만들지 않았습니다.'); return; }
+  if (!type) { note(say.noFilm); return; }
+  if (route.length < PRIVATE * 2 + 500) { note(say.tooShort); return; }
   const sheet = document.createElement('canvas'), g = sheet.getContext('2d');
   sheet.width = 720;
   sheet.height = 1280;
@@ -294,12 +307,12 @@ $('save').onclick = () => {
       g.fillText(words, 48, 1150);
       g.font = '800 40px "Wanted Sans"';
       g.letterSpacing = '-1px';
-      g.fillText('채', 56 + wide, 1150);
+      g.fillText(say.unit, 56 + wide, 1150);
       g.font = '700 32px "Wanted Sans"';
-      g.fillText('달려서 불을 켠 건물', 50, 1202);
+      g.fillText(say.lit, 50, 1202);
       g.fillStyle = 'rgba(255,255,255,.62)';
       g.font = '700 24px "Wanted Sans"';
-      g.fillText(`VoltFlow  지도 © OpenStreetMap${$('sample').hidden ? '' : '  예시 주행'}`, 50, 1244);
+      g.fillText(`VoltFlow  ${say.map} © OpenStreetMap${$('sample').hidden ? '' : `  ${say.sampleShort}`}`, 50, 1244);
       if (c.outro === 1 && time >= film.length) close();
     },
   };
@@ -335,7 +348,7 @@ async function deliver(blob) {
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  note('영상을 저장했습니다.');
+  note(say.saved);
 }
 
 function note(words) { $('note').textContent = words; $('note').hidden = false; clearTimeout(note.timer); note.timer = setTimeout(() => { $('note').hidden = true; }, 5000); }
@@ -344,6 +357,7 @@ window.city = {
   /** Ends the film being saved here; the tests use it. */
   finish: () => recording?.stop(),
   bloom, trail: () => trail, car: () => car,
+  speak,
   open: (drive) => open({ past: [], ...window.CITY_ASSETS, ...drive }).catch((error) => { console.error(error); document.body.dataset.state = 'failed'; }),
   /** For pictures and tests: shows one moment and holds it. */
   hold: (t) => { playing = false; time = t * film.length; $('start').hidden = true; document.body.dataset.state = 'paused'; draw(performance.now()); return { s: shared.car.value, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }; },

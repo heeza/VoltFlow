@@ -5,6 +5,7 @@ import 'package:flutter_scene/scene.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../l10n/l10n.dart';
 import 'garage_art.dart';
 
 /// What the camera looks at. The order is the order of the buttons.
@@ -25,10 +26,20 @@ const _shots = {
 
 /// A body colour: linear paint, metalness and roughness.
 class CarPaint {
-  const CarPaint(this.name, this.color, this.metallic, this.roughness);
-  final String name;
+  const CarPaint(this.id, this.color, this.metallic, this.roughness);
+
+  /// What the phone stores. Phones in use hold the Korean names, so these never change.
+  final String id;
   final ui.Color color;
   final double metallic, roughness;
+
+  String get name => switch (id) {
+        '회색' => tr.grey,
+        '검정' => tr.black,
+        '파랑' => tr.blue,
+        '빨강' => tr.red,
+        _ => tr.white,
+      };
 
   static const _storage = FlutterSecureStorage();
   static const _key = 'garage_paint';
@@ -37,7 +48,7 @@ class CarPaint {
   static Future<CarPaint> saved() async {
     try {
       final name = await _storage.read(key: _key);
-      return all.firstWhere((p) => p.name == name, orElse: () => all.first);
+      return all.firstWhere((p) => p.id == name, orElse: () => all.first);
     } on Exception {
       return all.first;
     }
@@ -45,7 +56,7 @@ class CarPaint {
 
   static Future<void> save(CarPaint paint) async {
     try {
-      await _storage.write(key: _key, value: paint.name);
+      await _storage.write(key: _key, value: paint.id);
     } on Exception {
       // The colour still holds until the app closes.
     }

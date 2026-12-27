@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../app.dart';
 import '../core/api_client.dart' show Tokens;
 import '../core/session.dart';
@@ -96,11 +97,11 @@ class TourBar extends ConsumerWidget {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 8, 0),
         child: Row(children: [
-          Expanded(child: Text('샘플 차로 둘러보는 중', style: Type.strong.copyWith(color: Garage.onYellow))),
+          Expanded(child: Text(tr.tourBar, style: Type.strong.copyWith(color: Garage.onYellow))),
           TextButton(
             style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
             onPressed: end,
-            child: Text('내 차로 시작하기', style: Type.strong.copyWith(color: Garage.onYellow, decoration: TextDecoration.underline)),
+            child: Text(tr.tourEnd, style: Type.strong.copyWith(color: Garage.onYellow, decoration: TextDecoration.underline)),
           ),
         ]),
       ),

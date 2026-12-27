@@ -1,6 +1,7 @@
-import { Body, Controller, Get, Header, HttpCode, HttpException, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, HttpCode, HttpException, Post, Query, Res } from '@nestjs/common';
 import { CurrentUserId } from '../../auth/current-user.decorator';
 import { Public } from '../../auth/public.decorator';
+import { languageOf } from '../../common/language';
 import { renderOauthCallbackHtml } from './oauth-callback-page';
 import { TeslaVehicleSyncService } from '../vehicles/tesla-vehicle-sync.service';
 import { TeslaOAuthError, TeslaOAuthService, type TeslaConnection } from './tesla-oauth.service';
@@ -39,11 +40,13 @@ export class TeslaOAuthController {
     @Query('error') oauthError: string | undefined,
     @Query('format') format: string | undefined,
     @Res() res: CallbackResponse,
+    @Headers('accept-language') accepted?: string,
   ): Promise<void> {
+    const language = languageOf(accepted);
     res.set('Cache-Control', 'no-store');
     res.set('Referrer-Policy', 'no-referrer');
     if (oauthError) {
-      res.status(400).type('text/html; charset=utf-8').send(renderOauthCallbackHtml({ kind: 'error', error: oauthError }));
+      res.status(400).type('text/html; charset=utf-8').send(renderOauthCallbackHtml({ kind: 'error', error: oauthError }, language));
       return;
     }
     try {
@@ -52,10 +55,10 @@ export class TeslaOAuthController {
         res.status(200).type('application/json; charset=utf-8').send(JSON.stringify(result));
         return;
       }
-      res.status(200).type('text/html; charset=utf-8').send(renderOauthCallbackHtml({ kind: 'connected' }));
+      res.status(200).type('text/html; charset=utf-8').send(renderOauthCallbackHtml({ kind: 'connected' }, language));
     } catch (error) {
       const mapped = describe(error);
-      res.status(mapped.status).type('text/html; charset=utf-8').send(renderOauthCallbackHtml({ kind: 'error', error: mapped.error }));
+      res.status(mapped.status).type('text/html; charset=utf-8').send(renderOauthCallbackHtml({ kind: 'error', error: mapped.error }, language));
     }
   }
 

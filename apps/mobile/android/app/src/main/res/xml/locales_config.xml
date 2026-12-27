@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The languages Android offers for this app in its own settings. The same as in lib/l10n/l10n.dart. -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en"/>
+    <locale android:name="ko"/>
+    <locale android:name="ja"/>
+    <locale android:name="zh-Hans"/>
+    <locale android:name="zh-Hant"/>
+    <locale android:name="de"/>
+    <locale android:name="fr"/>
+    <locale android:name="es"/>
+    <locale android:name="it"/>
+    <locale android:name="nl"/>
+</locale-config>

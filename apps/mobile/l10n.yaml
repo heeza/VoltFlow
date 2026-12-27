@@ -1,0 +1,8 @@
+# Words of the app. Korean is the original; every other language must have every key (test/l10n_test.dart).
+arb-dir: lib/l10n
+template-arb-file: app_ko.arb
+output-dir: lib/l10n/generated
+output-localization-file: words.dart
+output-class: Words
+use-named-parameters: true
+nullable-getter: false

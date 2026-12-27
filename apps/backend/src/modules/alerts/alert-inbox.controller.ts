@@ -1,8 +1,10 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
 import { EntitlementService } from '../subscriptions/entitlement.service';
 import { planLimitError } from '../subscriptions/plan-limit.error';
 import { analyzeAlerts, parseAnalysisDays, type AlertAnalysis } from './alert-analysis';
 import { CurrentUserId } from '../auth/current-user.decorator';
+import { languageOf } from '../common/language';
+import { inLanguage } from './alert-language';
 import { ALERT_INBOX, type AlertInbox, type InboxQuery } from './alert-inbox.store';
 import { alertType, invalid, record, uuid } from './alert-input';
 
@@ -28,6 +30,7 @@ export class AlertInboxController {
     @CurrentUserId() userId: string,
     @Param('vehicleId') vehicle: string,
     @Query() query: Record<string, unknown>,
+    @Headers('accept-language') accepted?: string,
   ) {
     const id = uuid(vehicle, 'vehicle_id');
     const { unread, type, limit = '30' } = query;
@@ -41,8 +44,10 @@ export class AlertInboxController {
     const more = rows.length === options.limit;
     if (more) rows.pop();
     const last = rows.at(-1);
+    const language = languageOf(accepted);
+    const items = rows.map(row => inLanguage(row, language));
     return {
-      items: includeGuide ? rows : rows.map(({ guide, ...item }) => item),
+      items: includeGuide ? items : items.map(({ guide, ...item }) => item),
       nextCursor: more && last ? Buffer.from(last.createdAt + '|' + last.id).toString('base64url') : null,
     };
   }
