@@ -39,10 +39,10 @@ it('answers 402 for Free, the backup for Pro and 404 for a missing account', asy
       ({ rows: sql === exportSql.EXPORT_PROFILE_SQL ? [{ id }] : [] }), id) : null,
   };
   const keys = {} as VirtualKeyService;
-  await expect(new AccountController(users, entitlementsFor('FREE'), store, keys).export(TEST_USER_ID))
+  await expect(new AccountController(users, entitlementsFor('FREE'), store, keys, {} as never).export(TEST_USER_ID))
     .rejects.toMatchObject({ status: 402, response: { error: 'plan_limit', feature: 'dataBackup' } });
-  const pro = await new AccountController(users, entitlementsFor('PRO'), store, keys).export(TEST_USER_ID);
+  const pro = await new AccountController(users, entitlementsFor('PRO'), store, keys, {} as never).export(TEST_USER_ID);
   expect(pro.profile).toEqual({ id: TEST_USER_ID, plan: 'PRO' });
-  await expect(new AccountController(users, entitlementsFor('PRO'), store, keys).export('22222222-2222-4222-8222-222222222222'))
+  await expect(new AccountController(users, entitlementsFor('PRO'), store, keys, {} as never).export('22222222-2222-4222-8222-222222222222'))
     .rejects.toMatchObject({ status: 404 });
 });

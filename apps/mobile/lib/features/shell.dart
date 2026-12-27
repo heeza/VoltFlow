@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/config.dart';
 import '../core/providers.dart';
 import '../core/theme.dart';
+import '../demo/tour.dart';
 import '../widgets/common.dart';
 import '../widgets/icons.dart';
 import 'alerts/alerts_screen.dart';
@@ -82,16 +83,19 @@ class _ShellState extends ConsumerState<Shell> {
               2 => const DrivesScreen(),
               _ => const AlertsScreen(),
             },
-            bottomNavigationBar: Material(
-              color: g.wall,
-              child: SafeArea(
-                top: false,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(border: Border(top: BorderSide(color: g.line))),
-                  child: Row(children: [for (final (i, tab) in _tabs.indexed) _item(context, i, tab.$1, tab.$2)]),
+            bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
+              const TourBar(),
+              Material(
+                color: g.wall,
+                child: SafeArea(
+                  top: false,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(border: Border(top: BorderSide(color: g.line))),
+                    child: Row(children: [for (final (i, tab) in _tabs.indexed) _item(context, i, tab.$1, tab.$2)]),
+                  ),
                 ),
               ),
-            ),
+            ]),
           ),
         );
       }),

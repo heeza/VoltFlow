@@ -186,7 +186,7 @@ describe.skipIf(!reachable)('Tesla usage, trial and limits against Postgres', ()
   });
 
   it('stops the stream before an account is deleted, and deletes it even when Tesla does not answer', async () => {
-    const api = new AccountController(new PostgresUsersStore(pool), entitlementsFor('FREE'), new PostgresAccountExportStore(pool), keys);
+    const api = new AccountController(new PostgresUsersStore(pool), entitlementsFor('FREE'), new PostgresAccountExportStore(pool), keys, {} as never);
     await keys.enableTelemetry(vehicleId, true);
     await api.delete(userId);
     expect(calls.at(-1)).toMatchObject({ method: 'DELETE' });

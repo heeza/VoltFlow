@@ -8,6 +8,7 @@ import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 import { TeslaModule } from '../tesla/tesla.module';
 import { AccountController } from './account.controller';
 import { ACCOUNT_EXPORT_STORE, PostgresAccountExportStore } from './account-export.store';
+import { AppleRevokeService } from './apple-revoke.service';
 import { PROVIDER_HTTP, ProviderFetchHttpTransport } from './provider-http';
 import { SocialAuthController } from './social-auth.controller';
 import { SocialIdentityService } from './social-identity.service';
@@ -28,6 +29,7 @@ import { PostgresUsersStore, USERS_STORE } from './users.store';
       useFactory: (pool: Pool | null) => new PostgresAccountExportStore(pool),
     },
     SocialIdentityService,
+    AppleRevokeService,
     { provide: SocialRateLimiter, useFactory: () => new SocialRateLimiter(process.env.REDIS_URL?.trim()) },
     SocialSessionService,
   ],

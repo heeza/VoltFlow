@@ -13,6 +13,7 @@ import '../../core/theme.dart';
 import '../../demo/demo.dart';
 import '../../widgets/common.dart';
 import '../../widgets/icons.dart';
+import '../auth/social_sign_in.dart';
 import '../location/location_screen.dart';
 import '../onboarding/connect_tesla_screen.dart';
 import '../pro/pro_screen.dart';
@@ -85,7 +86,19 @@ class SettingsScreen extends ConsumerWidget {
             detail: '충전과 주행 기록까지 모두 지워지고 되돌릴 수 없습니다',
             onTap: () async {
               final sure = await confirm(context, title: '계정을 지울까요?', body: '충전, 주행, 배터리 기록과 자동화가 모두 지워집니다. 되돌릴 수 없습니다.${subscription == null || !subscription.paid ? '' : ' 스토어 구독은 함께 해지되지 않으니 스토어에서 따로 해지해 주세요.'}', action: '모두 지우기');
-              if (sure) await attempt(ref.read(sessionProvider.notifier).deleteAccount);
+              if (!sure) return;
+              await attempt(() async {
+                final me = await ref.read(apiProvider).get('/me') as Json;
+                String? code;
+                if (me['provider'] == 'apple') {
+                  try {
+                    code = await ref.read(socialSignInProvider).appleCode();
+                  } on AppleCancelled {
+                    return;
+                  }
+                }
+                await ref.read(sessionProvider.notifier).deleteAccount(appleCode: code);
+              });
             },
           ),
         ]),

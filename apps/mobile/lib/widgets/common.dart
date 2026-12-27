@@ -25,8 +25,9 @@ class Prose extends StatelessWidget {
 
 /// The one main action of a screen is yellow; everything else is quiet.
 class BigButton extends StatelessWidget {
-  const BigButton(this.label, {super.key, required this.onPressed, this.busy = false, this.color, this.textColor});
+  const BigButton(this.label, {super.key, required this.onPressed, this.busy = false, this.color, this.textColor, this.leading});
   final String label;
+  final Widget? leading;
   final VoidCallback? onPressed;
   final bool busy;
   final Color? color;
@@ -52,7 +53,9 @@ class BigButton extends StatelessWidget {
       ),
       child: busy
           ? SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 3, color: foreground, semanticsLabel: '$label 진행 중'))
-          : Text(label, textAlign: TextAlign.center),
+          : leading == null
+              ? Text(label, textAlign: TextAlign.center)
+              : Row(mainAxisAlignment: MainAxisAlignment.center, children: [leading!, const SizedBox(width: 10), Flexible(child: Text(label))]),
     );
   }
 }

@@ -16,6 +16,8 @@ class EveryProvider implements SocialSignIn {
   List<SocialProvider> get available => SocialProvider.values;
   @override
   Future<Json?> credentials(SocialProvider provider) async => null;
+  @override
+  Future<String?> appleCode() async => 'apple-code';
 }
 
 void main() {
@@ -38,7 +40,7 @@ void main() {
       });
       addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(launcher, null));
       await pumpApp(tester, FakeServer({}), tokens: MemoryTokens(), social: EveryProvider(), size: const Size(320, 568));
-      expect(find.text('카카오로 시작하기'), findsOneWidget);
+      expect(find.text('카카오로 계속하기'), findsOneWidget);
       for (final (label, path) in [('이용약관', '/terms'), ('개인정보 처리방침', '/privacy')]) {
         await tester.tap(find.text(label));
         await tester.pumpAndSettle();
@@ -71,6 +73,26 @@ void main() {
       await pumpApp(tester, FakeServer({'GET /vehicles': (_) => ok([])}));
       expect(find.textContaining('테슬라'), findsWidgets);
       expect(find.text('충전'), findsNothing);
+    });
+
+    testWidgets('an account made with Apple can be deleted without a car, and ends its Apple sign-in', (tester) async {
+      final server = FakeServer(garage(more: {
+        'GET /vehicles': (_) => ok([]),
+        'GET /notification-preferences': (_) => ok({'types': {}, 'quietHours': null}),
+        'GET /me': (_) => ok({'id': 'user-1', 'provider': 'apple'}),
+        'DELETE /me': (_) => (status: 204, body: null),
+      }));
+      final store = await pumpApp(tester, server, social: EveryProvider());
+      await tester.tap(find.text('설정'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('계정 지우기'), 200, scrollable: find.byType(Scrollable).last);
+      await tester.tap(find.text('계정 지우기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('모두 지우기'));
+      await tester.pumpAndSettle();
+      expect(server.to('DELETE /me').single.body, {'appleAuthorizationCode': 'apple-code'});
+      expect(store.saved, isNull);
+      expect(find.text('카카오로 계속하기'), findsOneWidget);
     });
 
     testWidgets('the owner says a Model Y is the six-seat Y L', (tester) async {

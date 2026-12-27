@@ -12,7 +12,7 @@ const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 export const FCM_WORKLOAD = { issuer: 'https://voltflow.co.kr', subject: 'voltflow-server', keyId: 'voltflow-push' };
 const now = () => Math.floor(Date.now() / 1000);
 
-function jwt(alg: 'ES256' | 'RS256', key: string, claims: object, kid?: string): string {
+export function jwt(alg: 'ES256' | 'RS256', key: string, claims: object, kid?: string): string {
   const encode = (obj: object) => Buffer.from(JSON.stringify(obj)).toString('base64url');
   const unsigned = encode({ alg, typ: 'JWT', kid }) + '.' + encode(claims);
   const signature = sign('sha256', Buffer.from(unsigned), {

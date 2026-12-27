@@ -1,4 +1,4 @@
-import { Controller, Delete, Get, Header, HttpCode, HttpException, Inject, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, HttpException, Inject, UseInterceptors } from '@nestjs/common';
 import { CurrentUserId } from '../auth/current-user.decorator';
 import { LocationViewInterceptor } from '../location-consent/location-view.interceptor';
 import { EntitlementService } from '../subscriptions/entitlement.service';
@@ -6,6 +6,7 @@ import { VirtualKeyService } from '../tesla/virtual-key/virtual-key.service';
 import { errorCode } from '../common/log-error';
 import { planLimitError } from '../subscriptions/plan-limit.error';
 import { ACCOUNT_EXPORT_STORE, type AccountExport, type AccountExportStore } from './account-export.store';
+import { AppleRevokeService } from './apple-revoke.service';
 import { USERS_STORE, UUID_PATTERN, type UsersStore } from './users.store';
 
 @Controller('me')
@@ -15,6 +16,7 @@ export class AccountController {
     private readonly entitlements: EntitlementService,
     @Inject(ACCOUNT_EXPORT_STORE) private readonly exports: AccountExportStore,
     private readonly virtualKeys: VirtualKeyService,
+    private readonly apple: AppleRevokeService,
   ) {}
 
   @Get()
@@ -41,11 +43,12 @@ export class AccountController {
 
   @Delete()
   @HttpCode(204)
-  async delete(@CurrentUserId() userId: string): Promise<void> {
+  async delete(@CurrentUserId() userId: string, @Body() body?: { appleAuthorizationCode?: unknown }): Promise<void> {
     if (UUID_PATTERN.test(userId)) {
       // Deleting the account must not depend on Tesla answering.
       await this.virtualKeys.disconnectOwner(userId).catch((error) => console.error('telemetry_left_running', { error: errorCode(error) }));
     }
     if (!(await this.users.delete(userId))) throw new HttpException({ error: 'account_not_found' }, 404);
+    if (body?.appleAuthorizationCode) await this.apple.revoke(body.appleAuthorizationCode);
   }
 }

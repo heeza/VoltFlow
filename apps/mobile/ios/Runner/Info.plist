@@ -33,6 +33,7 @@
 			<array>
 				<string>kakao$(KAKAO_NATIVE_APP_KEY)</string>
 				<string>$(GOOGLE_REVERSED_CLIENT_ID)</string>
+				<string>voltflow</string>
 			</array>
 		</dict>
 	</array>
@@ -73,13 +74,12 @@
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
-	<key>UISupportedInterfaceOrientations~ipad</key>
-	<array>
-		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationPortraitUpsideDown</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
-	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>공유 화면에서 "비디오 저장"을 누르면 달린 길 영상을 사진 앱에 저장합니다.</string>
+	<key>FlutterDeepLinkingEnabled</key>
+	<false/>
 	<key>FLTEnableFlutterGPU</key>
 	<true/>
 </dict>

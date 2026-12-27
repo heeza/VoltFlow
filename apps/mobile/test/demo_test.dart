@@ -46,7 +46,7 @@ void main() {
   testWidgets('a first visit goes from sign-in to an approved car', (tester) async {
     await open(tester, signedIn: false);
     expect(find.textContaining(keepWords('체험판입니다')), findsOneWidget);
-    await tap(tester, find.text('카카오로 시작하기'));
+    await tap(tester, find.text('카카오로 계속하기'));
     expect(find.textContaining('차를 세울 자리가'), findsOneWidget);
     await tap(tester, find.text('테슬라 계정 연결하기'));
     await tap(tester, find.text('동의하고 위치 기록하기'));
@@ -98,7 +98,7 @@ void main() {
     await tap(tester, find.text('차'));
     await tap(tester, find.text('모델 Y'));
     await tap(tester, find.text('설정'));
-    expect(find.text('체험판'), findsOneWidget);
+    expect(find.text('샘플 차'), findsOneWidget);
     await tap(tester, find.byType(Switch).first);
     await tap(tester, find.text('요금제'));
     expect(find.text(keepWords('Pro로 다시 연결하기')), findsOneWidget);

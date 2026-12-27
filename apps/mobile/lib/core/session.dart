@@ -85,8 +85,9 @@ class SessionController extends Notifier<SessionStatus> implements TokenHolder {
     await _forget();
   }
 
-  Future<void> deleteAccount() async {
-    await ref.read(apiProvider).delete('/me');
+  /// [appleCode] lets the server also end the Apple sign-in, which Apple asks for.
+  Future<void> deleteAccount({String? appleCode}) async {
+    await ref.read(apiProvider).delete('/me', body: appleCode == null ? null : {'appleAuthorizationCode': appleCode});
     await _forget();
   }
 

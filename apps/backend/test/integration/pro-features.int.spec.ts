@@ -198,7 +198,7 @@ describe.skipIf(!reachable)('Pro features and the Free alert limit against Postg
     await pool.query(`UPDATE vehicles SET tesla_account_id = (SELECT tesla_account_id FROM vehicles WHERE id = $1),
       vin = vin || '#retired:' || id WHERE id = $2`, [proVehicle, retired]);
 
-    const api = new AccountController(new PostgresUsersStore(pool), entitlements, new PostgresAccountExportStore(pool), {} as VirtualKeyService);
+    const api = new AccountController(new PostgresUsersStore(pool), entitlements, new PostgresAccountExportStore(pool), {} as VirtualKeyService, {} as never);
     await expect(api.export(freeUser)).rejects.toMatchObject({ status: 402, response: { feature: 'dataBackup' } });
     const backup = await api.export(proUser);
     const json = JSON.stringify(backup);

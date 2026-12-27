@@ -5,6 +5,7 @@ import UserNotifications
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let push = Push()
+  private let share = Share()
 
   override func application(
     _ application: UIApplication,
@@ -18,6 +19,7 @@ import UserNotifications
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     push.attach(engineBridge.applicationRegistrar.messenger())
+    share.attach(engineBridge.applicationRegistrar.messenger())
   }
 
   override func application(
@@ -32,6 +34,30 @@ import UserNotifications
   ) {
     push.registered(nil)
     super.application(application, didFailToRegisterForRemoteNotificationsWithError: error)
+  }
+}
+
+/// The iOS side of lib/features/car/share_intent.dart. The share extension leaves the text in the app group and opens the
+/// app; when iOS does not let it, the text waits there until the person opens the app.
+final class Share {
+  private var channel: FlutterMethodChannel?
+  private var listening = false
+
+  func attach(_ messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "kr.voltflow.app/share", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "take" else { return result(FlutterMethodNotImplemented) }
+      self?.listening = true
+      result(SharedText.take())
+    }
+    self.channel = channel
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(opened), name: UIApplication.didBecomeActiveNotification, object: nil)
+  }
+
+  @objc private func opened() {
+    guard listening, let text = SharedText.take() else { return }
+    channel?.invokeMethod("shared", arguments: text)
   }
 }
 

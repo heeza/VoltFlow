@@ -18,7 +18,13 @@ enum SocialProvider { kakao, apple, google }
 abstract interface class SocialSignIn {
   List<SocialProvider> get available;
   Future<Json?> credentials(SocialProvider provider);
+
+  /// A code for ending an Apple sign-in. Null when Apple cannot give one here; throws [AppleCancelled] when the person
+  /// closed Apple's window.
+  Future<String?> appleCode();
 }
+
+class AppleCancelled implements Exception {}
 
 final socialSignInProvider = Provider<SocialSignIn>((_) => PlatformSocialSignIn());
 
@@ -83,6 +89,19 @@ class PlatformSocialSignIn implements SocialSignIn {
     } on SignInWithAppleAuthorizationException catch (error) {
       if (error.code == AuthorizationErrorCode.canceled) return null;
       rethrow;
+    }
+  }
+
+  @override
+  Future<String?> appleCode() async {
+    if (!available.contains(SocialProvider.apple)) return null;
+    try {
+      return (await SignInWithApple.getAppleIDCredential(scopes: const [])).authorizationCode;
+    } on SignInWithAppleAuthorizationException catch (error) {
+      if (error.code == AuthorizationErrorCode.canceled) throw AppleCancelled();
+      return null;
+    } on Exception {
+      return null;
     }
   }
 

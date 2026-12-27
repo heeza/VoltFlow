@@ -10,6 +10,7 @@ import '../../core/format.dart';
 import '../../core/models.dart' hide Page;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../demo/tour.dart';
 import '../../widgets/car.dart';
 import '../../widgets/common.dart';
 import '../../widgets/icons.dart';
@@ -156,6 +157,7 @@ class _ProScreenState extends ConsumerState<ProScreen> {
     final offers = ref.watch(offersProvider);
     final sub = Type.small.copyWith(color: context.garage.sub);
     return Loaded(offers, onRetry: () => ref.invalidate(offersProvider), builder: (all) {
+      if (all.isEmpty && ref.watch(tourEndProvider) != null) return Prose('로그인하고 내 차를 연결하면 여기에서 구독할 수 있습니다.', style: Type.body.copyWith(color: context.garage.sub));
       if (all.isEmpty) return Prose('지금은 이 폰에서 구독할 수 없습니다. 잠시 후 다시 확인해 주세요.', style: Type.body.copyWith(color: context.garage.sub));
       final chosen = all.firstWhere((o) => o.term == _term, orElse: () => all.first);
       final monthly = all.where((o) => o.term == Term.monthly).firstOrNull;

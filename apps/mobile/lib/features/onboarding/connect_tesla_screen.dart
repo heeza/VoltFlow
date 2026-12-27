@@ -11,6 +11,7 @@ import '../../core/theme.dart';
 import '../../widgets/bay.dart';
 import '../../widgets/common.dart';
 import '../location/location_screen.dart';
+import '../settings/settings_screen.dart';
 
 /// Opens Tesla's sign-in page in the browser. Tesla sends the result to our server, not to the app.
 Future<bool> openTeslaSignIn(WidgetRef ref) async {
@@ -100,10 +101,17 @@ class _ConnectTeslaScreenState extends ConsumerState<ConnectTeslaScreen> {
               onPressed: _busy ? null : (_opened ? _connect : _check),
               child: Text(_opened ? '테슬라 로그인 다시 열기' : '이미 연결했습니다', style: Type.body.copyWith(color: g.sub)),
             ),
-            TextButton(
-              onPressed: _busy ? null : () => ref.read(sessionProvider.notifier).signOut(),
-              child: Text('로그아웃', style: Type.small.copyWith(color: g.sub)),
-            ),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              // The plan and deleting the account must be reachable without a car too.
+              TextButton(
+                onPressed: _busy ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
+                child: Text('설정', style: Type.small.copyWith(color: g.sub)),
+              ),
+              TextButton(
+                onPressed: _busy ? null : () => ref.read(sessionProvider.notifier).signOut(),
+                child: Text('로그아웃', style: Type.small.copyWith(color: g.sub)),
+              ),
+            ]),
           ]),
         ),
       ),

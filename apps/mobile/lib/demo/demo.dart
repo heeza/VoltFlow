@@ -16,14 +16,17 @@ import '../features/pro/store.dart';
 import '../widgets/common.dart';
 import 'demo_server.dart';
 
-/// Set only in the trial build (`--dart-define=DEMO=true`), which has no server, accounts or payments behind it.
+/// Set in the trial build (`--dart-define=DEMO=true`) and while looking around without an account (tour.dart).
+/// Neither has a server, accounts or payments behind it.
 final demoProvider = Provider<DemoServer?>((_) => null);
 
 final _messenger = GlobalKey<ScaffoldMessengerState>();
 
-/// The app as it is, with the outside world replaced by [server].
-Widget demoApp(DemoServer server, Widget Function(GlobalKey<ScaffoldMessengerState> messenger) app, {List<Override> more = const []}) {
-  UrlLauncherPlatform.instance = DemoLinks(server, (text) => _messenger.currentState
+/// The app as it is, with the outside world replaced by [server]. A [tour] can still open the terms and the privacy policy.
+Widget demoApp(DemoServer server, Widget Function(GlobalKey<ScaffoldMessengerState> messenger) app,
+    {List<Override> more = const [], GlobalKey<ScaffoldMessengerState>? messenger, bool tour = false}) {
+  final shown = messenger ?? _messenger;
+  DemoLinks.install(server, tour: tour, say: (text) => shown.currentState
     ?..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(text))));
   return ProviderScope(
@@ -31,16 +34,17 @@ Widget demoApp(DemoServer server, Widget Function(GlobalKey<ScaffoldMessengerSta
       demoProvider.overrideWithValue(server),
       apiProvider.overrideWith((ref) => ApiClient(origin: 'http://demo', holder: ref.read(sessionProvider.notifier), client: server)),
       socialSignInProvider.overrideWithValue(DemoSignIn()),
-      storeProvider.overrideWithValue(DemoStore()),
+      if (!tour) storeProvider.overrideWithValue(DemoStore()),
       // A phone's browser may refuse to keep anything for a page shown inside another one.
-      if (kIsWeb) tokenStoreProvider.overrideWithValue(DemoTokens()),
+      if (kIsWeb && !tour) tokenStoreProvider.overrideWithValue(DemoTokens()),
       ...more,
     ],
-    child: app(_messenger),
+    child: app(shown),
   );
 }
 
 class DemoTokens implements TokenStore {
+  DemoTokens([this._tokens]);
   Tokens? _tokens;
   @override
   Future<Tokens?> read() async => _tokens;
@@ -55,6 +59,8 @@ class DemoSignIn implements SocialSignIn {
   List<SocialProvider> get available => SocialProvider.values;
   @override
   Future<Json?> credentials(SocialProvider provider) async => const {};
+  @override
+  Future<String?> appleCode() async => null;
 }
 
 /// Sells Pro for nothing.
@@ -82,9 +88,22 @@ class DemoStore implements Store {
 
 /// Pages outside the app do not open. Tesla's two steps count as done, so the way back can be tried.
 class DemoLinks extends UrlLauncherPlatform {
-  DemoLinks(this._server, this._say);
+  DemoLinks._(this._server, this._say, this._outside);
   final DemoServer _server;
   final void Function(String text) _say;
+
+  /// Opens the pages a look around may leave the app for.
+  final UrlLauncherPlatform? _outside;
+  static UrlLauncherPlatform? _before;
+
+  static void install(DemoServer server, {required bool tour, required void Function(String text) say}) {
+    if (UrlLauncherPlatform.instance is! DemoLinks) _before = UrlLauncherPlatform.instance;
+    UrlLauncherPlatform.instance = DemoLinks._(server, say, tour ? _before : null);
+  }
+
+  static void remove() {
+    if (_before case final before?) UrlLauncherPlatform.instance = before;
+  }
 
   @override
   LinkDelegate? get linkDelegate => null;
@@ -94,10 +113,11 @@ class DemoLinks extends UrlLauncherPlatform {
     switch (Uri.parse(url).host) {
       case 'auth.tesla.com':
         _server.connect();
-        _say('체험판이라 테슬라 로그인을 마친 것으로 칩니다.');
+        _say('샘플 차라서 테슬라 로그인을 마친 것으로 칩니다.');
       case 'tesla.com':
-        _say('체험판이라 테슬라 앱에서 승인한 것으로 칩니다.');
+        _say('샘플 차라서 테슬라 앱에서 승인한 것으로 칩니다.');
       default:
+        if (_outside case final outside?) return outside.launchUrl(url, options);
         _say('체험판에서는 이 페이지가 열리지 않습니다.');
     }
     return true;
@@ -121,9 +141,9 @@ class _DemoControlsState extends ConsumerState<DemoControls> {
     // Buying Pro happens on another screen.
     ref.watch(subscriptionProvider);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const Text('체험판', style: Type.section),
+      const Text('샘플 차', style: Type.section),
       const SizedBox(height: 8),
-      Prose('샘플 차의 상태를 골라 보세요. 앱을 껐다 켜면 처음으로 돌아갑니다.', style: Type.body.copyWith(color: context.garage.sub)),
+      Prose('샘플 차의 상태를 골라 보세요. 다시 시작하면 처음으로 돌아갑니다.', style: Type.body.copyWith(color: context.garage.sub)),
       const SizedBox(height: 14),
       SegmentedButton<DemoCar>(
         segments: [for (final e in _cars.entries) ButtonSegment(value: e.key, label: Text(e.value))],
