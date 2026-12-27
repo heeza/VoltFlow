@@ -121,7 +121,7 @@ class _GarageState extends ConsumerState<_Garage> {
     // Once the connection is stopped, the last state is only a record.
     final subscription = ref.watch(subscriptionProvider).value, cutOff = subscription?.cutOff ?? false;
     final now = ref.read(clockProvider)(), stay = ref.watch(chargingBayProvider).value;
-    final notice = CarNotice.textFor(vehicle, subscription, now, stay) != null;
+    final notice = CarNotice.textFor(vehicle, subscription, now, stay, ref.watch(warrantyProvider).value?.pressing) != null;
     final bay = !cutOff && stay != null && stay.shownAt(now) ? stay : null;
     final charging = !cutOff && (state?.charging ?? false);
     final plan = ChargePlan.of(

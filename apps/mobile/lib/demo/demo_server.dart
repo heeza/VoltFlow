@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../l10n/l10n.dart';
 import '../core/api_client.dart';
+import '../core/format.dart';
 
 /// Before the first connection, in the 14 days, after them, or paid.
 enum DemoPlan { unused, trial, over, pro }
@@ -40,7 +41,8 @@ class DemoServer extends http.BaseClient {
   int _commands = 0;
   double _inside = 21;
 
-  late List<Json> _charges, _drives, _places, _alerts, _rules, _keys;
+  late List<Json> _charges, _drives, _places, _alerts, _rules, _keys, _faults;
+  late String? _delivered;
   Json _preferences = {'types': <String, dynamic>{}, 'quietHours': null};
   int _nextId = 100;
 
@@ -101,6 +103,16 @@ class DemoServer extends http.BaseClient {
         'createdAt': _iso(now.subtract(const Duration(hours: 26))),
       },
     ];
+    _delivered = _koreanDay(now, 214);
+    _faults = [
+      {
+        'id': 'fault', 'title': tr.demoFault, 'alertCode': null, 'serious': false, 'startedOn': _koreanDay(now, 61), 'notifiedOn': null, 'closed': false,
+        'repairs': [
+          {'requestedOn': _koreanDay(now, 55), 'finishedOn': _koreanDay(now, 46), 'recurredOn': _koreanDay(now, 33)},
+          {'requestedOn': _koreanDay(now, 30), 'finishedOn': _koreanDay(now, 19), 'recurredOn': null},
+        ],
+      },
+    ];
     _rules = [
       _rule('r1', tr.jobUnplugged, '0 21 * * *'),
       _rule('r2', tr.jobPreheat, '50 7 * * 1-5'),
@@ -111,6 +123,8 @@ class DemoServer extends http.BaseClient {
       {'id': id, 'name': name, 'is_enabled': true, 'trigger_type': 'SCHEDULE', 'trigger_config': {'cron': cron}, 'conditions': <Json>[]};
 
   static String _iso(DateTime t) => t.toUtc().toIso8601String();
+
+  static String _koreanDay(DateTime now, int daysAgo) => dayParam(_midnight(now, daysAgo));
 
   /// Midnight in Korea, [daysAgo] days before [now].
   static DateTime _midnight(DateTime now, int daysAgo) {
@@ -282,6 +296,12 @@ class DemoServer extends http.BaseClient {
         ('GET', ['drives']) => _ok(_drivePage(query)),
         ('GET', ['drives', final id, 'path']) => _ok({'points': _noRoutes ? const <Object>[] : _route(_drives.firstWhere((d) => d['id'] == id))}),
         ('GET', ['battery-health']) => _ok(_health()),
+        ('GET', ['warranty']) => _ok(_warranty()),
+        ('PUT', ['warranty']) => _setDelivered(body['deliveredOn'] as String),
+        ('POST', ['warranty', 'faults']) => _addFault(body),
+        ('PUT', ['warranty', 'faults', final id]) => _changeFault(id, body),
+        ('DELETE', ['warranty', 'faults', final id]) => _remove(_faults, id),
+        ('GET', ['warranty', 'faults', _, 'document']) => _ok({'text': tr.demoDocument}),
         ('GET', ['alerts']) => _ok({'items': _alerts, 'nextCursor': null}),
         ('POST', ['alerts', 'read']) => _read(),
         ('GET', ['automations']) => _ok(_rules),
@@ -506,5 +526,71 @@ class DemoServer extends http.BaseClient {
     };
     _keys.insert(0, key);
     return (201, {...key, 'shareUrl': 'https://voltflow.co.kr/k/체험판-링크는-열리지-않습니다'});
+  }
+
+  static const _kmPerDay = 43;
+
+  Json _warranty() {
+    final now = _clock(), today = _koreanDay(now, 0), delivered = _delivered;
+    final km = delivered == null ? 9202 : calendarDay(today).difference(calendarDay(delivered)).inDays * _kmPerDay;
+    Json cover(String kind, int years, int limitKm) {
+      final day = DateTime.parse('${delivered}T00:00:00Z');
+      final byYears = DateTime.utc(day.year + years, day.month, day.day).toIso8601String().substring(0, 10);
+      final byKm = _koreanDay(now, -((limitKm - km) / _kmPerDay).ceil());
+      final kmFirst = byKm.compareTo(byYears) < 0, end = kmFirst ? byKm : byYears;
+      return {
+        'kind': kind, 'years': years, 'limitKm': limitKm, 'limitKmAtLeast': kind == 'BATTERY',
+        'endsOn': end, 'endsBy': kmFirst ? 'KM' : 'DATE', 'ended': end.compareTo(today) < 0,
+      };
+    }
+
+    return {
+      'today': today, 'deliveredOn': delivered, 'odometerKm': km, 'kmPerDay': _kmPerDay,
+      'coverages': delivered == null ? const <Json>[] : [cover('EXCHANGE', 1, 20000), cover('BASIC', 4, 80000), cover('BATTERY', 8, 160000)],
+      'signs': [
+        {
+          'code': 'DI_a138', 'title': tr.demoSign, 'titleKo': tr.demoSign, 'times': 4, 'days': 3,
+          'firstAt': _iso(now.subtract(const Duration(days: 24))), 'lastAt': _iso(now.subtract(const Duration(days: 2))), 'lastOdometerKm': km - 86,
+        },
+      ],
+      'faults': [for (final fault in _faults) {...fault, ..._progress(fault, today)}],
+    };
+  }
+
+  /// The rules of the real server, without the ends of the periods.
+  Json _progress(Json fault, String today) {
+    final repairs = (fault['repairs'] as List).cast<Json>(), needed = fault['serious'] == true ? 2 : 3;
+    int days(Json r) => calendarDay((r['finishedOn'] ?? today) as String).difference(calendarDay(r['requestedOn'] as String)).inDays;
+    final spent = repairs.fold(0, (sum, r) => sum + days(r)), done = repairs.where((r) => r['finishedOn'] != null).length;
+    final last = repairs.lastOrNull, back = last?['recurredOn'] != null, told = fault['notifiedOn'] != null;
+    final year = _delivered == null ? null : int.parse(_delivered!.substring(0, 4)) + 2;
+    return {
+      'step': switch (null) {
+        _ when fault['closed'] == true => 'CLOSED',
+        _ when _delivered == null => 'WARRANTY_ONLY',
+        _ when spent > 30 || (done >= needed && back && told) => 'CAN_APPLY',
+        _ when last == null => 'NEED_REPAIR',
+        _ when last['finishedOn'] == null => 'IN_REPAIR',
+        _ when !back => 'WATCH',
+        _ => done >= needed - 1 && !told ? 'NOTIFY' : 'REPAIR_AGAIN',
+      },
+      'repairCount': done, 'repairDays': spent, 'repairsNeeded': needed, 'applyBy': year == null ? null : '$year${_delivered!.substring(4)}',
+    };
+  }
+
+  (int, Object?) _setDelivered(String day) {
+    _delivered = day;
+    return _ok(_warranty());
+  }
+
+  (int, Object?) _addFault(Json body) {
+    final id = 'f${_nextId++}';
+    _faults.insert(0, {...body, 'id': id});
+    return (201, {'id': id});
+  }
+
+  (int, Object?) _changeFault(String id, Json body) {
+    _faults[_faults.indexWhere((f) => f['id'] == id)] = {...body, 'id': id};
+    return _ok(_warranty());
   }
 }

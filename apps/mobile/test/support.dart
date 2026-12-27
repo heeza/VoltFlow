@@ -81,6 +81,7 @@ Map<String, FutureOr<Answer> Function(Call)> garage({
             'locked': true, 'sentryMode': true, 'insideTempC': 21, 'outsideTempC': 3, ...state,
           }),
       'GET /vehicles/car/charging-bay': (_) => ok({'bay': null}),
+      'GET /vehicles/car/warranty': (_) => ok({'today': '2026-12-23', 'deliveredOn': null, 'odometerKm': null, 'kmPerDay': null, 'coverages': [], 'signs': [], 'faults': []}),
       'GET /me/subscription': (_) => ok({'plan': plan, 'expires_at': null, 'stores': <String>[], ...subscription}),
       'GET /alerts/unread-count': (_) => ok({'count': 0}),
       'GET /locations': (_) => ok([]),

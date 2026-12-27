@@ -99,6 +99,8 @@ void main() {
     expect(CarNotice.textFor(car(paired: true), plan('PRO', trial: true, days: 3), now), '무료 체험이 3일 남았습니다');
     expect(CarNotice.textFor(car(paired: true), plan('PRO', trial: true), now), isNull);
     expect(CarNotice.textFor(car(paired: true), plan('PRO', days: 2), now), isNull);
+    final fault = Fault.fromJson({'id': 'f', 'title': '화면이 꺼짐', 'startedOn': '2026-10-01', 'step': 'NOTIFY'});
+    expect(CarNotice.textFor(car(paired: true), plan('PRO', trial: true, days: 3), now, null, fault), contains('서면으로 알릴 때입니다'));
   });
 
   group('the limit of a charging bay', () {

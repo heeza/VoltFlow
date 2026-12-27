@@ -321,6 +321,137 @@ class ChargingBay {
   String deadline(DateTime now) => dayAndClock(limitAt, now);
 }
 
+/// Until when faults are repaired for free or the car can be exchanged, and what has broken so far.
+class Warranty {
+  Warranty.fromJson(Json j)
+      : today = calendarDay(j['today'] as String),
+        deliveredOn = _day(j['deliveredOn']),
+        odometerKm = _num(j['odometerKm']),
+        kmPerDay = _num(j['kmPerDay']),
+        coverages = _list(j['coverages'], Coverage.fromJson),
+        signs = _list(j['signs'], CarSign.fromJson),
+        faults = _list(j['faults'], Fault.fromJson);
+
+  final DateTime today;
+  final DateTime? deliveredOn;
+  final double? odometerKm, kmPerDay;
+  final List<Coverage> coverages;
+  final List<CarSign> signs;
+  final List<Fault> faults;
+
+  /// The fault that waits for the owner with a deadline running.
+  Fault? get pressing =>
+      faults.where((f) => f.step == FaultStep.canApply).firstOrNull ?? faults.where((f) => f.step == FaultStep.notify).firstOrNull;
+
+  /// How far the car is from its delivery to the end of [coverage], 0 to 1.
+  double passed(Coverage coverage) {
+    final from = deliveredOn, end = coverage.endsOn;
+    if (coverage.ended || from == null || end == null) return 1;
+    return (today.difference(from).inDays / math.max(1, end.difference(from).inDays)).clamp(0.0, 1.0);
+  }
+}
+
+DateTime? _day(dynamic v) => v is String ? calendarDay(v) : null;
+
+class Coverage {
+  Coverage.fromJson(Json j)
+      : kind = j['kind'] as String,
+        limitKm = _int(j['limitKm'])!,
+        limitKmAtLeast = j['limitKmAtLeast'] == true,
+        endsOn = _day(j['endsOn']),
+        byKm = j['endsBy'] == 'KM',
+        ended = j['ended'] == true;
+
+  /// 'EXCHANGE', 'BASIC' or 'BATTERY'.
+  final String kind;
+  final int limitKm;
+  final bool limitKmAtLeast;
+  final DateTime? endsOn;
+
+  /// The kilometres run out before the years do, at the present pace.
+  final bool byKm;
+  final bool ended;
+
+  int daysLeft(DateTime today) => endsOn == null ? 0 : math.max(0, endsOn!.difference(today).inDays);
+}
+
+/// A fault code the car sent by itself.
+class CarSign {
+  CarSign.fromJson(Json j)
+      : code = j['code'] as String,
+        title = j['title'] as String,
+        titleKo = j['titleKo'] as String,
+        times = _int(j['times'])!,
+        firstAt = _time(j['firstAt'])!,
+        lastAt = _time(j['lastAt'])!;
+
+  final String code, title;
+
+  /// What goes into the Korean document.
+  final String titleKo;
+  final int times;
+  final DateTime firstAt, lastAt;
+}
+
+enum FaultStep {
+  needRepair('NEED_REPAIR'), inRepair('IN_REPAIR'), watch('WATCH'), repairAgain('REPAIR_AGAIN'),
+  notify('NOTIFY'), canApply('CAN_APPLY'), warrantyOnly('WARRANTY_ONLY'), closed('CLOSED');
+
+  const FaultStep(this.wire);
+  final String wire;
+}
+
+class Repair {
+  const Repair(this.requestedOn, [this.finishedOn, this.recurredOn]);
+  Repair.fromJson(Json j) : this(_day(j['requestedOn'])!, _day(j['finishedOn']), _day(j['recurredOn']));
+
+  final DateTime requestedOn;
+  final DateTime? finishedOn, recurredOn;
+
+  Json toJson() => {
+        'requestedOn': dayParam(requestedOn),
+        'finishedOn': finishedOn == null ? null : dayParam(finishedOn!),
+        'recurredOn': recurredOn == null ? null : dayParam(recurredOn!),
+      };
+}
+
+class Fault {
+  Fault.fromJson(Json j)
+      : id = j['id'] as String,
+        title = j['title'] as String,
+        alertCode = j['alertCode'] as String?,
+        serious = j['serious'] == true,
+        startedOn = _day(j['startedOn'])!,
+        notifiedOn = _day(j['notifiedOn']),
+        closed = j['closed'] == true,
+        repairs = _list(j['repairs'], Repair.fromJson),
+        step = FaultStep.values.firstWhere((s) => s.wire == j['step'], orElse: () => FaultStep.warrantyOnly),
+        repairCount = _int(j['repairCount']) ?? 0,
+        repairDays = _int(j['repairDays']) ?? 0,
+        repairsNeeded = _int(j['repairsNeeded']) ?? 0,
+        applyBy = _day(j['applyBy']);
+
+  final String id, title;
+  final String? alertCode;
+
+  /// It concerns driving, steering or braking, where fewer repairs are enough.
+  final bool serious;
+  final DateTime startedOn;
+  final DateTime? notifiedOn;
+  final bool closed;
+  final List<Repair> repairs;
+  final FaultStep step;
+  final int repairCount, repairDays, repairsNeeded;
+  final DateTime? applyBy;
+
+  /// What the server stores; the rest it works out.
+  Json toJson() => {
+        'title': title, 'alertCode': alertCode, 'serious': serious, 'startedOn': dayParam(startedOn),
+        'notifiedOn': notifiedOn == null ? null : dayParam(notifiedOn!), 'closed': closed,
+        'repairs': [for (final r in repairs) r.toJson()],
+      };
+}
+
 class LocationConsent {
   LocationConsent.fromJson(Json j)
       : status = j['status'] as String,

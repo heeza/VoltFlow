@@ -11,6 +11,7 @@ import '../../widgets/car.dart';
 import '../../widgets/common.dart';
 import '../../widgets/icons.dart';
 import '../pro/pro_screen.dart';
+import '../warranty/warranty_screen.dart';
 import 'bay_limit.dart';
 import 'commands.dart';
 import 'garage_sheet.dart';
@@ -295,24 +296,33 @@ class CarNotice extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final subscription = ref.watch(subscriptionProvider).value;
     final bay = ref.watch(chargingBayProvider).value;
-    final text = textFor(vehicle, subscription, now, bay);
+    final fault = ref.watch(warrantyProvider).value?.pressing;
+    final text = textFor(vehicle, subscription, now, bay, fault);
     if (text == null) return const SizedBox();
     if (text == _bayText(bay, now)) return _row(context, text, () => showGarageSheet<void>(context, (_) => const BayLimitSheet()));
+    if (text == _faultText(fault)) return _row(context, text, () => openWarranty(context));
     final approve = !vehicle.virtualKeyPaired && !(subscription?.cutOff ?? false);
     return _row(context, text, () => approve ? showGarageSheet<void>(context, (_) => ApprovalSheet(vehicle)) : openPro(context));
   }
 
   /// Null when there is nothing to do.
-  static String? textFor(Vehicle vehicle, Subscription? subscription, DateTime now, [ChargingBay? bay]) {
+  static String? textFor(Vehicle vehicle, Subscription? subscription, DateTime now, [ChargingBay? bay, Fault? fault]) {
     if (subscription != null && subscription.cutOff) return tr.noticeCutOff;
     if (!vehicle.virtualKeyPaired) return tr.noticeApprove;
     if (_bayText(bay, now) case final text?) return text;
+    if (_faultText(fault) case final text?) return text;
     if (subscription != null && subscription.trial) {
       final days = subscription.trialDaysLeft(now);
       if (days <= _remindAt) return tr.noticeTrial(n: days);
     }
     return null;
   }
+
+  static String? _faultText(Fault? fault) => switch (fault?.step) {
+        FaultStep.canApply => tr.noticeApply,
+        FaultStep.notify => tr.noticeNotify,
+        _ => null,
+      };
 
   static String? _bayText(ChargingBay? bay, DateTime now) => bay == null || !bay.urgentAt(now)
       ? null

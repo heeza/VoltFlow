@@ -13,6 +13,7 @@ import '../../widgets/bay.dart';
 import '../../widgets/common.dart';
 import '../car/commands.dart';
 import '../push/push_row.dart';
+import '../warranty/warranty_screen.dart';
 import 'automation_sheets.dart';
 
 String alertTitle(AlertItem alert) => switch (alert.type) {
@@ -72,6 +73,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
         child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.only(top: 22, bottom: 32), children: [
           Padding(padding: EdgeInsets.symmetric(horizontal: 24), child: Text(tr.tabAlerts, style: Type.title)),
           _inset(const PushRow()),
+          _inset(const WarrantyRow()),
           _inset(Loaded(alerts, onRetry: () => ref.invalidate(alertsProvider), builder: (_) => const SizedBox())),
           if (alerts.value case final page?) ..._alerts(page.items),
           Padding(
@@ -116,6 +118,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
           _inset(InfoRow(
             title: alertTitle(alert),
             detail: '${sentence(dayAndClock(alert.createdAt, now))}\n${alert.guide ?? alert.body}',
+            onTap: alert.type == 'WARRANTY_GUARD' ? () => openWarranty(context) : null,
             divider: alert.id != items.firstWhere((a) => a.id != urgent?.id).id,
             trailing: alert.isRead ? null : Semantics(label: tr.newAlert, child: Container(width: 9, height: 9, decoration: const BoxDecoration(color: Color(0xFFD43D2A), shape: BoxShape.circle))),
           )),
@@ -150,6 +153,10 @@ class _Urgent extends ConsumerWidget {
                   if (alert.type == 'PHANTOM_DRAIN' && sentry) ...[
                     const SizedBox(height: 16),
                     BigButton(tr.sentryOff, busy: busy?.name == 'sentry_off', onPressed: () => runCommand(context, 'sentry_off', action: tr.sentryOff, done: tr.sentryOffDone)),
+                  ],
+                  if (alert.type == 'WARRANTY_GUARD') ...[
+                    const SizedBox(height: 16),
+                    BigButton(tr.warrantyOpen, onPressed: () => openWarranty(context)),
                   ],
                 ]),
               ),

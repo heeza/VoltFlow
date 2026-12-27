@@ -6,8 +6,9 @@ import '../../core/providers.dart';
 import '../../widgets/common.dart';
 import '../../widgets/icons.dart';
 import '../settings/settings_screen.dart';
+import '../warranty/warranty_screen.dart';
 
-/// Which car, and the way to settings.
+/// Which car, and the way to its warranty and the settings.
 class GarageSheet extends ConsumerWidget {
   const GarageSheet({super.key});
 
@@ -24,6 +25,15 @@ class GarageSheet extends ConsumerWidget {
             Navigator.pop(context);
           },
         ),
+      InfoRow(
+        title: tr.warranty,
+        detail: tr.warrantyWhat,
+        trailing: const VfIconView(VfIcon.next, size: 20),
+        onTap: () {
+          final navigator = Navigator.of(context)..pop();
+          navigator.push(MaterialPageRoute<void>(builder: (_) => const WarrantyScreen()));
+        },
+      ),
       InfoRow(
         title: tr.settings,
         detail: tr.settingsWhat,

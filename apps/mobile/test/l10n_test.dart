@@ -57,8 +57,8 @@ void main() {
       for (final element in find.byType(RichText).evaluate()) {
         final text = element.renderObject! as RenderParagraph;
         final words = text.text.toPlainText();
-        // The longest word is wider than its place, so it is broken in the middle.
-        if (text.softWrap && text.getMinIntrinsicWidth(double.infinity) > text.size.width + 1 && text.getMaxIntrinsicWidth(double.infinity) > text.size.width + 1) {
+        // The longest word is wider than its place, so it is broken in the middle. Chinese breaks anywhere.
+        if (!language.startsWith('zh') && text.softWrap && text.getMinIntrinsicWidth(double.infinity) > text.size.width + 1 && text.getMaxIntrinsicWidth(double.infinity) > text.size.width + 1) {
           problems.add('$where: broken "$words"');
         }
         if (text.didExceedMaxLines) problems.add('$where: cut "$words"');
@@ -133,6 +133,35 @@ void main() {
         await tester.tapAt(tester.getCenter(targets.at(i)));
         await settle(tester);
         look(tester, 'settings > $i');
+      }
+      expect(problems, isEmpty);
+    });
+
+    testWidgets('$language fits in the warranty guard${deep ? ' and everything it opens' : ''}', (tester) async {
+      await speak(tester);
+      Future<void> start({bool fault = false}) async {
+        await tester.pumpWidget(const SizedBox());
+        await open(tester);
+        await tester.tap(find.text(tr.tabAlerts).last);
+        await settle(tester);
+        await tester.tap(find.text(tr.warranty).last);
+        await settle(tester);
+        if (!fault) return;
+        await tester.tap(find.text(tr.demoFault));
+        await settle(tester);
+      }
+
+      for (final fault in [false, true]) {
+        await start(fault: fault);
+        look(tester, 'warranty${fault ? ' fault' : ''}');
+        final count = deep ? targets.evaluate().length : 0;
+        for (var i = 0; i < count; i++) {
+          if (i > 0) await start(fault: fault);
+          if (i >= targets.evaluate().length) break;
+          await tester.tapAt(tester.getCenter(targets.at(i)));
+          await settle(tester);
+          look(tester, 'warranty${fault ? ' fault' : ''} > $i');
+        }
       }
       expect(problems, isEmpty);
     });

@@ -92,6 +92,10 @@ String remaining(DateTime until, DateTime now) {
 
 String left(DateTime until, DateTime now) => tr.timeLeft(span: remaining(until, now));
 
+/// The server's `YYYY-MM-DD`, as midnight in Korea, and back.
+DateTime calendarDay(String day) => DateTime.parse('${day}T00:00:00+09:00').toUtc();
+String dayParam(DateTime day) => kst(day).toIso8601String().substring(0, 10);
+
 /// A calendar month in KST, as the server's `YYYY-MM`.
 class Month {
   const Month(this.year, this.month);

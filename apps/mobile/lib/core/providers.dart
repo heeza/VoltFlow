@@ -227,6 +227,13 @@ final tempKeysProvider = FutureProvider.autoDispose<List<TempKey>>((ref) async {
   return [for (final k in await _api(ref).get('/vehicles/$id/temp-keys') as List) TempKey.fromJson(k as Json)];
 }, retry: (_, _) => null);
 
+final warrantyProvider = FutureProvider.autoDispose<Warranty>((ref) async {
+  // The server names the car's signs in the language of the request.
+  ref.watch(languageProvider);
+  final id = _vehicleId(ref);
+  return Warranty.fromJson(await _api(ref).get('/vehicles/$id/warranty') as Json);
+}, retry: (_, _) => null);
+
 final notificationPreferencesProvider = FutureProvider.autoDispose<NotificationPreferences>(
     (ref) async => NotificationPreferences.fromJson(await _api(ref).get('/notification-preferences') as Json), retry: (_, _) => null);
 

@@ -118,6 +118,7 @@ class _NotificationSettings extends ConsumerWidget {
     'PHANTOM_DRAIN': tr.notifyDrain,
     'UNPLUGGED_REMINDER': tr.notifyUnplugged,
     'CHARGING_BAY_LIMIT': tr.notifyBay,
+    'WARRANTY_GUARD': tr.notifyWarranty,
     'SERVICE_MODE_MOVE': tr.notifyService,
     'VEHICLE_ALERT_CODE': tr.notifyCodes,
   };

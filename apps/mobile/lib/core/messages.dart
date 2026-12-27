@@ -37,6 +37,7 @@ String? _known(String code) => switch (code) {
       'nav_geocoding_disabled' => tr.errNavGeocoding,
       'nav_coordinates_out_of_range' => tr.errNavRange,
       'location_in_use' => tr.errPlaceInUse,
+      'too_many_faults' => tr.errFaultLimit,
       'sign_in_limiter_unavailable' => tr.errSignInLimiter,
       _ => null,
     };

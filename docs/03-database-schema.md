@@ -259,7 +259,7 @@ CREATE TABLE automation_rules (
 CREATE TABLE alert_events (
     id              UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     vehicle_id      UUID NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
-    alert_type      TEXT NOT NULL,          -- 'UNPLUGGED_REMINDER', 'PHANTOM_DRAIN', 'SERVICE_MODE_MOVE', 'CHARGING_BAY_LIMIT', 'VEHICLE_ALERT_CODE'
+    alert_type      TEXT NOT NULL,          -- 'UNPLUGGED_REMINDER', 'PHANTOM_DRAIN', 'SERVICE_MODE_MOVE', 'CHARGING_BAY_LIMIT', 'WARRANTY_GUARD', 'VEHICLE_ALERT_CODE'
     severity        TEXT NOT NULL,          -- 'INFO', 'WARNING', 'CRITICAL'
     title           TEXT NOT NULL,
     body            TEXT NOT NULL,
@@ -283,3 +283,21 @@ CREATE TABLE temporary_keys (
 ```
 
 `alert_events`는 Tesla `alerts` 레코드도 받는다. `alert_type = 'VEHICLE_ALERT_CODE'`이고 `metadata`에 `source`/`alert_name`/`audiences`/`started_at`/`ended_at`/`dedupe_key`가 들어간다. `alerts` 레코드는 최근 알림 모음이라 같은 알림이 반복 전송되므로 `infra/db/init/02-tesla-live.sql`의 `uq_alert_events_dedupe`(`vehicle_id`, `metadata->>'dedupe_key'`)로 한 행만 유지하고, `ended_at`이 채워지면 그 행을 갱신한다. 행에는 차가 보낸 코드를 그대로 두고, 알림함과 푸시가 읽을 때 `vehicle_alert_dictionary`(`infra/db/init/15-alert-words.sql`)의 쉬운 제목·설명·심각도로 바꾼다. 코드 전체 이름, 짧은 코드(`UI_a002`), 차의 부분(`UI`) 순서로 찾는다. 저장된 글은 모두 한국어이고, 다른 언어는 읽을 때 `apps/backend/src/modules/alerts/words/`에서 한국어 문장으로 찾아 바꾼다. 문장을 고치면 9개 언어 파일도 함께 고쳐야 하며, 빠지면 `alert-language.spec.ts`가 실패한다. 푸시는 `user_devices.language`(`infra/db/init/16-languages.sql`, 없으면 한국어)를 따른다.
+
+### 2.6 보증 지킴이
+`vehicles.delivered_on`(차 받은 날)에서 모든 기한이 시작된다. 고장 하나가 한 행이고, 수리는 순서가 있는 짧은 목록이라 `repairs`에 함께 둔다. 단계와 횟수는 저장하지 않고 읽을 때 `apps/backend/src/modules/warranty/warranty.ts`가 계산한다. 어떤 경고 코드가 고장인지는 `vehicle_alert_dictionary.car_fault`가 정한다.
+
+```sql
+CREATE TABLE vehicle_faults (
+    id          UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    vehicle_id  UUID NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+    title       TEXT NOT NULL,
+    alert_code  TEXT,
+    serious     BOOLEAN NOT NULL DEFAULT FALSE,
+    started_on  DATE NOT NULL,
+    notified_on DATE,
+    closed      BOOLEAN NOT NULL DEFAULT FALSE,
+    repairs     JSONB NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(repairs) = 'array'),
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+```
