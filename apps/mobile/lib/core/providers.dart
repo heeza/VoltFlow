@@ -191,10 +191,15 @@ class Drives extends AsyncNotifier<m.Page<Drive>> {
 
 final drivesProvider = AsyncNotifierProvider.autoDispose<Drives, m.Page<Drive>>(Drives.new, retry: (_, _) => null);
 
-final drivePathProvider = FutureProvider.autoDispose.family<List<GeoPoint>, String>((ref, driveId) async {
+/// The spots of a drive as the server sends them: `[lat, lng, time]`.
+final driveTrackProvider = FutureProvider.autoDispose.family<List<dynamic>, String>((ref, driveId) async {
   final id = _vehicleId(ref);
-  return GeoPoint.path(await _api(ref).get('/vehicles/$id/drives/$driveId/path') as Json);
+  return (await _api(ref).get('/vehicles/$id/drives/$driveId/path') as Json)['points'] as List;
 }, retry: (_, _) => null);
+
+final drivePathProvider = FutureProvider.autoDispose.family<List<GeoPoint>, String>(
+    (ref, driveId) async => GeoPoint.path({'points': await ref.watch(driveTrackProvider(driveId).future)}),
+    retry: (_, _) => null);
 
 final batteryHealthProvider = FutureProvider.autoDispose<BatteryHealth>((ref) async {
   final id = _vehicleId(ref);

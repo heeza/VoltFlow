@@ -32,6 +32,17 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - run: flutter analyze
       - run: flutter test
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The app carries the built page, so it has to match its source.
+      - name: 3D city page
+        working-directory: apps/mobile/city
+        run: |
+          npm ci
+          npm test
+          npm run build
+          git diff --exit-code ../assets/city
 
   android:
     name: Android release build

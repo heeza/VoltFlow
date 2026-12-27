@@ -10,6 +10,7 @@ import '../../core/models.dart' hide Page;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../widgets/common.dart';
+import '../city/city_screen.dart';
 import '../location/location_screen.dart';
 
 /// Where the drive went: '출근', '집에서 회사까지', '집에서 나갔다 돌아옴', '집에서 출발', '집에 도착'
@@ -153,6 +154,13 @@ class _DrivesScreenState extends ConsumerState<DrivesScreen> {
             if (used != null && used >= 0) number('쓴 배터리', used == 0 ? '1% 미만' : '$used%'),
           ]),
           if (about.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Prose(about, style: sub)),
+          if (canDriveAgain(ref.watch(driveTrackProvider(shown.id)).value))
+            Padding(
+              padding: const EdgeInsets.only(top: 20),
+              child: BigButton('이 길에 불 켜기', onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => CityScreen(shown, driveTitle(shown, places))),
+                  )),
+            ),
         ]),
       ),
       const Padding(padding: EdgeInsets.fromLTRB(24, 8, 24, 2), child: Text('주행 기록', style: Type.section)),

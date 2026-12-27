@@ -1,0 +1,8 @@
+{
+  "name": "voltflow-city",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.mjs", "test": "node --test \"test/*.test.js\"" },
+  "dependencies": { "@mapbox/vector-tile": "^2.0.3", "pbf": "^4.0.1", "three": "^0.188.0" },
+  "devDependencies": { "esbuild": "^0.28.2" }
+}

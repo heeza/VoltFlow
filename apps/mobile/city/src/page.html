@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>내가 켠 도시</title>
+<meta name="claude:search" content="어두운 3D 도시에서 차가 달린 길을 다시 달리며 지나간 건물에 불을 켜는 페이지. 재생, 되감기, 화면 돌려 보기가 된다. 드라이브 리플레이, 3D 도시 지도, night city drive replay.">
+<style>
+/*FONT*/
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html,body{height:100%;background:#04070a;color:#fff;overflow:hidden;font-family:"Wanted Sans",sans-serif;font-weight:600;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+#view{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.shade{position:fixed;left:0;right:0;pointer-events:none}
+.shade.top{top:0;height:22vh;background:linear-gradient(rgba(3,7,9,.72),transparent)}
+.shade.low{bottom:0;height:46vh;background:linear-gradient(transparent,rgba(3,7,9,.86))}
+header{position:fixed;top:calc(max(env(safe-area-inset-top),var(--safe-top,0px)) + 18px);left:var(--left,24px);right:76px;pointer-events:none}
+#title,#sample,.panel p,#note{word-break:keep-all;text-wrap:pretty}
+#title{font-size:19px;font-weight:800;letter-spacing:-.4px;line-height:1.35}
+#sample{font-size:13px;color:#ffc91f;margin-top:3px;font-weight:700}
+footer{position:fixed;left:24px;right:24px;bottom:calc(max(env(safe-area-inset-bottom),var(--safe-bottom,0px)) + 20px);max-width:640px;margin:auto}
+.now{transition:opacity .5s;pointer-events:none}
+#street{font-size:15px;color:#c9d6d1;min-height:21px;font-weight:700}
+.big{font-size:clamp(64px,19vw,104px);line-height:1;font-weight:900;letter-spacing:-.05em;font-variant-numeric:tabular-nums;display:flex;align-items:baseline;gap:6px}
+.big small{font-size:26px;letter-spacing:-.02em;font-weight:800}
+.what{font-size:16px;font-weight:700;margin-top:4px;display:flex;justify-content:space-between;gap:12px}
+.what span:last-child{color:#c9d6d1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar{display:flex;align-items:center;gap:6px;margin:16px -10px 0}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible,input:focus-visible+#road{outline:3px solid #ffc91f;outline-offset:3px;border-radius:6px}
+.icon{width:48px;height:48px;display:grid;place-items:center;flex:none}
+.icon svg{width:26px;height:26px;fill:currentColor}
+.track{position:relative;flex:1;height:48px}
+#seek{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0}
+/* The slider is a road: asphalt, white edges, a yellow centre line, and the light the car leaves on it. */
+#road{position:absolute;left:0;right:0;top:17px;height:14px;background:repeating-linear-gradient(90deg,#ffc91f 0 9px,transparent 9px 18px) center/100% 2px no-repeat,#26322d;border-block:1.5px solid #dfe7e4;pointer-events:none}
+#road::before{content:"";position:absolute;inset:0;background:#19e39a;transform-origin:left;transform:scaleX(var(--p,0));box-shadow:0 0 14px #19e39a}
+#road::after{content:"";position:absolute;top:-6px;width:13px;height:23px;border-radius:5px;background:#fff;left:calc(var(--p,0)*100% - 6px)}
+[data-state=playing] .pause,[data-state]:not([data-state=playing]) .go{display:block}.pause,.go{display:none}
+#mute .off{display:none}#mute[aria-pressed=true] .off{display:block}#mute[aria-pressed=true] .on{display:none}
+.panel{position:fixed;inset:auto 0 0;padding:0 24px calc(max(env(safe-area-inset-bottom),var(--safe-bottom,0px)) + 28px);max-width:688px;margin:auto;display:none}
+.main{display:block;width:100%;min-height:58px;background:#ffc91f;color:#10231c;font-size:18px;font-weight:800;border-radius:10px;letter-spacing:-.3px}
+.plain{display:block;width:100%;min-height:52px;font-size:16px;font-weight:700}
+.panel p{font-size:15px;color:#c9d6d1;line-height:1.5;margin:6px 0 20px}
+h1{font-size:clamp(38px,11vw,60px);line-height:1.12;letter-spacing:-.05em;font-weight:900;word-break:keep-all;text-wrap:balance}
+#loading{position:fixed;inset:0;display:none;flex-direction:column;justify-content:flex-end;padding:0 24px calc(max(env(safe-area-inset-bottom),var(--safe-bottom,0px)) + 56px);background:#04070a}
+#loading p,#failed p{color:#c9d6d1;font-size:16px;line-height:1.5;margin-top:12px}
+#loading i{display:block;height:4px;background:#1c2723;margin-top:26px;overflow:hidden}
+#bar{display:block;height:100%;background:#19e39a;transform:scaleX(0);transform-origin:left;transition:transform .2s}
+[data-state=loading] #loading{display:flex}
+#failed{position:fixed;inset:0;display:none;flex-direction:column;justify-content:center;padding:0 24px;background:#04070a}
+[data-state=failed] #failed{display:flex}
+[data-state=ready] #ready,[data-state=done] #done,[data-state=saving] #saving{display:block}
+[data-state=ready] footer,[data-state=done] footer,[data-state=loading] footer,[data-state=saving] footer,[data-state=failed] footer{display:none}
+[data-state=saving] #view{inset:0;margin:auto;width:auto;height:100%;max-width:100%;object-fit:contain}
+#note{position:fixed;top:calc(max(env(safe-area-inset-top),var(--safe-top,0px)) + 84px);left:24px;right:24px;background:#fff;color:#10231c;padding:14px 16px;border-radius:10px;font-size:15px;font-weight:700;max-width:480px;line-height:1.45}
+#nomap{position:fixed;top:calc(max(env(safe-area-inset-top),var(--safe-top,0px)) + 84px);left:24px;right:24px;font-size:14px;color:#ffc91f}
+.credit{font-size:11px;color:#93a39d;margin-top:8px;font-weight:600}
+</style>
+</head>
+<body data-state="loading">
+<canvas id="view" aria-label="내 차가 달린 길을 다시 달리는 3D 도시"></canvas>
+<div class="shade top"></div><div class="shade low"></div>
+<header><div id="title"></div><div id="sample" hidden>예시 주행입니다. 실제 서울 지도 위에 지어낸 기록입니다.</div></header>
+<div id="nomap" role="status" hidden>지도를 불러오지 못해 길만 보여 드립니다.</div>
+<footer>
+  <div class="now">
+    <div id="street"></div>
+    <div class="big"><span id="count">0</span><small>채</small></div>
+    <div class="what"><span>달려서 불을 켠 건물</span><span><span id="clock"></span> · <span id="km"></span></span></div>
+  </div>
+  <div class="bar">
+    <button class="icon" id="play" aria-label="재생"><svg class="go" viewBox="0 0 24 24"><path d="M6 3.5v17l15-8.500z"/></svg><svg class="pause" viewBox="0 0 24 24"><path d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg></button>
+    <div class="track"><input id="seek" type="range" min="0" max="1000" value="0" aria-label="주행 위치"><div id="road"></div></div>
+    <button class="icon" id="mute" aria-label="소리 끄기" aria-pressed="false"><svg class="on" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zm12.500 3a4 4 0 0 0-2-3.500v7a4 4 0 0 0 2-3.500zM13.500 4v2.100a6 6 0 0 1 0 11.800V20a8 8 0 0 0 0-16z"/></svg><svg class="off" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zm18.500.4-1.400-1.400-2.600 2.600L14.900 8l-1.400 1.400 2.600 2.600-2.600 2.600 1.400 1.400 2.600-2.600 2.600 2.600 1.400-1.400-2.600-2.600z"/></svg></button>
+  </div>
+  <div class="credit">지도 © OpenStreetMap<span id="more"></span></div>
+</footer>
+<section class="panel" id="ready"><h1>달린 길에만<br>불이 켜집니다</h1><p>주행을 다시 달립니다. 화면을 끌면 둘러볼 수 있습니다.</p><button class="main" id="start">달리기</button></section>
+<section class="panel" id="done"><div class="big"><span id="endcount">0</span><small>채</small></div><p>이번 주행으로 처음 불을 켠 건물입니다. <span id="endknown"></span></p><button class="main" id="again">다시 보기</button><button class="plain" id="save">영상으로 저장</button></section>
+<section class="panel" id="saving"><p>영상을 만드는 중입니다. 출발지와 도착지 근처 350 m는 빼고 담습니다.</p><button class="plain" id="stop">그만두기</button></section>
+<div id="loading"><h1>도시를<br>짓는 중</h1><p>달린 길 주변의 건물을 하나씩 세우고 있습니다.</p><i><b id="bar"></b></i></div>
+<div id="failed"><h1>도시를 만들지 못했습니다</h1><p>인터넷 연결을 확인하고 다시 열어 주세요.</p></div>
+<div id="note" role="status" hidden></div>
+<!--SCRIPT-->
+</body>
+</html>

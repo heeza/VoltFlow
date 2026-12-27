@@ -406,13 +406,13 @@ void main() {
           'id': id, 'startedAt': at(ago), 'distanceKm': km, 'durationMin': minutes, 'socUsed': used, 'efficiencyWhPerKm': whPerKm,
           'avgOutsideTempC': -5, 'startLat': from, 'startLng': 127.0, 'endLat': to, 'endLng': 127.0,
         };
-    Future<void> open(WidgetTester tester, List<Json> drives) async {
+    Future<void> open(WidgetTester tester, List<Json> drives, {List<Object>? track}) async {
       await pumpApp(tester, FakeServer(garage(more: {
         'GET /locations': (_) => ok([{'id': 'h', 'name': '집', 'locationType': 'HOME', 'lat': 37.55, 'lng': 127.0, 'radiusMeters': 200}]),
         'GET /vehicles/car/battery-health': (_) => ok({'latest': null, 'series': null}),
         'GET /vehicles/car/drives': (_) => ok({'items': drives, 'nextCursor': null}),
         for (final d in drives)
-          'GET /vehicles/car/drives/${d['id']}/path': (_) => ok({'points': [[37.55, 127.0, ''], [37.5, 127.1, ''], [d['endLat'], 127.0, '']]}),
+          'GET /vehicles/car/drives/${d['id']}/path': (_) => ok({'points': track ?? [[37.55, 127.0, ''], [37.5, 127.1, ''], [d['endLat'], 127.0, '']]}),
       })), size: const Size(390, 1400));
       await tester.tap(find.text('주행').last);
       await tester.pumpAndSettle();
@@ -427,11 +427,18 @@ void main() {
       expect(find.textContaining(keepWords('1 kWh로 약 5.6 km')), findsOneWidget);
     });
 
+    testWidgets('a drive with timed spots offers the 3D city', (tester) async {
+      final timed = [for (var i = 0; i < 8; i++) [37.55 + i / 1000, 127.0, at(Duration(minutes: 90 - i))]];
+      await open(tester, [drive('a', const Duration(minutes: 90))], track: timed);
+      expect(find.text('이 길에 불 켜기'), findsOneWidget);
+    });
+
     testWidgets('an unknown number is left out, and the list keeps the chosen drive', (tester) async {
       await open(tester, [drive('a', const Duration(minutes: 90)), drive('b', const Duration(hours: 26), km: .4, minutes: 3, used: null, from: 37.5)]);
       expect(find.textContaining('--'), findsNothing);
       expect(find.textContaining('kWh'), findsNothing);
       expect(find.text('어제'), findsOneWidget);
+      expect(find.text('이 길에 불 켜기'), findsNothing);
       await tester.tap(find.text('집에 도착'));
       await tester.pumpAndSettle();
       expect(find.text('집에 도착'), findsNWidgets(2));

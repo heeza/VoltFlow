@@ -36,7 +36,7 @@ class _LocationScreenState extends ConsumerState<LocationScreen> with SheetWork 
         ref.invalidate(vehicleStateProvider);
         if (status == null) {
           ref.invalidate(drivesProvider);
-          ref.invalidate(drivePathProvider);
+          ref.invalidate(driveTrackProvider);
           ref.invalidate(chargesProvider);
         }
         if (mounted && widget.beforeConnecting) Navigator.pop(context, true);
