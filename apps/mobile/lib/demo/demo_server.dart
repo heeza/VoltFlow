@@ -161,11 +161,12 @@ class DemoServer extends http.BaseClient {
       for (final back in [true, false]) {
         final from = back ? _work : _home, to = back ? _home : _work;
         final start = at.add(back ? Duration(hours: 18, minutes: 30 + random.nextInt(50)) : Duration(hours: 8, minutes: random.nextInt(25)));
-        final km = 16.4 + random.nextInt(6) / 10, minutes = 19 + random.nextInt(10), whPerKm = 138 + random.nextInt(38);
+        final town = all.isEmpty;
+        final km = (town ? 14.3 : 16.4) + random.nextInt(6) / 10, minutes = (town ? 27 : 19) + random.nextInt(10), whPerKm = 138 + random.nextInt(38);
         all.add({
           'id': 'd$i${back ? 'b' : 'a'}', 'startedAt': _iso(start), 'distanceKm': km,
           'durationMin': minutes, 'efficiencyWhPerKm': whPerKm, 'socUsed': (km * whPerKm / 780).round(), 'avgOutsideTempC': random.nextInt(9) - 1,
-          'startLat': from.lat, 'startLng': from.lng, 'endLat': to.lat, 'endLng': to.lng,
+          'startLat': from.lat, 'startLng': from.lng, 'endLat': to.lat, 'endLng': to.lng, 'town': town,
         });
       }
     }
@@ -434,7 +435,7 @@ class DemoServer extends http.BaseClient {
   }
 
   /// The road from [_home] to [_work], in steps of equal driving time: latitude and longitude in turn, in 1/100000 of a
-  /// degree past 37 and 127. Shortest way over the OpenStreetMap roads that "내가 켠 도시" draws.
+  /// degree past 37 and 127. The quickest way over the OpenStreetMap roads that "내가 켠 도시" draws.
   static const _road = [
     30000, 6000, 30176, 5894, 30362, 5766, 30553, 5649, 30745, 5533, 30941, 5431, 31147, 5363, 31357, 5326, 31570, 5320, 31779, 5362,
     31985, 5431, 32181, 5533, 32370, 5654, 32563, 5767, 32765, 5848, 32975, 5887, 33188, 5901, 33400, 5892, 33612, 5880, 33825, 5874,
@@ -447,12 +448,30 @@ class DemoServer extends http.BaseClient {
     10968, 40201, 10970, 40239, 10941, 40240, 10871, 40240, 10800,
   ];
 
+  /// The way that stays off the expressway. The newest drive took it, so that it has houses to light that no other drive passed.
+  static const _townRoad = [
+    30000, 6000, 29964, 6024, 29929, 6046, 29915, 6057, 29904, 6071, 29895, 6089, 29889, 6108, 29887, 6128, 29886, 6149, 29886, 6170,
+    29888, 6190, 29889, 6211, 29891, 6231, 29892, 6252, 29894, 6272, 29895, 6293, 29897, 6314, 29898, 6334, 29900, 6355, 29901, 6375,
+    29920, 6486, 29955, 6634, 29999, 6778, 30052, 6918, 30116, 7051, 30184, 7179, 30254, 7307, 30322, 7435, 30399, 7557, 30474, 7679,
+    30548, 7803, 30614, 7933, 30694, 8051, 30788, 8148, 30889, 8235, 31001, 8300, 31113, 8364, 31220, 8440, 31320, 8530, 31419, 8622,
+    31498, 8739, 31572, 8862, 31647, 8985, 31723, 9105, 31797, 9230, 31871, 9353, 31945, 9477, 32021, 9599, 32101, 9717, 32183, 9832,
+    32255, 9957, 32325, 10084, 32392, 10213, 32475, 10291, 32598, 10288, 32720, 10291, 32843, 10287, 32966, 10287, 33089, 10285,
+    33213, 10283, 33336, 10281, 33459, 10281, 33582, 10281, 33704, 10273, 33827, 10274, 33950, 10278, 34073, 10280, 34195, 10263,
+    34312, 10218, 34430, 10172, 34552, 10166, 34675, 10166, 34798, 10165, 34921, 10165, 35044, 10165, 35167, 10165, 35290, 10169,
+    35413, 10172, 35536, 10170, 35659, 10174, 35782, 10175, 35905, 10176, 36028, 10178, 36151, 10167, 36274, 10160, 36397, 10162,
+    36520, 10159, 36643, 10159, 36766, 10160, 36889, 10162, 37012, 10169, 37135, 10175, 37258, 10174, 37381, 10170, 37503, 10175,
+    37626, 10180, 37749, 10186, 37870, 10216, 37992, 10230, 38115, 10229, 38238, 10237, 38360, 10248, 38483, 10252, 38605, 10230,
+    38726, 10203, 38844, 10160, 38963, 10169, 39083, 10201, 39191, 10269, 39282, 10373, 39359, 10493, 39444, 10569, 39551, 10644,
+    39618, 10718, 39619, 10814, 39619, 10910, 39651, 10968, 39727, 10969, 39804, 10969, 39880, 10968, 39957, 10967, 40033, 10967,
+    40110, 10968, 40186, 10970, 40239, 10955, 40240, 10904, 40240, 10852, 40240, 10800,
+  ];
+
   static List<List<Object>> _route(Json drive) {
     final start = DateTime.parse(drive['startedAt'] as String), length = Duration(minutes: drive['durationMin'] as int);
-    final back = drive['startLat'] == _work.lat, last = _road.length ~/ 2 - 1;
+    final back = drive['startLat'] == _work.lat, road = drive['town'] == true ? _townRoad : _road, last = road.length ~/ 2 - 1;
     return [
       for (var i = 0; i <= last; i++)
-        if (back ? last - i : i case final at) [37 + _road[at * 2] / 1e5, 127 + _road[at * 2 + 1] / 1e5, _iso(start.add(length * (i / last)))],
+        if (back ? last - i : i case final at) [37 + road[at * 2] / 1e5, 127 + road[at * 2 + 1] / 1e5, _iso(start.add(length * (i / last)))],
     ];
   }
 
