@@ -602,6 +602,8 @@ class _BayState extends State<_Bay> {
       image: true,
       label: [widget.of.name, ?at].join(', '),
       child: GestureDetector(
+        // A picture whose file is gone can still be opened and taken out.
+        behavior: HitTestBehavior.opaque,
         onTap: () => widget.of.onOpen(p),
         child: ExcludeSemantics(
           child: ClipRect(

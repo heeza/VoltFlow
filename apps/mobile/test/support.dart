@@ -115,6 +115,8 @@ Future<MemoryTokens> pumpApp(WidgetTester tester, FakeServer server, {MemoryToke
       if (social != null) socialSignInProvider.overrideWithValue(social),
       if (store != null) storeProvider.overrideWithValue(store),
       clockProvider.overrideWithValue(() => now),
+      // Files need the real clock; test/diary_test.dart has it.
+      diaryRootProvider.overrideWith((_) async => null),
       apiProvider.overrideWith((ref) => ApiClient(origin: 'http://server', holder: ref.read(sessionProvider.notifier), client: server)),
     ],
     child: const VoltFlowApp(),
