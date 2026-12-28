@@ -729,4 +729,24 @@ export const words: AlertWords = {
     'Le riparazioni sono durate più di 30 giorni in totale',
   '{fault}: 교환이나 환불을 신청할 수 있는 조건일 수 있습니다. 보증 지킴이에서 확인해 주세요.':
     '{fault}: forse hai i requisiti per chiedere un cambio o un rimborso. Controlla in Controllo garanzia.',
+  '티맵을 켜고 출발하세요':
+    'Apri TMAP prima di partire',
+  '네이버지도를 켜고 출발하세요':
+    'Apri Naver Map prima di partire',
+  '누르면 {place}까지 길 안내가 열립니다. 보험 할인에 필요한 500km 중 약 {km}km를 달렸습니다.':
+    'Tocca per aprire il percorso verso: {place}. Hai percorso circa {km} dei 500 km richiesti per lo sconto assicurativo.',
+  '차에 찍은 목적지':
+    'destinazione impostata in auto',
+  '보험 할인에 필요한 거리를 채운 것 같습니다':
+    'Sembra che tu abbia raggiunto la distanza per lo sconto assicurativo',
+  '내비 앱에서 운전점수와 거리를 확인하고 보험료 지킴이에 적어 주세요.':
+    'Controlla punteggio di guida e distanza nell\'app di navigazione e scrivili in Guardiano assicurazione.',
+  '자동차보험 만기가 {days}일 남았습니다':
+    'La tua assicurazione auto scade tra {days} giorni',
+  '점수와 거리를 채웠습니다. 갱신 견적을 받을 때 안전운전 할인을 꼭 넣으세요.':
+    'Punteggio e distanza ci sono. Ricorda di aggiungere lo sconto guida sicura al preventivo di rinnovo.',
+  '안전운전 할인에 필요한 거리가 약 {km}km 남았습니다. 갱신 전까지 내비 앱을 켜고 달려 주세요.':
+    'Mancano circa {km} km per lo sconto guida sicura. Tieni aperta l\'app di navigazione fino al rinnovo.',
+  '내비 앱에서 운전점수와 거리를 확인하고, 갱신 견적에 안전운전 할인을 넣으세요.':
+    'Controlla punteggio di guida e distanza nell\'app di navigazione e aggiungi lo sconto guida sicura al preventivo di rinnovo.',
 };

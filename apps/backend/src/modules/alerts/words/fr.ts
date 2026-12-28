@@ -729,4 +729,24 @@ export const words: AlertWords = {
     'Les réparations ont duré plus de 30 jours au total',
   '{fault}: 교환이나 환불을 신청할 수 있는 조건일 수 있습니다. 보증 지킴이에서 확인해 주세요.':
     '{fault} : vous remplissez peut-être les conditions pour demander un échange ou un remboursement. Vérifiez dans Suivi de garantie.',
+  '티맵을 켜고 출발하세요':
+    'Ouvrez TMAP avant de partir',
+  '네이버지도를 켜고 출발하세요':
+    'Ouvrez Naver Map avant de partir',
+  '누르면 {place}까지 길 안내가 열립니다. 보험 할인에 필요한 500km 중 약 {km}km를 달렸습니다.':
+    'Touchez pour ouvrir l\'itinéraire vers : {place}. Vous avez parcouru environ {km} des 500 km requis pour la remise d\'assurance.',
+  '차에 찍은 목적지':
+    'destination réglée dans la voiture',
+  '보험 할인에 필요한 거리를 채운 것 같습니다':
+    'La distance requise pour la remise d\'assurance semble atteinte',
+  '내비 앱에서 운전점수와 거리를 확인하고 보험료 지킴이에 적어 주세요.':
+    'Vérifiez votre score de conduite et la distance dans l\'appli de navigation, puis notez-les dans Gardien d\'assurance.',
+  '자동차보험 만기가 {days}일 남았습니다':
+    'Votre assurance auto se termine dans {days} jours',
+  '점수와 거리를 채웠습니다. 갱신 견적을 받을 때 안전운전 할인을 꼭 넣으세요.':
+    'Le score et la distance y sont. Pensez à ajouter la remise de conduite prudente à votre devis de renouvellement.',
+  '안전운전 할인에 필요한 거리가 약 {km}km 남았습니다. 갱신 전까지 내비 앱을 켜고 달려 주세요.':
+    'Il reste environ {km} km pour la remise de conduite prudente. Gardez l\'appli de navigation ouverte jusqu\'au renouvellement.',
+  '내비 앱에서 운전점수와 거리를 확인하고, 갱신 견적에 안전운전 할인을 넣으세요.':
+    'Vérifiez votre score de conduite et la distance dans l\'appli de navigation, puis ajoutez la remise de conduite prudente à votre devis de renouvellement.',
 };

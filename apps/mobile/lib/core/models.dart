@@ -351,6 +351,77 @@ class Warranty {
   }
 }
 
+enum NavApp { tmap, naver }
+
+/// [collect]: distance is missing. [check]: it should be enough. [lowScore]: the score is not. [apply]: ask the insurer.
+/// [rest]: the discount is in, and it is too early for the next one.
+enum InsurancePhase { collect, check, lowScore, apply, rest }
+
+/// The car insurance and how far its owner is from the safe-driving discount.
+class Insurance {
+  Insurance.fromJson(Json j)
+      : today = calendarDay(j['today'] as String),
+        targetKm = _int(j['targetKm'])!,
+        ratesAsOf = calendarDay(j['ratesAsOf'] as String),
+        plan = j['plan'] == null ? null : InsurancePlan.fromJson(j['plan'] as Json);
+
+  final DateTime today, ratesAsOf;
+  final int targetKm;
+  final InsurancePlan? plan;
+}
+
+class InsurancePlan {
+  InsurancePlan.fromJson(Json j)
+      : renewsOn = calendarDay(j['renewsOn'] as String),
+        navApp = j['navApp'] == 'NAVER' ? NavApp.naver : NavApp.tmap,
+        insurer = j['insurer'] as String?,
+        premiumKrw = _int(j['premiumKrw']),
+        guide = j['guide'] == true,
+        checked = switch (j['checked']) {
+          final Map<String, dynamic> c => (at: _time(c['at'])!, km: _int(c['km'])!, score: _int(c['score'])!),
+          _ => null,
+        },
+        daysLeft = _int(j['daysLeft'])!,
+        phase = switch (j['phase']) {
+          'CHECK' => InsurancePhase.check,
+          'LOW_SCORE' => InsurancePhase.lowScore,
+          'APPLY' => InsurancePhase.apply,
+          'REST' => InsurancePhase.rest,
+          _ => InsurancePhase.collect,
+        },
+        midTerm = j['midTerm'] == true,
+        restUntil = _day(j['restUntil']),
+        km = _int(j['km'])!,
+        minScore = _int(j['minScore'])!,
+        maxSavingKrw = _int(j['maxSavingKrw']);
+
+  final DateTime renewsOn;
+  final NavApp navApp;
+
+  /// 'SAMSUNG', 'HYUNDAI', 'DB', 'KB', 'HANA', or null for any other.
+  final String? insurer;
+  final int? premiumKrw;
+
+  /// The phone opens the navigation with the car's destination.
+  final bool guide;
+
+  /// What the navigation app showed when the owner last looked.
+  final ({DateTime at, int km, int score})? checked;
+  final int daysLeft, km, minScore;
+  final InsurancePhase phase;
+
+  /// The discount can still go into the running policy.
+  final bool midTerm;
+  final DateTime? restUntil;
+  final int? maxSavingKrw;
+
+  /// What the server takes to change the policy.
+  Json toJson() => {
+        'renewsOn': dayParam(renewsOn), 'navApp': navApp == NavApp.naver ? 'NAVER' : 'TMAP',
+        'insurer': insurer, 'premiumKrw': premiumKrw, 'guide': guide,
+      };
+}
+
 DateTime? _day(dynamic v) => v is String ? calendarDay(v) : null;
 
 class Coverage {

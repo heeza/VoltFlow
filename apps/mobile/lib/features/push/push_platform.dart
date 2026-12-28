@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/providers.dart';
+
 /// [ask]: the phone has not been asked yet. [off]: only the phone's settings can turn it on.
 enum PushPermission { unavailable, ask, off, on }
 
@@ -25,7 +27,19 @@ abstract interface class PushPlatform {
   /// This phone stops receiving pushes, even when the server was not told.
   Future<void> forget();
   Future<void> openSettings();
+
+  /// Whether a push may open the navigation without a tap. Null where the phone never allows it.
+  Future<bool?> opensAlone();
+
+  /// The phone's page where the owner allows it.
+  Future<void> askOpenAlone();
 }
+
+final opensAloneProvider = FutureProvider.autoDispose<bool?>((ref) {
+  // Coming back from the phone's settings may have changed the answer.
+  ref.watch(foregroundProvider);
+  return ref.watch(pushPlatformProvider).opensAlone();
+});
 
 final pushPlatformProvider = Provider<PushPlatform>((_) => ChannelPush());
 
@@ -86,4 +100,8 @@ class ChannelPush implements PushPlatform {
   Future<void> forget() => _call<bool>('forget');
   @override
   Future<void> openSettings() => _call<void>('openSettings');
+  @override
+  Future<bool?> opensAlone() => _call('opensAlone');
+  @override
+  Future<void> askOpenAlone() => _call<void>('askOpenAlone');
 }

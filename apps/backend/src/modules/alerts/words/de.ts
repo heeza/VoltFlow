@@ -729,4 +729,24 @@ export const words: AlertWords = {
     'Die Reparaturen haben zusammen mehr als 30 Tage gedauert',
   '{fault}: 교환이나 환불을 신청할 수 있는 조건일 수 있습니다. 보증 지킴이에서 확인해 주세요.':
     '{fault}: Möglicherweise kannst du Umtausch oder Erstattung beantragen. Sieh im Garantie-Wächter nach.',
+  '티맵을 켜고 출발하세요':
+    'Öffne TMAP, bevor du losfährst',
+  '네이버지도를 켜고 출발하세요':
+    'Öffne Naver Map, bevor du losfährst',
+  '누르면 {place}까지 길 안내가 열립니다. 보험 할인에 필요한 500km 중 약 {km}km를 달렸습니다.':
+    'Tippe für die Route nach: {place}. Von den 500 km für den Versicherungsrabatt bist du etwa {km} km gefahren.',
+  '차에 찍은 목적지':
+    'im Auto eingestelltes Ziel',
+  '보험 할인에 필요한 거리를 채운 것 같습니다':
+    'Die Strecke für den Versicherungsrabatt ist wohl erreicht',
+  '내비 앱에서 운전점수와 거리를 확인하고 보험료 지킴이에 적어 주세요.':
+    'Sieh in der Navi-App nach Fahrpunkten und Strecke und trage sie im Versicherungswächter ein.',
+  '자동차보험 만기가 {days}일 남았습니다':
+    'Deine Autoversicherung endet in {days} Tagen',
+  '점수와 거리를 채웠습니다. 갱신 견적을 받을 때 안전운전 할인을 꼭 넣으세요.':
+    'Punkte und Strecke reichen. Nimm den Rabatt für sicheres Fahren unbedingt in dein Verlängerungsangebot auf.',
+  '안전운전 할인에 필요한 거리가 약 {km}km 남았습니다. 갱신 전까지 내비 앱을 켜고 달려 주세요.':
+    'Für den Rabatt für sicheres Fahren fehlen noch etwa {km} km. Lass die Navi-App bis zur Verlängerung mitlaufen.',
+  '내비 앱에서 운전점수와 거리를 확인하고, 갱신 견적에 안전운전 할인을 넣으세요.':
+    'Sieh in der Navi-App nach Fahrpunkten und Strecke und nimm den Rabatt für sicheres Fahren in dein Verlängerungsangebot auf.',
 };

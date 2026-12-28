@@ -21,6 +21,8 @@ export interface ParsedSample {
   serviceMode: boolean | null;
   lat: number | null;
   lng: number | null;
+  /** Where the car's navigation is set to go. Not stored. */
+  destination: { lat: number; lng: number; name: string | null } | null;
   dcCharging: boolean;
   rawExtra: Record<string, unknown>;
 }

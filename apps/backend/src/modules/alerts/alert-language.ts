@@ -1,6 +1,8 @@
 import type { Language } from '../common/language';
 import { CHARGING_BAY_ALERT_TYPE } from './charging-bay';
 import { PHANTOM_DRAIN_ALERT_TYPE, UNPLUGGED_REMINDER_ALERT_TYPE } from './safety-alerts';
+import { INSURANCE_SENTENCES } from '../insurance/insurance-alerts';
+import { INSURANCE_ALERT_TYPE } from '../insurance/insurance.store';
 import { ENDING_TITLES, LONG_REPAIR_TITLE } from '../warranty/warranty-alerts';
 import { WARRANTY_ALERT_TYPE } from '../warranty/warranty.store';
 import { ALERT_WORDS } from './words';
@@ -28,6 +30,7 @@ export const ALERT_SENTENCES = {
   warrantyEndingBody: '지금처럼 타면 {date}에 끝납니다. 불편한 곳이 있으면 그 전에 서비스에 접수해 주세요.',
   warrantyRepair: LONG_REPAIR_TITLE,
   warrantyRepairBody: '{fault}: 교환이나 환불을 신청할 수 있는 조건일 수 있습니다. 보증 지킴이에서 확인해 주세요.',
+  ...INSURANCE_SENTENCES,
 } as const;
 const NO_WORDS_PREFIX = ALERT_SENTENCES.noWords.replace('{code}', '');
 
@@ -86,6 +89,15 @@ export function inLanguage<T extends AlertText>(alert: T, language: Language): T
     } else if (kind === 'LONG_REPAIR' && typeof fault === 'string') {
       // The owner named the fault.
       translated.body = say(ALERT_SENTENCES.warrantyRepairBody, { fault });
+    }
+  } else if (alert.type === INSURANCE_ALERT_TYPE) {
+    const { kind, km, days, body, place } = data;
+    if (kind === 'GUIDE' && typeof km === 'number') {
+      translated.body = say(INSURANCE_SENTENCES.guideBody, { km: number(km), place: typeof place === 'string' ? place : say(INSURANCE_SENTENCES.place) });
+    } else if (kind === 'RENEW' && typeof km === 'number' && typeof days === 'number') {
+      const sentence = Object.entries(INSURANCE_SENTENCES).find(([name]) => name === body)?.[1];
+      translated.title = say(INSURANCE_SENTENCES.renewTitle, { days: number(days) });
+      if (sentence) translated.body = say(sentence, { km: number(km) });
     }
   }
   return translated;

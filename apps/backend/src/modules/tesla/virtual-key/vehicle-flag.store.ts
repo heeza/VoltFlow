@@ -8,7 +8,7 @@ export interface VehicleFlagStore {
   markVirtualKeyPaired(vehicleId: string): Promise<void>;
   markTelemetryEnabled(vehicleId: string): Promise<void>;
   /** What the config Tesla just accepted asks for. */
-  markConfigAccepted(vehicleId: string, mode: TelemetryMode, locationIncluded: boolean): Promise<void>;
+  markConfigAccepted(vehicleId: string, mode: TelemetryMode, locationIncluded: boolean, destinationIncluded: boolean): Promise<void>;
   markConfigFailed(vehicleId: string): Promise<void>;
   isPaired(vehicleId: string): boolean;
 }
@@ -29,7 +29,7 @@ export class MemoryVehicleFlagStore implements VehicleFlagStore {
     this.telemetry.add(vehicleId);
   }
 
-  async markConfigAccepted(vehicleId: string, mode: TelemetryMode, locationIncluded: boolean): Promise<void> {
+  async markConfigAccepted(vehicleId: string, mode: TelemetryMode, locationIncluded: boolean, destinationIncluded: boolean): Promise<void> {
     this.mode.set(vehicleId, mode);
     this.location.set(vehicleId, locationIncluded);
   }
@@ -60,10 +60,10 @@ export class NestVehicleFlagStore implements VehicleFlagStore {
     await this.update(vehicleId, 'telemetry_enabled');
   }
 
-  async markConfigAccepted(vehicleId: string, mode: TelemetryMode, locationIncluded: boolean): Promise<void> {
+  async markConfigAccepted(vehicleId: string, mode: TelemetryMode, locationIncluded: boolean, destinationIncluded: boolean): Promise<void> {
     await this.run(
-      'UPDATE vehicles SET telemetry_mode = $2, telemetry_has_location = $3, telemetry_config_failed_at = NULL WHERE id = $1',
-      [vehicleId, mode, locationIncluded],
+      'UPDATE vehicles SET telemetry_mode = $2, telemetry_has_location = $3, telemetry_has_destination = $4, telemetry_config_failed_at = NULL WHERE id = $1',
+      [vehicleId, mode, locationIncluded, destinationIncluded],
     );
   }
 

@@ -12,6 +12,7 @@ import '../../core/theme.dart';
 import '../../widgets/bay.dart';
 import '../../widgets/common.dart';
 import '../car/commands.dart';
+import '../insurance/insurance_screen.dart';
 import '../push/push_row.dart';
 import '../warranty/warranty_screen.dart';
 import 'automation_sheets.dart';
@@ -74,6 +75,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
           Padding(padding: EdgeInsets.symmetric(horizontal: 24), child: Text(tr.tabAlerts, style: Type.title)),
           _inset(const PushRow()),
           _inset(const WarrantyRow()),
+          _inset(const InsuranceRow()),
           _inset(Loaded(alerts, onRetry: () => ref.invalidate(alertsProvider), builder: (_) => const SizedBox())),
           if (alerts.value case final page?) ..._alerts(page.items),
           Padding(
@@ -118,7 +120,11 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
           _inset(InfoRow(
             title: alertTitle(alert),
             detail: '${sentence(dayAndClock(alert.createdAt, now))}\n${alert.guide ?? alert.body}',
-            onTap: alert.type == 'WARRANTY_GUARD' ? () => openWarranty(context) : null,
+            onTap: switch (alert.type) {
+              'WARRANTY_GUARD' => () => openWarranty(context),
+              'INSURANCE_GUARD' => () => openInsurance(context),
+              _ => null,
+            },
             divider: alert.id != items.firstWhere((a) => a.id != urgent?.id).id,
             trailing: alert.isRead ? null : Semantics(label: tr.newAlert, child: Container(width: 9, height: 9, decoration: const BoxDecoration(color: Color(0xFFD43D2A), shape: BoxShape.circle))),
           )),

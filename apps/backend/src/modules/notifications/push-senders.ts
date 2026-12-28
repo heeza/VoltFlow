@@ -1,7 +1,7 @@
 import { sign } from 'node:crypto';
 import { postApns } from './apns-http2';
 
-export interface PushMessage { id: string; vehicleId: string; title: string; body: string }
+export interface PushMessage { id: string; vehicleId: string; title: string; body: string; /** Opened on the phone itself, such as a route in a navigation app. Worth nothing minutes later. */ openUrl?: string }
 export type Delivery = 'sent' | 'invalid' | 'failed' | 'disabled';
 export interface PushSender { send(token: string, message: PushMessage): Promise<Delivery> }
 
@@ -10,6 +10,7 @@ const STS_URL = 'https://sts.googleapis.com/v1/token';
 const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 /** The identity this server presents to Google when no service account key exists (apps/mobile/README.md, 푸시 알림). */
 export const FCM_WORKLOAD = { issuer: 'https://voltflow.co.kr', subject: 'voltflow-server', keyId: 'voltflow-push' };
+const OPEN_WITHIN_S = 180;
 const now = () => Math.floor(Date.now() / 1000);
 
 export function jwt(alg: 'ES256' | 'RS256', key: string, claims: object, kid?: string): string {
@@ -77,8 +78,11 @@ export class FcmSender implements PushSender {
     const response = await this.post('https://fcm.googleapis.com/v1/projects/' + encodeURIComponent(project) + '/messages:send', {
       method: 'POST', signal: AbortSignal.timeout(10_000), redirect: 'error',
       headers: { authorization: 'Bearer ' + bearer, 'content-type': 'application/json' },
-      body: JSON.stringify({ message: { token, notification: { title: m.title, body: m.body },
-        data: { alertId: m.id, vehicleId: m.vehicleId } } }),
+      // With `notification` Android shows it without waking the app, which then could not open anything.
+      body: JSON.stringify({ message: m.openUrl
+        ? { token, android: { priority: 'HIGH', ttl: `${OPEN_WITHIN_S}s` },
+          data: { alertId: m.id, vehicleId: m.vehicleId, title: m.title, body: m.body, openUrl: m.openUrl } }
+        : { token, notification: { title: m.title, body: m.body }, data: { alertId: m.id, vehicleId: m.vehicleId } } }),
     });
     if (response.ok) return 'sent';
     if (response.status === 404) return 'invalid';
@@ -108,7 +112,8 @@ export class ApnsSender implements PushSender {
     const result = await this.post(origin, {
       ':method': 'POST', ':path': '/3/device/' + encodeURIComponent(token), authorization: 'bearer ' + this.bearer(team, kid, key),
       'apns-topic': topic, 'apns-push-type': 'alert', 'content-type': 'application/json',
-    }, JSON.stringify({ aps: { alert: { title: m.title, body: m.body }, sound: 'default' }, alertId: m.id, vehicleId: m.vehicleId }));
+      ...(m.openUrl && { 'apns-expiration': String(now() + OPEN_WITHIN_S) }),
+    }, JSON.stringify({ aps: { alert: { title: m.title, body: m.body }, sound: 'default' }, alertId: m.id, vehicleId: m.vehicleId, ...(m.openUrl && { openUrl: m.openUrl }) }));
     if (result.status === 200) return 'sent';
     if (result.reason === 'ExpiredProviderToken') this.cached = undefined;
     return result.status === 410 || result.reason === 'BadDeviceToken' ? 'invalid' : 'failed';

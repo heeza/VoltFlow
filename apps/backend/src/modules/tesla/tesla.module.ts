@@ -30,6 +30,7 @@ import {
   VEHICLE_STATE_CACHE,
 } from './tesla.tokens';
 import { InMemoryTelemetryRepository, PostgresTelemetryRepository } from './telemetry/telemetry.repository';
+import { DestinationFeed } from './telemetry/destination-feed';
 import { TelemetryIngestionService, InMemoryVehicleStateCache } from './telemetry/telemetry-ingestion.service';
 import { RedisVehicleStateCache } from './telemetry/redis-vehicle-state.cache';
 import { TelemetryWorkerService } from './telemetry/telemetry-worker.service';
@@ -92,6 +93,7 @@ import { VirtualKeyService } from './virtual-key/virtual-key.service';
       useFactory: (config: TeslaConfig) =>
         config.telemetryWorkerEnabled ? new RedisVehicleStateCache(config) : new InMemoryVehicleStateCache(),
     },
+    DestinationFeed,
     TelemetryIngestionService,
     TelemetryWorkerService,
     TeslaUsageService,
@@ -99,6 +101,6 @@ import { VirtualKeyService } from './virtual-key/virtual-key.service';
     TeslaVehicleSyncService,
     TeslaTokenRefreshWorker,
   ],
-  exports: [TELEMETRY_REPOSITORY, VirtualKeyService, TeslaPublicKeyService, TESLA_CONFIG, HTTP_TRANSPORT, TeslaCommandService, TeslaVehicleSyncService, TeslaUsageService],
+  exports: [TELEMETRY_REPOSITORY, DestinationFeed, VirtualKeyService, TeslaPublicKeyService, TESLA_CONFIG, HTTP_TRANSPORT, TeslaCommandService, TeslaVehicleSyncService, TeslaUsageService],
 })
 export class TeslaModule {}

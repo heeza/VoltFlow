@@ -69,6 +69,9 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
   private var waiting: [String: String]?
   private var tokenRequests: [FlutterResult] = []
 
+  /// The navigation apps a push may open, TMAP and Naver Map.
+  private static let navigation: Set<String> = ["tmap", "nmap"]
+
   func attach(_ messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: "kr.voltflow.app/push", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in self?.handle(call, result) }
@@ -138,10 +141,20 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
     let info = response.notification.request.content.userInfo
-    if let alert = info["alertId"] as? String {
-      let data = ["alertId": alert, "vehicleId": info["vehicleId"] as? String ?? ""]
-      if listening { channel?.invokeMethod("opened", arguments: data) } else { waiting = data }
+    // iOS opens another app only after a tap, so there is nothing like Android's opening by itself.
+    if let link = info["openUrl"] as? String, let url = URL(string: link), Self.navigation.contains(url.scheme ?? "") {
+      UIApplication.shared.open(url) { [weak self] opened in
+        if !opened { self?.opened(info) }
+      }
+    } else {
+      opened(info)
     }
     completionHandler()
+  }
+
+  private func opened(_ info: [AnyHashable: Any]) {
+    guard let alert = info["alertId"] as? String else { return }
+    let data = ["alertId": alert, "vehicleId": info["vehicleId"] as? String ?? ""]
+    if listening { channel?.invokeMethod("opened", arguments: data) } else { waiting = data }
   }
 }

@@ -119,6 +119,7 @@ class _NotificationSettings extends ConsumerWidget {
     'UNPLUGGED_REMINDER': tr.notifyUnplugged,
     'CHARGING_BAY_LIMIT': tr.notifyBay,
     'WARRANTY_GUARD': tr.notifyWarranty,
+    'INSURANCE_GUARD': tr.notifyInsurance,
     'SERVICE_MODE_MOVE': tr.notifyService,
     'VEHICLE_ALERT_CODE': tr.notifyCodes,
   };

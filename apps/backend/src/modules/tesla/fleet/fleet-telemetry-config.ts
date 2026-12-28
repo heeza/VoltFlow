@@ -79,18 +79,25 @@ export const LIGHT_TELEMETRY_FIELDS: Record<string, TelemetryFieldConfig> = {
   Location: { interval_seconds: 60, minimum_delta: 50 },
 };
 
-/** The car is asked for its location only while the owner agrees to it. */
+/** Sent when the owner sets or changes the destination. For 보험료 지킴이 only. */
+const DESTINATION_FIELDS: Record<string, TelemetryFieldConfig> = {
+  DestinationLocation: { interval_seconds: 5 },
+  DestinationName: { interval_seconds: 5 },
+};
+
+/** The car is asked for its location only while the owner agrees to it, and for its destination only when that is used too. */
 export function buildFleetTelemetryConfig(
   config: Pick<TeslaConfig, 'telemetryHost' | 'telemetryPort' | 'telemetryCaPem'>,
   locationAllowed: boolean,
   mode: Exclude<TelemetryMode, 'OFF'> = 'FULL',
+  destinationWanted = false,
 ): FleetTelemetryConfig {
   const { Location, ...fields } = mode === 'LIGHT' ? LIGHT_TELEMETRY_FIELDS : VOLTFLOW_TELEMETRY_FIELDS;
   return {
     hostname: config.telemetryHost,
     port: config.telemetryPort,
     ca: config.telemetryCaPem,
-    fields: locationAllowed ? { ...fields, Location } : fields,
+    fields: locationAllowed ? { ...fields, Location, ...(destinationWanted && DESTINATION_FIELDS) } : fields,
     alert_types: [...VOLTFLOW_ALERT_TYPES],
   };
 }

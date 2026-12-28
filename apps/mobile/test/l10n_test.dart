@@ -8,6 +8,7 @@ import 'package:voltflow/core/providers.dart';
 import 'package:voltflow/core/session.dart';
 import 'package:voltflow/demo/demo.dart';
 import 'package:voltflow/demo/demo_server.dart';
+import 'package:voltflow/features/push/push_platform.dart';
 import 'package:voltflow/l10n/l10n.dart';
 
 import 'support.dart';
@@ -30,14 +31,18 @@ void main() {
   final targets = find.byWidgetPredicate((w) =>
       w is GestureDetector && w.onTap != null || w is InkWell && w.onTap != null || w is ButtonStyleButton && w.onPressed != null).hitTestable();
 
-  Future<void> open(WidgetTester tester, {bool signedIn = true, double height = 2400}) async {
+  Future<void> open(WidgetTester tester, {bool signedIn = true, double height = 2400, void Function(DemoServer)? change}) async {
+    final server = DemoServer(clock: () => now);
+    change?.call(server);
     tester.view
       ..physicalSize = Size(360, height)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(demoApp(DemoServer(clock: () => now), (messenger) => VoltFlowApp(messenger: messenger), more: [
+    await tester.pumpWidget(demoApp(server, (messenger) => VoltFlowApp(messenger: messenger), more: [
       tokenStoreProvider.overrideWithValue(MemoryTokens(signedIn ? const Tokens('demo', 'demo') : null)),
       clockProvider.overrideWithValue(() => now),
+      // The row for it stands only on Android phones.
+      opensAloneProvider.overrideWith((_) => false),
     ]));
     await settle(tester);
   }
@@ -65,7 +70,8 @@ void main() {
       }
       if (language == 'ko') return;
       for (final text in tester.widgetList<RichText>(find.byType(RichText))) {
-        final words = text.text.toPlainText();
+        // The owner has to say the discount's own name to a Korean insurer.
+        final words = text.text.toPlainText().replaceAll('\u2060', '').replaceAll('안전운전 할인 특약', '');
         // The language list names each language in its own words.
         if (RegExp('[가-힣]').hasMatch(words) && words != languages['ko']) problems.add('$where: Korean "$words"');
       }
@@ -133,6 +139,41 @@ void main() {
         await tester.tapAt(tester.getCenter(targets.at(i)));
         await settle(tester);
         look(tester, 'settings > $i');
+      }
+      expect(problems, isEmpty);
+    });
+
+    testWidgets('$language fits in the insurance guard${deep ? ' and everything it opens' : ''}', (tester) async {
+      await speak(tester);
+      // From the start, as a new owner sees it, and in each phase of a policy.
+      final states = <String, void Function(DemoServer)>{
+        'collect': (_) {},
+        'new': (server) => server.dropPolicy(),
+        'check': (server) => server.changePolicy({'checked': null, 'km': 520}),
+        'low': (server) => server.changePolicy({'checked': {'at': now.toIso8601String(), 'km': 640, 'score': 40}}),
+        'apply': (server) => server.changePolicy({'checked': {'at': now.toIso8601String(), 'km': 640, 'score': 92}}),
+        'rest': (server) => server.changePolicy({'applied': true}),
+      };
+      for (final MapEntry(key: state, value: set) in states.entries) {
+        Future<void> start() async {
+          await tester.pumpWidget(const SizedBox());
+          await open(tester, change: set);
+          await tester.tap(find.text(tr.tabAlerts).last);
+          await settle(tester);
+          await tester.tap(find.text(tr.insurance).last);
+          await settle(tester);
+        }
+
+        await start();
+        look(tester, 'insurance $state');
+        final count = deep && state != 'rest' ? targets.evaluate().length : 0;
+        for (var i = 0; i < count; i++) {
+          if (i > 0) await start();
+          if (i >= targets.evaluate().length) break;
+          await tester.tapAt(tester.getCenter(targets.at(i)));
+          await settle(tester);
+          look(tester, 'insurance $state > $i');
+        }
       }
       expect(problems, isEmpty);
     });

@@ -65,7 +65,7 @@ export class VirtualKeyService {
    */
   async enableTelemetry(vehicleId: string, ownerApprovedInTeslaApp: boolean): Promise<TelemetryEnableResult> {
     const link = this.pairingLink(vehicleId);
-    const describe = (locationAllowed: boolean) => ({
+    const describe = (locationAllowed: boolean, destinationWanted = false) => ({
       ...link,
       ownerApprovedInTeslaApp,
       preparedRequest: {
@@ -73,7 +73,7 @@ export class VirtualKeyService {
         path: '/api/1/vehicles/fleet_telemetry_config' as const,
         via: 'vehicle-command-proxy' as const,
         proxyBaseUrl: this.config.commandProxyUrl,
-        config: fleetTelemetryConfigView(buildFleetTelemetryConfig(this.config, locationAllowed)),
+        config: fleetTelemetryConfigView(buildFleetTelemetryConfig(this.config, locationAllowed, 'FULL', destinationWanted)),
       },
     });
     let base = describe(false);
@@ -123,7 +123,7 @@ export class VirtualKeyService {
       };
     }
 
-    base = describe(found.locationAllowed);
+    base = describe(found.locationAllowed, found.destinationWanted);
     const mode = await this.usage.modeFor(vehicleId);
     const refused = mode === 'OFF' ? 'plan_required'
       : await this.usage.reserveRequestFor(vehicleId, { limited: true }) ? null : 'request_limit_reached';
@@ -191,17 +191,18 @@ export class VirtualKeyService {
   }
 
   private async dispatch(vehicleId: string, found: VehicleDispatchCredentials, mode: TelemetryMode) {
-    const { accessToken, vehicleRef, locationAllowed } = found;
+    const { accessToken, vehicleRef, locationAllowed, destinationWanted } = found;
     const result = mode === 'OFF'
       ? await this.fleet.remove({ accessToken, vehicleRef })
       : await this.fleet.configure({
-        accessToken, vehicleRefs: [vehicleRef], config: buildFleetTelemetryConfig(this.config, locationAllowed, mode),
+        accessToken, vehicleRefs: [vehicleRef],
+        config: buildFleetTelemetryConfig(this.config, locationAllowed, mode, destinationWanted),
       });
     if (!result.teslaAccepted) {
       await this.flags.markConfigFailed(vehicleId);
       return result;
     }
-    await this.flags.markConfigAccepted(vehicleId, mode, mode !== 'OFF' && locationAllowed);
+    await this.flags.markConfigAccepted(vehicleId, mode, mode !== 'OFF' && locationAllowed, mode !== 'OFF' && locationAllowed && destinationWanted);
     if (mode !== 'OFF') await this.usage.startTrial(vehicleId);
     return result;
   }

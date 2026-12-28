@@ -41,6 +41,8 @@ export function parseFleetTelemetryPayload(
   const acEnergy = readNumber(fields.get('ACChargingEnergyIn'));
   const dcEnergy = readNumber(fields.get('DCChargingEnergyIn'));
   const location = readLocation(fields.get('Location'));
+  const destination = readLocation(fields.get('DestinationLocation'));
+  const destinationName = fields.get('DestinationName');
   const dcCharging = (dcPower ?? 0) > 0 || (dcEnergy ?? 0) > 0 || readBool(fields.get('FastChargerPresent')) === true;
 
   const rawExtra: Record<string, unknown> = {};
@@ -78,6 +80,10 @@ export function parseFleetTelemetryPayload(
     serviceMode: readBool(fields.get('ServiceMode')),
     lat: location?.lat ?? null,
     lng: location?.lng ?? null,
+    // A car without a destination may send zeros.
+    destination: destination && (destination.lat !== 0 || destination.lng !== 0)
+      ? { ...destination, name: typeof destinationName === 'string' && destinationName.trim() ? destinationName.trim().slice(0, 100) : null }
+      : null,
     dcCharging,
     rawExtra,
   };

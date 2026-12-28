@@ -234,6 +234,11 @@ final warrantyProvider = FutureProvider.autoDispose<Warranty>((ref) async {
   return Warranty.fromJson(await _api(ref).get('/vehicles/$id/warranty') as Json);
 }, retry: (_, _) => null);
 
+final insuranceProvider = FutureProvider.autoDispose<Insurance>((ref) async {
+  final id = _vehicleId(ref);
+  return Insurance.fromJson(await _api(ref).get('/vehicles/$id/insurance') as Json);
+}, retry: (_, _) => null);
+
 final notificationPreferencesProvider = FutureProvider.autoDispose<NotificationPreferences>(
     (ref) async => NotificationPreferences.fromJson(await _api(ref).get('/notification-preferences') as Json), retry: (_, _) => null);
 

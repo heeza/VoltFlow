@@ -18,18 +18,20 @@ export const WANTED_MODE_SQL = `
 SELECT ${WANTED_MODE} AS mode FROM vehicles v JOIN tesla_accounts a ON a.id = v.tesla_account_id WHERE v.id = $2`;
 
 /**
- * Cars whose accepted config does not match the plan, the month's usage or the location consent.
+ * Cars whose accepted config does not match the plan, the month's usage, the location consent or 보험료 지킴이.
  * Without a plan only a car that may still be streaming matters. $2 = one owner, or NULL for everyone.
  */
 export const OUTDATED_CONFIGS_SQL = `
 SELECT id FROM (
-  SELECT v.id, v.telemetry_mode, v.telemetry_has_location, vehicle_location_allowed(v.id) AS location, ${WANTED_MODE} AS wanted
+  SELECT v.id, v.telemetry_mode, v.telemetry_has_location, vehicle_location_allowed(v.id) AS location, ${WANTED_MODE} AS wanted,
+    v.telemetry_has_destination, vehicle_destination_wanted(v.id) AS destination
   FROM vehicles v JOIN tesla_accounts a ON a.id = v.tesla_account_id
   WHERE v.telemetry_enabled AND v.vin NOT LIKE '%#retired:%' AND ($2::uuid IS NULL OR a.user_id = $2)
     AND ($2::uuid IS NOT NULL OR v.telemetry_config_failed_at IS NULL OR v.telemetry_config_failed_at < now() - interval '6 hours')
 ) car
 WHERE CASE WHEN wanted = 'OFF' THEN telemetry_mode IS DISTINCT FROM 'OFF' AND telemetry_has_location IS NOT NULL
-           ELSE telemetry_mode IS DISTINCT FROM wanted OR telemetry_has_location IS DISTINCT FROM location END
+           ELSE telemetry_mode IS DISTINCT FROM wanted OR telemetry_has_location IS DISTINCT FROM location
+             OR telemetry_has_destination IS DISTINCT FROM destination END
 ORDER BY id LIMIT 200`;
 
 /** One owner's cars that Tesla may still be streaming from. */

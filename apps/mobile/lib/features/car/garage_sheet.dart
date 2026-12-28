@@ -5,10 +5,11 @@ import '../../l10n/l10n.dart';
 import '../../core/providers.dart';
 import '../../widgets/common.dart';
 import '../../widgets/icons.dart';
+import '../insurance/insurance_screen.dart';
 import '../settings/settings_screen.dart';
 import '../warranty/warranty_screen.dart';
 
-/// Which car, and the way to its warranty and the settings.
+/// Which car, and the way to its warranty, its insurance and the settings.
 class GarageSheet extends ConsumerWidget {
   const GarageSheet({super.key});
 
@@ -32,6 +33,15 @@ class GarageSheet extends ConsumerWidget {
         onTap: () {
           final navigator = Navigator.of(context)..pop();
           navigator.push(MaterialPageRoute<void>(builder: (_) => const WarrantyScreen()));
+        },
+      ),
+      InfoRow(
+        title: tr.insurance,
+        detail: tr.insuranceWhat,
+        trailing: const VfIconView(VfIcon.next, size: 20),
+        onTap: () {
+          final navigator = Navigator.of(context)..pop();
+          navigator.push(MaterialPageRoute<void>(builder: (_) => const InsuranceScreen()));
         },
       ),
       InfoRow(

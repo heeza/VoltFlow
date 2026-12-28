@@ -729,4 +729,24 @@ export const words: AlertWords = {
     'Repairs have taken more than 30 days in total',
   '{fault}: 교환이나 환불을 신청할 수 있는 조건일 수 있습니다. 보증 지킴이에서 확인해 주세요.':
     '{fault}: You may meet the conditions to ask for an exchange or refund. Check in Warranty guard.',
+  '티맵을 켜고 출발하세요':
+    'Open TMAP before you drive off',
+  '네이버지도를 켜고 출발하세요':
+    'Open Naver Map before you drive off',
+  '누르면 {place}까지 길 안내가 열립니다. 보험 할인에 필요한 500km 중 약 {km}km를 달렸습니다.':
+    'Tap for directions to {place}. You have driven about {km} of the 500 km needed for the insurance discount.',
+  '차에 찍은 목적지':
+    'the destination set in your car',
+  '보험 할인에 필요한 거리를 채운 것 같습니다':
+    'You have probably driven far enough for the insurance discount',
+  '내비 앱에서 운전점수와 거리를 확인하고 보험료 지킴이에 적어 주세요.':
+    'Check your driving score and distance in the navigation app and enter them in Insurance guard.',
+  '자동차보험 만기가 {days}일 남았습니다':
+    'Your car insurance ends in {days} days',
+  '점수와 거리를 채웠습니다. 갱신 견적을 받을 때 안전운전 할인을 꼭 넣으세요.':
+    'You have the score and the distance. Be sure to add the safe-driving discount to your renewal quote.',
+  '안전운전 할인에 필요한 거리가 약 {km}km 남았습니다. 갱신 전까지 내비 앱을 켜고 달려 주세요.':
+    'About {km} km to go for the safe-driving discount. Keep the navigation app on until you renew.',
+  '내비 앱에서 운전점수와 거리를 확인하고, 갱신 견적에 안전운전 할인을 넣으세요.':
+    'Check your driving score and distance in the navigation app, then add the safe-driving discount to your renewal quote.',
 };

@@ -130,3 +130,26 @@ it('refreshes cached provider credentials before expiry', async () => {
     expect(tokens[2]).not.toBe(tokens[0]);
   } finally { vi.useRealTimers(); }
 });
+
+it('sends a route so that the phone can open it, and not later than it is useful', async () => {
+  const route = { ...message, openUrl: 'tmap://route?goalx=127&goaly=37' };
+  const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey, ec = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey;
+  const pem = (key: KeyObject) => key.export({ format: 'pem', type: 'pkcs8' }).toString();
+  let sent: any;
+  const fcm = new FcmSender({ PUSH_ENABLED: 'true', FCM_PROJECT_ID: 'p', FCM_CLIENT_EMAIL: 'e', FCM_PRIVATE_KEY: pem(rsa) }, async (url, request) => {
+    if (String(url).includes('oauth2')) return Response.json({ access_token: 'access', expires_in: 3600 });
+    sent = JSON.parse(String(request!.body)).message;
+    return Response.json({ name: 'sent' });
+  });
+  expect(await fcm.send('device', route)).toBe('sent');
+  // A notification part would keep Android from waking the app.
+  expect(sent).toEqual({ token: 'device', android: { priority: 'HIGH', ttl: '180s' },
+    data: { alertId: 'alert', vehicleId: 'car', title: message.title, body: message.body, openUrl: route.openUrl } });
+
+  const post = vi.fn(async (_origin: string, _headers: Record<string, string>, _payload: string) => ({ status: 200 }));
+  const apns = new ApnsSender({ PUSH_ENABLED: 'true', APNS_TEAM_ID: 't', APNS_KEY_ID: 'k', APNS_BUNDLE_ID: 'b', APNS_PRIVATE_KEY: pem(ec) }, post as never);
+  expect(await apns.send('device', route)).toBe('sent');
+  const [, headers, payload] = post.mock.calls[0];
+  expect(Number(headers['apns-expiration']) - Date.now() / 1000).toBeLessThanOrEqual(180);
+  expect(JSON.parse(payload)).toMatchObject({ openUrl: route.openUrl, aps: { alert: { title: message.title } } });
+});

@@ -24,6 +24,12 @@ class FakePhone implements PushPlatform {
   Stream<void> get received => arrivals.stream;
   @override
   Stream<String> opened() => taps.stream;
+  bool? alone;
+  int aloneAsked = 0;
+  @override
+  Future<bool?> opensAlone() async => alone;
+  @override
+  Future<void> askOpenAlone() async => aloneAsked++;
   @override
   Future<PushPermission> permission() async => now;
   @override

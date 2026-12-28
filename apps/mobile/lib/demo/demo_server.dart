@@ -43,6 +43,7 @@ class DemoServer extends http.BaseClient {
 
   late List<Json> _charges, _drives, _places, _alerts, _rules, _keys, _faults;
   late String? _delivered;
+  Json? _policy;
   Json _preferences = {'types': <String, dynamic>{}, 'quietHours': null};
   int _nextId = 100;
 
@@ -113,6 +114,7 @@ class DemoServer extends http.BaseClient {
         ],
       },
     ];
+    _policy = {'renewsOn': _koreanDay(now, -225), 'navApp': 'TMAP', 'insurer': 'DB', 'premiumKrw': 980000, 'guide': true, 'checked': null, 'applied': false};
     _rules = [
       _rule('r1', tr.jobUnplugged, '0 21 * * *'),
       _rule('r2', tr.jobPreheat, '50 7 * * 1-5'),
@@ -302,6 +304,11 @@ class DemoServer extends http.BaseClient {
         ('PUT', ['warranty', 'faults', final id]) => _changeFault(id, body),
         ('DELETE', ['warranty', 'faults', final id]) => _remove(_faults, id),
         ('GET', ['warranty', 'faults', _, 'document']) => _ok({'text': tr.demoDocument}),
+        ('GET', ['insurance']) => _ok(_insurance()),
+        ('PUT', ['insurance']) => changePolicy({...body, 'applied': body['alreadyApplied'] == true || (_policy?['applied'] ?? false)}),
+        ('POST', ['insurance', 'check']) => changePolicy({'checked': {...body, 'at': _iso(_clock())}}),
+        ('POST', ['insurance', 'applied']) => changePolicy({'applied': true}),
+        ('DELETE', ['insurance']) => dropPolicy(),
         ('GET', ['alerts']) => _ok({'items': _alerts, 'nextCursor': null}),
         ('POST', ['alerts', 'read']) => _read(),
         ('GET', ['automations']) => _ok(_rules),
@@ -576,6 +583,43 @@ class DemoServer extends http.BaseClient {
       },
       'repairCount': done, 'repairDays': spent, 'repairsNeeded': needed, 'applyBy': year == null ? null : '$year${_delivered!.substring(4)}',
     };
+  }
+
+  /// The rules of the real server for a policy that has just begun or is about to end, without the years between them.
+  Json _insurance() {
+    final policy = _policy, today = _koreanDay(_clock(), 0);
+    if (policy == null) return {'today': today, 'targetKm': 500, 'ratesAsOf': '2026-12-07', 'plan': null};
+    const rates = {'SAMSUNG': 23.1, 'HYUNDAI': 27.0, 'DB': 25.4, 'KB': 27.3, 'HANA': 22.6};
+    final ends = calendarDay(policy['renewsOn'] as String), left = ends.difference(calendarDay(today)).inDays;
+    final checked = policy['checked'] as Json?, km = (checked?['km'] ?? policy['km'] ?? 312) as int, applied = policy['applied'] == true;
+    final minScore = policy['insurer'] == 'DB' ? 61 : 81, midTerm = left >= 92;
+    final rate = rates[policy['insurer']], premium = policy['premiumKrw'] as int?;
+    return {
+      'today': today, 'targetKm': 500, 'ratesAsOf': '2026-12-07',
+      'plan': {
+        ...policy, 'daysLeft': left, 'km': km, 'midTerm': midTerm, 'minScore': minScore,
+        'phase': switch (null) {
+          _ when applied => 'REST',
+          _ when km < 500 => 'COLLECT',
+          _ when checked == null => 'CHECK',
+          _ => (checked['score'] as int) < minScore ? 'LOW_SCORE' : 'APPLY',
+        },
+        'restUntil': applied ? dayParam(ends.subtract(const Duration(days: 182))) : null,
+        'maxSavingKrw': rate == null || premium == null
+            ? null
+            : (premium * rate / 100 * (midTerm && !applied ? min(1, left / 365) : 1)) ~/ 1000 * 1000,
+      },
+    };
+  }
+
+  (int, Object?) changePolicy(Json change) {
+    _policy = {'checked': null, ...?_policy, ...change};
+    return _ok(_insurance());
+  }
+
+  (int, Object?) dropPolicy() {
+    _policy = null;
+    return (204, null);
   }
 
   (int, Object?) _setDelivered(String day) {

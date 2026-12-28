@@ -231,6 +231,7 @@ protojson 옵션(`EmitUnpopulated`, enum=이름)에 따른 예상 형태다. 실
 | :--- | :--- | :--- |
 | 배터리/충전 | `BatteryLevel`, `Soc`, `EstBatteryRange`, `IdealBatteryRange`, `RatedRange`, `ChargeState`, `ACChargingPower`, `DCChargingPower`, `ACChargingEnergyIn`, `DCChargingEnergyIn`, `ChargeLimitSoc`, `ChargePortDoorOpen`, `ChargerVoltage` | 기본(2023.20.6+) / `ChargePortDoorOpen`=183 → **2024.44.25+**, `ChargerVoltage`=184 → **2024.44.32+**, `DetailedChargeState`=179 → **2024.38+** |
 | 주행/위치 | `Location`, `VehicleSpeed`, `Gear`, `Odometer` | 기본 |
+| 내비 목적지 | `DestinationLocation`, `DestinationName` (보험료 지킴이의 길 안내를 켠 차만) | 기본 |
 | 공조/기온 | `InsideTemp`, `OutsideTemp`, `HvacPower`, `SeatHeaterLeft`, `DefrostMode` | `HvacPower`=201, `DefrostMode`=188 → **2024.44.25+** |
 | 보안/상태 | `Locked`, `SentryMode`, `DoorState`, `ServiceMode`, `TpmsPressureFl/Fr/Rl/Rr` | 기본 |
 

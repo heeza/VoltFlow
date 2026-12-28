@@ -144,4 +144,8 @@ class NoPush implements PushPlatform {
   Future<void> forget() async {}
   @override
   Future<void> openSettings() async {}
+  @override
+  Future<bool?> opensAlone() async => null;
+  @override
+  Future<void> askOpenAlone() async {}
 }

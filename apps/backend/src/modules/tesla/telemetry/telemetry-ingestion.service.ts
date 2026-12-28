@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { parseFleetAlertsPayload, toAlertEvent, type AlertEventInput } from './alerts-record.mapper';
 import { decodeTelemetryRecord, parseFleetTelemetryPayload } from './telemetry-record.mapper';
 import { expireParkHold, reduceSession } from './session-state-machine';
+import { DestinationFeed } from './destination-feed';
 import type { BatchOutcome, StreamEntry, TelemetryRecordType } from './telemetry-stream';
 import type { AlertWrite, TelemetryRepository, TelemetryWrite } from './telemetry.repository';
 import {
@@ -102,6 +103,7 @@ export class TelemetryIngestionService {
     @Inject(TELEMETRY_REPOSITORY) private readonly repository: TelemetryRepository,
     @Inject(VEHICLE_STATE_CACHE) private readonly cache: VehicleStateCache,
     private readonly usage: TeslaUsageService,
+    private readonly destinations: DestinationFeed = new DestinationFeed(),
   ) {}
 
   async ingestPayload(payload: string, recordType?: TelemetryRecordType): Promise<IngestStatus> {
@@ -174,6 +176,7 @@ export class TelemetryIngestionService {
     const signals = new Map<string, number>();
     const alerts: AlertWrite[] = [];
     const cacheUpdates: Array<{ vehicleRef: string; snapshot: VehicleCacheSnapshot }> = [];
+    const destinations = new Map<string, ParsedSample>();
 
     for (const ref of refs) {
       const vehicleId = vehicleIds.get(ref);
@@ -189,6 +192,7 @@ export class TelemetryIngestionService {
         let snapshot = (await this.repository.loadSession(vehicleId)) ?? { currentState: 'ASLEEP' as const };
         let cached = await this.readCache(ref);
         for (const item of samples) {
+          if (item.sample.destination) destinations.set(vehicleId, item.sample);
           const reduced = reduceSession(
             snapshot,
             item.sample,
@@ -233,6 +237,7 @@ export class TelemetryIngestionService {
     const allowed = await this.repository.persistBatch({ writes: collapseVehicleStateEffects(writes), alerts });
     await this.countSignals(signals);
     await this.writeCache(cacheUpdates, allowed);
+    for (const [vehicleId, sample] of destinations) if (allowed.has(vehicleId)) this.destinations.publish(vehicleId, sample);
     return outcomes;
   }
 
@@ -290,6 +295,7 @@ export class TelemetryIngestionService {
         }),
       },
     ], allowed);
+    if (allowed.has(vehicle.id)) this.destinations.publish(vehicle.id, parsed.sample);
     return { status: 'stored', vehicleId: vehicle.id, effectTypes: reduced.effects.map((effect) => effect.type) };
   }
 

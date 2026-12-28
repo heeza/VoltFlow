@@ -86,6 +86,7 @@ CSV 내보내기 규칙 (주행·충전 공통):
 | 알림 설정 | `GET·PUT /notification-preferences` | 유형별로 끌 수 있고, 방해 금지 시간을 정할 수 있습니다(CRITICAL은 예외). FREE가 안전 알림 2종(방전, 미충전 리마인더)을 모두 `true`로 보내면 402입니다. |
 | 안전 알림 | 워커 (60초) | 다음 세 가지를 감지합니다. 같은 알림은 `dedupe_key`로 한 번만 만듭니다. |
 | 보증 지킴이 | `GET·PUT /vehicles/:vehicleId/warranty`, `POST /…/warranty/faults`, `PUT·DELETE /…/warranty/faults/:faultId`, `GET /…/warranty/faults/:faultId/document?kind=service\|notice` | 차 받은 날(`deliveredOn`)과 주행거리로 교환·환불(1년/2만 km), 기본 보증(4년/8만 km), 배터리·모터 보증(8년/16만~24만 km)이 끝날 날을 계산합니다. 차가 보낸 고장 코드(`signs`)와 차주가 적은 고장·수리 기록(`faults`)으로 다음에 할 일(`step`)을 알려 주고, 수리 요청 글과 하자재발통보서에 옮겨 적을 내용을 한국어로 만듭니다. 플랜과 관계없이 씁니다. |
+| 보험료 지킴이 | `GET·PUT·DELETE /vehicles/:vehicleId/insurance`, `POST /…/insurance/check`, `POST /…/insurance/applied` | 보험 만기일과 내비 앱(`TMAP`, `NAVER`)을 적으면 안전운전 할인에 필요한 500 km까지 남은 거리, 지금 할 일(`phase`), 할인으로 줄일 수 있는 최대 금액을 계산합니다. 차에 목적지를 찍으면 3분 안에 폰으로 같은 목적지의 내비 링크(`openUrl`)를 보냅니다. 할인을 신청하면(`applied`) 다음 점수를 쌓을 때까지 쉽니다. 거리는 길 안내를 보낸 주행만 더한 추정치이고, 진짜 거리와 점수는 차주가 `check`로 적습니다. 플랜과 관계없이 씁니다. |
 | 푸시 전송 | 워커 (10초) | FCM v1과 APNs HTTP/2로 보냅니다. 발송 전에 claim을 먼저 커밋해 같은 알림을 두 번 보내지 않습니다. 생성 후 6시간이 지난 알림은 알림함에만 남깁니다. FREE는 안전 알림 1종만 푸시합니다(아래 §8). |
 
 안전 알림 워커가 감지하는 항목:
@@ -95,6 +96,8 @@ CSV 내보내기 규칙 (주행·충전 공통):
 - **서비스 모드 중 차량 이동**
 
 보증 지킴이 알림(`WARRANTY_GUARD`)은 하루 한 번, KST 10~20시에 만듭니다: 같은 고장이 90일 안에 3일 이상 나타났을 때, 기한이 끝나기 전(교환·환불 30일, 기본 60일, 배터리·모터 90일), 수리 기간이 모두 30일을 넘었을 때. 교환·환불 기한은 적어 둔 고장이 있을 때만 알립니다.
+
+보험료 지킴이 알림(`INSURANCE_GUARD`)도 하루 한 번, KST 10~20시에 만듭니다: 거리를 채운 것 같을 때, 만기 30일 전. 목적지를 찍었을 때 보내는 길 안내는 알림함에 남기지 않고 바로 푸시합니다. 이 종류의 알림을 끄면 길 안내도 가지 않습니다.
 
 ## 6. 스마트 기능
 
@@ -185,6 +188,7 @@ CSV 내보내기 규칙 (주행·충전 공통):
 | 충전 정산 | `CHARGE_SETTLEMENT_WORKER_ENABLED` | `CHARGE_SETTLEMENT_INTERVAL_MS` |
 | 안전 알림 | `SAFETY_ALERT_WORKER_ENABLED` | `SAFETY_ALERT_INTERVAL_MS` (60초) |
 | 보증 지킴이 | `SAFETY_ALERT_WORKER_ENABLED` | 하루 1번 (KST 10~20시) |
+| 보험료 지킴이 | `SAFETY_ALERT_WORKER_ENABLED` | 하루 1번 (KST 10~20시) |
 | 푸시 전송 | `PUSH_ENABLED` + `PUSH_WORKER_ENABLED` | 10초 |
 | 자동화 | `AUTOMATION_WORKER_ENABLED` | 60초 |
 | 배터리 SOH | `BATTERY_HEALTH_WORKER_ENABLED` | `BATTERY_HEALTH_INTERVAL_MS`, 하루 1번 반영 |
@@ -224,6 +228,7 @@ CSV 내보내기 규칙 (주행·충전 공통):
 | `10-users-subscriptions.sql` | 소셜 계정, 세션, 구독 |
 | `11-user-devices.sql` | 푸시 기기 등록 시각 (기기 수 제한용) |
 | `17-warranty-guard.sql` | 차 받은 날, 고장·수리 기록, 고장으로 볼 경고 코드 표시 |
+| `18-insurance-guard.sql` | 보험 만기와 내비 앱, 길 안내를 보낸 시각, 차에 목적지를 달라고 할지 |
 
 ## 12. 출시 전 확인할 점
 

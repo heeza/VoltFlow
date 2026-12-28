@@ -62,6 +62,13 @@ SELECT f.id, f.vehicle_id AS "vehicleId", f.title, f.alert_code AS "alertCode", 
 FROM vehicle_faults f WHERE f.vehicle_id IN (${OWN_VEHICLES})
 ORDER BY f.created_at DESC, f.id LIMIT $2`;
 
+export const EXPORT_INSURANCE_SQL = `
+SELECT p.vehicle_id AS "vehicleId", to_char(p.renews_on, 'YYYY-MM-DD') AS "renewsOn", p.nav_app AS "navApp", p.insurer,
+       p.premium_krw AS "premiumKrw", p.guide, to_char(p.applied_on, 'YYYY-MM-DD') AS "appliedOn",
+       ${ISO('p.checked_at')} AS "checkedAt", p.checked_km AS "checkedKm", p.checked_score AS "checkedScore"
+FROM insurance_plans p WHERE p.vehicle_id IN (${OWN_VEHICLES})
+ORDER BY p.vehicle_id LIMIT $2`;
+
 export const EXPORT_LOCATIONS_SQL = `
 SELECT l.id, l.name, l.location_type AS "locationType", ST_Y(l.location::geometry) AS lat,
        ST_X(l.location::geometry) AS lng, l.radius_meters AS "radiusMeters", p.code AS "providerCode",

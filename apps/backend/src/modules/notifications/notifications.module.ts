@@ -17,5 +17,6 @@ import { PushDispatchWorker } from './push-dispatch.worker';
     { provide: PUSH_SENDERS, useFactory: () => ({ android: new FcmSender(), ios: new ApnsSender() }) },
     PushDispatchWorker,
   ],
+  exports: [NOTIFICATIONS, PUSH_SENDERS],
 })
 export class NotificationsModule {}

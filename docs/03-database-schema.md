@@ -259,7 +259,7 @@ CREATE TABLE automation_rules (
 CREATE TABLE alert_events (
     id              UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     vehicle_id      UUID NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
-    alert_type      TEXT NOT NULL,          -- 'UNPLUGGED_REMINDER', 'PHANTOM_DRAIN', 'SERVICE_MODE_MOVE', 'CHARGING_BAY_LIMIT', 'WARRANTY_GUARD', 'VEHICLE_ALERT_CODE'
+    alert_type      TEXT NOT NULL,          -- 'UNPLUGGED_REMINDER', 'PHANTOM_DRAIN', 'SERVICE_MODE_MOVE', 'CHARGING_BAY_LIMIT', 'WARRANTY_GUARD', 'INSURANCE_GUARD', 'VEHICLE_ALERT_CODE'
     severity        TEXT NOT NULL,          -- 'INFO', 'WARNING', 'CRITICAL'
     title           TEXT NOT NULL,
     body            TEXT NOT NULL,
@@ -299,5 +299,33 @@ CREATE TABLE vehicle_faults (
     closed      BOOLEAN NOT NULL DEFAULT FALSE,
     repairs     JSONB NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(repairs) = 'array'),
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+```
+
+### 2.7 보험료 지킴이
+차 한 대에 보험 하나다. 단계와 남은 거리는 저장하지 않고 읽을 때 `apps/backend/src/modules/insurance/insurance.ts`가 계산한다. 폰에 길 안내를 보낸 시각만 `insurance_guides`에 남기고, 그 시각이 든 주행의 거리를 더해 500 km까지의 추정치로 쓴다. **차의 목적지는 저장하지 않는다.** `vehicle_destination_wanted(차)`가 참일 때만(위치 동의 + 길 안내 켬) 차에 `DestinationLocation`, `DestinationName`을 달라고 한다.
+
+```sql
+CREATE TABLE insurance_plans (
+    vehicle_id    UUID PRIMARY KEY REFERENCES vehicles(id) ON DELETE CASCADE,
+    renews_on     DATE NOT NULL,
+    nav_app       TEXT NOT NULL CHECK (nav_app IN ('TMAP', 'NAVER')),
+    insurer       TEXT CHECK (insurer IN ('SAMSUNG', 'HYUNDAI', 'DB', 'KB', 'HANA')),
+    premium_krw   INTEGER CHECK (premium_krw BETWEEN 10000 AND 20000000),
+    guide         BOOLEAN NOT NULL DEFAULT TRUE,
+    -- The day the owner asked the insurer for the discount.
+    applied_on    DATE,
+    -- What the navigation app itself showed when the owner last looked.
+    checked_at    TIMESTAMPTZ,
+    checked_km    INTEGER CHECK (checked_km BETWEEN 0 AND 100000),
+    checked_score SMALLINT CHECK (checked_score BETWEEN 0 AND 100),
+    CHECK ((checked_at IS NULL) = (checked_km IS NULL) AND (checked_at IS NULL) = (checked_score IS NULL)),
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE insurance_guides (
+    vehicle_id UUID NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+    sent_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (vehicle_id, sent_at)
 );
 ```

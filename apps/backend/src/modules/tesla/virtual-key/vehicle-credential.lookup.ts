@@ -13,6 +13,7 @@ export interface VehicleDispatchCredentials {
   accessToken: string;
   expiresAt: Date;
   locationAllowed: boolean;
+  destinationWanted: boolean;
 }
 
 export interface VehicleCredentialLookup {
@@ -20,7 +21,8 @@ export interface VehicleCredentialLookup {
 }
 
 export const VEHICLE_DISPATCH_SQL = `
-SELECT v.vin AS vehicle_ref, a.access_token_enc, a.token_expires_at, vehicle_location_allowed(v.id) AS location_allowed
+SELECT v.vin AS vehicle_ref, a.access_token_enc, a.token_expires_at, vehicle_location_allowed(v.id) AS location_allowed,
+       vehicle_destination_wanted(v.id) AS destination_wanted
 FROM vehicles v
 INNER JOIN tesla_accounts a ON a.id = v.tesla_account_id
 WHERE v.id = $1
@@ -49,7 +51,7 @@ export class PostgresVehicleCredentialLookup implements VehicleCredentialLookup 
       throw new TeslaOAuthError('vehicle_lookup_failed', 500);
     }
     const row = result.rows[0] as
-      | { vehicle_ref?: unknown; access_token_enc?: unknown; token_expires_at?: unknown; location_allowed?: unknown }
+      | { vehicle_ref?: unknown; access_token_enc?: unknown; token_expires_at?: unknown; location_allowed?: unknown; destination_wanted?: unknown }
       | undefined;
     if (!row || typeof row.vehicle_ref !== 'string' || !row.vehicle_ref) return null;
     const expiresAt = new Date(row.token_expires_at as string | Date);
@@ -58,7 +60,10 @@ export class PostgresVehicleCredentialLookup implements VehicleCredentialLookup 
     if (!this.config.tokenEncryptionKey) throw new TeslaOAuthError('token_encryption_key_missing', 503);
     try {
       const accessToken = decryptToken(asBuffer(row.access_token_enc), this.config.tokenEncryptionKey);
-      return { vehicleRef: row.vehicle_ref, accessToken, expiresAt, locationAllowed: row.location_allowed === true };
+      return {
+        vehicleRef: row.vehicle_ref, accessToken, expiresAt,
+        locationAllowed: row.location_allowed === true, destinationWanted: row.destination_wanted === true,
+      };
     } catch (error) {
       if (error instanceof TokenCipherError) throw new TeslaOAuthError(error.code, 500);
       throw new TeslaOAuthError('token_decrypt_failed', 500);

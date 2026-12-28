@@ -2,15 +2,19 @@ package kr.voltflow.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
@@ -22,6 +26,12 @@ import io.flutter.plugin.common.MethodChannel
 
 private const val ALERTS = "alerts"
 private const val PERMISSION_REQUEST = 4101
+
+/** Later than this the car has driven off with its own navigation. */
+private const val ROUTE_VALID_MS = 10 * 60_000L
+
+/** The apps a push may open, by the scheme of their links. */
+private val NAVIGATION = mapOf("tmap" to "com.skt.tmap.ku", "nmap" to "com.nhn.android.nmap")
 
 /** The Android side of lib/features/push/push_platform.dart. Tokens are never logged. */
 class Push(private val activity: Activity, messenger: BinaryMessenger) : MethodChannel.MethodCallHandler {
@@ -55,6 +65,16 @@ class Push(private val activity: Activity, messenger: BinaryMessenger) : MethodC
                 activity.startActivity(
                     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName),
                 )
+                result.success(null)
+            }
+            "opensAlone" -> result.success(Settings.canDrawOverlays(activity))
+            "askOpenAlone" -> {
+                val page = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", activity.packageName, null))
+                try {
+                    activity.startActivity(page)
+                } catch (_: ActivityNotFoundException) {
+                    // Some phones, such as those with little memory, have no such page.
+                }
                 result.success(null)
             }
             "listen" -> {
@@ -127,7 +147,7 @@ class Push(private val activity: Activity, messenger: BinaryMessenger) : MethodC
     }
 }
 
-/** Firebase shows the notification itself unless the app is on screen; then it arrives here. */
+/** Firebase shows the notification itself unless the app is on screen; then it arrives here. A route always does: it has no notification part. */
 class PushService : FirebaseMessagingService() {
     private val main = Handler(Looper.getMainLooper())
 
@@ -136,26 +156,55 @@ class PushService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
-        val shown = message.notification ?: return
         val alert = message.data["alertId"] ?: return
-        Push.createChannel(this)
+        message.data["openUrl"]?.let { return route(alert, it, message.data) }
+        val shown = message.notification ?: return
         val open = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra("alertId", alert)
             .putExtra("vehicleId", message.data["vehicleId"])
+        show(alert, shown.title, shown.body, open)
+        main.post { Push.current?.received() }
+    }
+
+    /** The car's destination in a navigation app: by itself where the owner allowed it, and with a tap everywhere. */
+    private fun route(alert: String, link: String, data: Map<String, String>) {
+        val uri = Uri.parse(link)
+        val app = NAVIGATION[uri.scheme] ?: return
+        val navigate = Intent(Intent.ACTION_VIEW, uri).setPackage(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val installed = navigate.resolveActivity(packageManager) != null
+        val open = if (installed) {
+            navigate
+        } else {
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$app")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        // Also when it opens by itself, because some phones block that without a word.
+        show(alert, data["title"], data["body"], open, ROUTE_VALID_MS)
+        val inUse = getSystemService(PowerManager::class.java).isInteractive && !getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        if (!installed || !inUse || !Settings.canDrawOverlays(this)) return
+        try {
+            startActivity(navigate)
+        } catch (_: ActivityNotFoundException) {
+            // The notification is there.
+        } catch (_: SecurityException) {
+            // The same.
+        }
+    }
+
+    private fun show(alert: String, title: String?, body: String?, open: Intent, validMs: Long? = null) {
+        Push.createChannel(this)
         val notification = android.app.Notification.Builder(this, ALERTS)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(getColor(R.color.green))
-            .setContentTitle(shown.title)
-            .setContentText(shown.body)
-            .setStyle(android.app.Notification.BigTextStyle().bigText(shown.body))
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(android.app.Notification.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setContentIntent(
                 PendingIntent.getActivity(this, alert.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
             )
-            .build()
+        if (validMs != null) notification.setTimeoutAfter(validMs)
         // Without the permission Android drops it.
-        getSystemService(NotificationManager::class.java).notify(alert, 0, notification)
-        main.post { Push.current?.received() }
+        getSystemService(NotificationManager::class.java).notify(alert, 0, notification.build())
     }
 }

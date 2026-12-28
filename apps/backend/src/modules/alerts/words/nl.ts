@@ -729,4 +729,24 @@ export const words: AlertWords = {
     'De reparaties duurden samen meer dan 30 dagen',
   '{fault}: 교환이나 환불을 신청할 수 있는 조건일 수 있습니다. 보증 지킴이에서 확인해 주세요.':
     '{fault}: mogelijk voldoe je aan de voorwaarden voor omruil of terugbetaling. Kijk in Garantiebewaker.',
+  '티맵을 켜고 출발하세요':
+    'Open TMAP voordat je vertrekt',
+  '네이버지도를 켜고 출발하세요':
+    'Open Naver Map voordat je vertrekt',
+  '누르면 {place}까지 길 안내가 열립니다. 보험 할인에 필요한 500km 중 약 {km}km를 달렸습니다.':
+    'Tik voor de route naar: {place}. Je hebt ongeveer {km} van de 500 km gereden die nodig zijn voor de verzekeringskorting.',
+  '차에 찍은 목적지':
+    'bestemming die in de auto is ingesteld',
+  '보험 할인에 필요한 거리를 채운 것 같습니다':
+    'Je hebt waarschijnlijk genoeg gereden voor de verzekeringskorting',
+  '내비 앱에서 운전점수와 거리를 확인하고 보험료 지킴이에 적어 주세요.':
+    'Bekijk je rijscore en afstand in de navigatie-app en vul ze in bij Verzekeringswacht.',
+  '자동차보험 만기가 {days}일 남았습니다':
+    'Je autoverzekering loopt over {days} dagen af',
+  '점수와 거리를 채웠습니다. 갱신 견적을 받을 때 안전운전 할인을 꼭 넣으세요.':
+    'Je score en afstand zijn genoeg. Zet de korting voor veilig rijden zeker in je verlengingsofferte.',
+  '안전운전 할인에 필요한 거리가 약 {km}km 남았습니다. 갱신 전까지 내비 앱을 켜고 달려 주세요.':
+    'Nog ongeveer {km} km voor de korting voor veilig rijden. Houd de navigatie-app aan tot je verlengt.',
+  '내비 앱에서 운전점수와 거리를 확인하고, 갱신 견적에 안전운전 할인을 넣으세요.':
+    'Bekijk je rijscore en afstand in de navigatie-app en zet de korting voor veilig rijden in je verlengingsofferte.',
 };
