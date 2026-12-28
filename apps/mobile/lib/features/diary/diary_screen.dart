@@ -11,6 +11,7 @@ import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../l10n/l10n.dart';
 import '../../widgets/common.dart';
+import '../../widgets/icons.dart';
 import 'diary.dart';
 import 'outing.dart';
 import 'outing_screen.dart';
@@ -59,9 +60,9 @@ class OutingCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final placed = diary.placed(outing, ref.watch(clockProvider)()), all = placed.values.expand((l) => l);
-    // The farthest place is what the day was about.
-    final cover = placed[outing.farthest?.id]?.firstOrNull ?? all.firstOrNull;
+    final placed = diary.placed(outing, ref.watch(clockProvider)());
+    // The place with the most photos is what the day was about.
+    final cover = placed.values.fold<List<DiaryPhoto>>(const [], (most, l) => l.length > most.length ? l : most).firstOrNull;
     const paint = BorderSide(color: Color(0xFFFFFFFF), width: 4);
     return Semantics(
       button: true,
@@ -166,7 +167,10 @@ class _DiaryScreenState extends ConsumerState<DiaryScreen> with SheetWork {
     fold();
     final empty = rows.isEmpty;
     return Scaffold(
-      appBar: AppBar(title: Text(tr.diary)),
+      appBar: AppBar(
+        leading: IconButton(tooltip: tr.back, icon: const VfIconView(VfIcon.back), onPressed: () => Navigator.pop(context)),
+        title: Text(tr.diary),
+      ),
       body: SafeArea(
         child: ListView(controller: _scroll, padding: const EdgeInsets.fromLTRB(24, 8, 24, 32), children: [
           Wrap(spacing: 8, runSpacing: 8, children: [

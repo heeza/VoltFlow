@@ -13,6 +13,7 @@ import 'package:voltflow/core/session.dart';
 import 'package:voltflow/demo/demo.dart';
 import 'package:voltflow/demo/demo_server.dart';
 import 'package:voltflow/features/diary/diary.dart';
+import 'package:voltflow/features/diary/diary_screen.dart';
 import 'package:voltflow/features/diary/outing.dart';
 import 'package:voltflow/features/diary/outing_screen.dart';
 import 'package:voltflow/features/diary/phone_photos.dart';
@@ -33,35 +34,6 @@ Drive _drive(String id, DateTime start, int minutes, ({double lat, double lng})?
       'id': id, 'startedAt': start.toIso8601String(), 'distanceKm': km, 'durationMin': minutes, 'efficiencyWhPerKm': 150, 'socUsed': 2, 'avgOutsideTempC': 3,
       'startLat': from?.lat, 'startLng': from?.lng, 'endLat': to?.lat, 'endLng': to?.lng,
     });
-
-/// A phone with [photos], whose saved picture is the file in [picture].
-class FakePhone extends PhonePhotos {
-  FakePhone(this.root, {this.photos = const [], this.picture});
-  final Directory root;
-  List<Picked> photos;
-  String? Function(String ref)? picture;
-  String? backup;
-
-  @override
-  Future<String> folder() async => root.path;
-  @override
-  Future<List<Picked>> pick() async => photos;
-  @override
-  Future<void> save(String ref, String path) async {
-    final from = picture?.call(ref);
-    from == null ? File(path).writeAsStringSync('photo $ref') : File(from).copySync(path);
-  }
-
-  @override
-  Future<String?> open() async => backup;
-  @override
-  Future<({String? city, String? spot})> name(double lat, double lng, String language) async => switch (lat) {
-        > 37.9 => (city: '강릉시', spot: '주문진읍'),
-        > 37.79 => (city: '강릉시', spot: '초당동'),
-        > 37.75 => (city: '강릉시', spot: '견소동'),
-        _ => (city: '평창군', spot: '대관령면'),
-      };
-}
 
 void main() {
   setUpAll(loadAppFont);
@@ -134,7 +106,7 @@ void main() {
   });
 
   group('what is kept', () {
-    late FakePhone phone;
+    late FakePhotos phone;
     late ProviderContainer container;
     final outing = outingsOf([_drive('a', _kst(19, 5), 120, _home, _sea), _drive('b', _kst(19, 15), 160, _sea, _home)], _places).single;
 
@@ -151,7 +123,7 @@ void main() {
     }
 
     Diary diary() => container.read(diaryProvider).value!;
-    setUp(() => phone = FakePhone(root));
+    setUp(() => phone = FakePhotos(root));
 
     test('photos and words are there after a restart, and the same photo is taken once', () async {
       var book = await open();
@@ -197,7 +169,7 @@ void main() {
       await book.write(outing, 'a', '옛 글');
       final file = await book.pack();
 
-      phone = FakePhone(Directory('${root.path}/other')..createSync());
+      phone = FakePhotos(Directory('${root.path}/other')..createSync());
       final other = await open();
       expect(await other.unpack(file.path), 1);
       expect(diary().lines['a'], '옛 글');
@@ -227,7 +199,7 @@ void main() {
   });
 
   testWidgets('from the drives to a day with photos', (tester) async {
-    final phone = FakePhone(root);
+    final phone = FakePhotos(root);
     // Without pictures from outside, a plain file does: the screen then shows an empty bay.
     phone.picture = _shots == '' ? null : (ref) => '$_shots/p/$ref.jpg';
     phone.photos = [
@@ -279,16 +251,21 @@ void main() {
     expect(find.text(keepWords('강릉에 다녀온 날')), findsWidgets);
 
     await tester.tap(find.widgetWithText(BigButton, '사진 넣기'));
-    await settle(8);
+    final page = find.byType(Scrollable).first, scroll = tester.state<ScrollableState>(page).position;
+    for (var i = 0; i < 60 && scroll.pixels < 900; i++) {
+      await settle(1);
+    }
     await shoot('3-tour');
-    await settle(40);
-    expect(find.text(keepWords('사진 8장을 제자리에 넣었습니다. 1장은 이 주행과 시각이 맞지 않아 넣지 않았습니다.')), findsOneWidget);
+    final said = find.text(keepWords('사진 8장을 제자리에 넣었습니다. 1장은 이 주행과 시각이 맞지 않아 넣지 않았습니다.'));
+    for (var i = 0; i < 60 && said.evaluate().isEmpty; i++) {
+      await settle(1);
+    }
+    expect(said, findsOneWidget);
     await settle(24);
     final container = ProviderScope.containerOf(tester.element(find.byType(OutingScreen)));
     expect(container.read(diaryProvider).value!.placed(container.read(outingsProvider).firstWhere((o) => o.trip), now).map((k, v) => MapEntry(k, v.length)),
         {'sea0': 3, 'sea1': 1, 'sea2': 2, 'sea3': 2});
 
-    final page = find.byType(Scrollable).first, scroll = tester.state<ScrollableState>(page).position;
     scroll.jumpTo(620);
     await settle();
     await tester.enterText(find.byType(TextField).first, '구름 때문에 못 볼 줄 알았는데 딱 5분 열렸다.');
@@ -315,8 +292,9 @@ void main() {
     await settle();
     expect(container.read(diaryProvider).value!.photos.length, 7);
 
-    await tester.tap(find.bySemanticsLabel('뒤로').first);
+    await tester.tapAt(const Offset(33, 31));
     await settle();
+    await shoot('6-back');
     await tester.tap(find.text('모두 보기'));
     await settle();
     await shoot('6-list');
@@ -329,6 +307,47 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await settle(3);
   });
+
+  for (final (size, scale, kept) in const [(Size(320, 568), 1.0, true), (Size(360, 640), 1.3, false), (Size(390, 844), 2.0, true), (Size(820, 1180), 1.0, true)]) {
+    testWidgets('a day fits on ${size.width.toInt()}x${size.height.toInt()} with text at ${scale}x', (tester) async {
+      tester.view
+        ..physicalSize = size
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(demoApp(DemoServer(clock: () => now), (messenger) => VoltFlowApp(messenger: messenger), more: [
+        tokenStoreProvider.overrideWithValue(MemoryTokens(const Tokens('demo', 'demo'))),
+        clockProvider.overrideWithValue(() => now),
+        phonePhotosProvider.overrideWithValue(FakePhotos(root)),
+        if (kept) diaryProvider.overrideWith(KeptDiary.new),
+      ]));
+      Future<void> settle() async {
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(const Duration(milliseconds: 200));
+        }
+      }
+
+      await settle();
+      await tester.tap(find.text('주행').last);
+      await settle();
+      await tester.scrollUntilVisible(find.text('모두 보기'), 150, scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(find.text('모두 보기'));
+      await tester.pump();
+      await tester.tap(find.text('모두 보기'));
+      await settle();
+      final title = find.descendant(of: find.byType(DiaryScreen), matching: find.byType(OutingCard));
+      await tester.scrollUntilVisible(title, 100, scrollable: find.descendant(of: find.byType(DiaryScreen), matching: find.byType(Scrollable)).first);
+      await tester.ensureVisible(title);
+      await tester.pump();
+      await tester.tap(title);
+      await settle();
+      final page = tester.state<ScrollableState>(find.descendant(of: find.byType(OutingScreen), matching: find.byType(Scrollable)).first).position;
+      page.jumpTo(page.maxScrollExtent);
+      await settle();
+      expect(find.text(keepWords('우리 아파트에 도착')).hitTestable(), findsOneWidget);
+    });
+  }
 }
 
 /// `--dart-define=SHOTS=<folder>` writes pictures of the screens there, with the photos from its folder p.

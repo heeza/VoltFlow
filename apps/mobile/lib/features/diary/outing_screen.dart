@@ -20,6 +20,9 @@ import 'phone_photos.dart';
 import 'road.dart';
 
 const _light = Color(0xFFF1F6F4), _dark = Color(0xFF10231C);
+/// Place names in Latin letters, such as 'Daegwallyeong-myeon', would break in the middle.
+bool _long(String name) => name.split(' ').any((word) => word.length > 13);
+
 Color inkOf(Sky sky) => sky.dark ? _light : _dark;
 
 String diaryMessage(Object error) => switch (error) {
@@ -240,7 +243,7 @@ class _OutingScreenState extends ConsumerState<OutingScreen> with SingleTickerPr
         ),
       ),
       for (final (i, s) in outing.stops.indexed) ...[
-        _Sign(key: bands[i * 2 + 1].key, leg: s.leg, right: i.isOdd, ink: inkOf(bands[i * 2 + 1].sky), newDay: _newDay(outing, i)),
+        _Sign(key: bands[i * 2 + 1].key, leg: s.leg, right: i.isEven, ink: inkOf(bands[i * 2 + 1].sky), newDay: _newDay(outing, i)),
         if (outing.cameHome && i == outing.stops.length - 1)
           _End(key: bands[i * 2 + 2].key, outing: outing, photos: photos.values.fold(0, (n, l) => n + l.length), right: i.isEven, ink: inkOf(bands[i * 2 + 2].sky), bottom: bottom, onAdd: photos.isEmpty ? null : _add)
         else
@@ -252,6 +255,8 @@ class _OutingScreenState extends ConsumerState<OutingScreen> with SingleTickerPr
             onWrite: (text) => unawaited(_book.write(outing, s.id, text)),
             onRename: () => _rename(stopName(s, diary), (text) => _book.rename(outing, s.id, text)),
             onAdd: () => _add(s),
+            // Still out: there is no arrival yet that could hold the button.
+            onMore: i == outing.stops.length - 1 && photos.isNotEmpty ? _add : null,
             onOpen: (photo) => Navigator.of(context).push(PageRouteBuilder<void>(
               opaque: false,
               pageBuilder: (_, _, _) => PhotoScreen(stopName(s, diary), photos[s.id]!, photo),
@@ -363,7 +368,7 @@ class _Sign extends StatelessWidget {
         child: Align(
           alignment: right ? Alignment.topRight : Alignment.topLeft,
           child: FractionallySizedBox(
-            // The road crosses below; beside it there is room for half the page.
+            // The road leaves from the other side and crosses below.
             widthFactor: .5,
             child: Column(crossAxisAlignment: right ? CrossAxisAlignment.end : CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
               if (newDay != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(keepWords(newDay!), textAlign: right ? TextAlign.end : null, style: Type.section.copyWith(color: ink))),
@@ -405,7 +410,7 @@ class _Beside extends StatelessWidget {
 class _StopBand extends StatefulWidget {
   const _StopBand({
     super.key, required this.stop, required this.name, required this.line, required this.right, required this.ink, required this.now, required this.photos,
-    required this.waiting, required this.scroll, required this.pathOf, required this.bottom, required this.onWrite, required this.onRename, required this.onAdd, required this.onOpen,
+    required this.waiting, required this.scroll, required this.pathOf, required this.bottom, required this.onWrite, required this.onRename, required this.onAdd, required this.onOpen, this.onMore,
   });
   final Stop stop;
   final String name, line;
@@ -419,6 +424,7 @@ class _StopBand extends StatefulWidget {
   final double bottom;
   final void Function(String) onWrite;
   final VoidCallback onRename, onAdd;
+  final VoidCallback? onMore;
   final void Function(DiaryPhoto) onOpen;
 
   @override
@@ -454,7 +460,7 @@ class _StopBandState extends State<_StopBand> {
     final s = widget.stop, until = s.until;
     final since = clock(s.from);
     return _Beside(right: widget.right, ink: widget.ink, bottom: widget.bottom, children: [
-      _Tap(label: tr.diaryRename, onTap: widget.onRename, child: Text(keepWords(widget.name), style: Type.title.copyWith(fontSize: 26, fontWeight: FontWeight.w900, height: 1.2))),
+      _Tap(label: tr.diaryRename, onTap: widget.onRename, child: Text(keepWords(widget.name), style: Type.title.copyWith(fontSize: _long(widget.name) ? 20 : 26, fontWeight: FontWeight.w900, height: 1.2))),
       const SizedBox(height: 3),
       Text(until == null ? tr.since(from: since) : tr.fromFor(from: since, span: remaining(until, s.from)), style: Type.body),
       const SizedBox(height: 14),
@@ -479,6 +485,7 @@ class _StopBandState extends State<_StopBand> {
           focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: widget.ink, width: 2)),
         ),
       ),
+      if (widget.onMore case final more?) Padding(padding: const EdgeInsets.only(top: 18), child: BigButton(tr.diaryAddMore, onPressed: more)),
     ]);
   }
 }
@@ -683,8 +690,9 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
   Future<void> _remove() async {
     final photo = widget.photos[_at];
     if (!await confirm(context, title: tr.diaryRemoveAsk, body: tr.diaryRemoveBody, action: tr.diaryRemove) || !mounted) return;
-    await ref.read(diaryProvider.notifier).remove(photo);
-    if (mounted) Navigator.of(context).pop();
+    final book = ref.read(diaryProvider.notifier);
+    Navigator.of(context).pop();
+    await book.remove(photo);
   }
 
   @override

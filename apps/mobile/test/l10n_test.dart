@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +10,9 @@ import 'package:voltflow/core/providers.dart';
 import 'package:voltflow/core/session.dart';
 import 'package:voltflow/demo/demo.dart';
 import 'package:voltflow/demo/demo_server.dart';
+import 'package:voltflow/features/diary/diary.dart';
+import 'package:voltflow/features/diary/diary_screen.dart';
+import 'package:voltflow/features/diary/phone_photos.dart';
 import 'package:voltflow/features/push/push_platform.dart';
 import 'package:voltflow/l10n/l10n.dart';
 
@@ -31,7 +36,7 @@ void main() {
   final targets = find.byWidgetPredicate((w) =>
       w is GestureDetector && w.onTap != null || w is InkWell && w.onTap != null || w is ButtonStyleButton && w.onPressed != null).hitTestable();
 
-  Future<void> open(WidgetTester tester, {bool signedIn = true, double height = 2400, void Function(DemoServer)? change}) async {
+  Future<void> open(WidgetTester tester, {bool signedIn = true, double height = 2400, void Function(DemoServer)? change, bool diary = false}) async {
     final server = DemoServer(clock: () => now);
     change?.call(server);
     tester.view
@@ -43,6 +48,8 @@ void main() {
       clockProvider.overrideWithValue(() => now),
       // The row for it stands only on Android phones.
       opensAloneProvider.overrideWith((_) => false),
+      phonePhotosProvider.overrideWithValue(FakePhotos(Directory('/nowhere'))),
+      if (diary) diaryProvider.overrideWith(KeptDiary.new),
     ]));
     await settle(tester);
   }
@@ -173,6 +180,35 @@ void main() {
           await tester.tapAt(tester.getCenter(targets.at(i)));
           await settle(tester);
           look(tester, 'insurance $state > $i');
+        }
+      }
+      expect(problems, isEmpty);
+    });
+
+    testWidgets('$language fits in the drive diary${deep ? ' and everything it opens' : ''}', (tester) async {
+      await speak(tester);
+      for (final kept in [false, true]) {
+        for (final day in [false, true]) {
+          Future<void> start() async {
+            await tester.pumpWidget(const SizedBox());
+            await open(tester, diary: kept);
+            await tester.tap(find.text(tr.tabDrives).last);
+            await settle(tester);
+            await tester.tap(day ? find.byType(OutingCard) : find.text(tr.diaryAll));
+            await settle(tester);
+          }
+
+          await start();
+          final where = 'diary ${kept ? 'kept' : 'empty'}${day ? ' day' : ''}';
+          look(tester, where);
+          final count = deep ? targets.evaluate().length : 0;
+          for (var i = 0; i < count; i++) {
+            if (i > 0) await start();
+            if (i >= targets.evaluate().length) break;
+            await tester.tapAt(tester.getCenter(targets.at(i)));
+            await settle(tester);
+            look(tester, '$where > $i');
+          }
         }
       }
       expect(problems, isEmpty);
