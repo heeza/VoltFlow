@@ -64,7 +64,8 @@ class Photos(private val activity: Activity, messenger: BinaryMessenger) : Metho
 
     private fun later(result: MethodChannel.Result, job: () -> Any?) = work.execute {
         val answer = runCatching(job)
-        main.post { answer.fold(result::success) { result.error("failed", it.javaClass.simpleName, null) } }
+        // A job without an answer returns Unit, which the channel can't carry: sending it would end the app.
+        main.post { answer.fold({ result.success(it.takeIf { it != Unit }) }) { result.error("failed", it.javaClass.simpleName, null) } }
     }
 
     private fun pick(result: MethodChannel.Result) {
