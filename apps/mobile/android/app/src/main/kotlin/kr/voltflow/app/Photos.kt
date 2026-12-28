@@ -64,7 +64,8 @@ class Photos(private val activity: Activity, messenger: BinaryMessenger) : Metho
 
     private fun later(result: MethodChannel.Result, job: () -> Any?) = work.execute {
         val answer = runCatching(job)
-        main.post { answer.fold(result::success) { result.error("failed", it.javaClass.simpleName, null) } }
+        // A job without an answer returns Unit, which the channel can't carry: sending it would end the app.
+        main.post { answer.fold({ result.success(it.takeIf { it != Unit }) }) { result.error("failed", it.javaClass.simpleName, null) } }
     }
 
     private fun pick(result: MethodChannel.Result) {
@@ -130,7 +131,8 @@ class Photos(private val activity: Activity, messenger: BinaryMessenger) : Metho
         if (written != null && offset != null && Regex("[+-]\\d\\d:\\d\\d").matches(offset)) {
             time(written, TimeZone.getTimeZone("GMT$offset"))?.let { return it }
         }
-        return known(uri) ?: written?.let { time(it, TimeZone.getDefault()) }
+        // The photo's own time comes first: for a photo that was sent or copied, the picker may name the time of the file.
+        return written?.let { time(it, TimeZone.getDefault()) } ?: known(uri)
     }
 
     private fun time(text: String, zone: TimeZone): Long? = try {
