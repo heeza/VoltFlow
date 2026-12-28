@@ -12,6 +12,7 @@ import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../widgets/common.dart';
 import '../city/city_screen.dart';
+import '../diary/diary_screen.dart';
 import '../location/location_screen.dart';
 
 /// Where the drive went: '출근', '집에서 회사까지', '집에서 나갔다 돌아옴', '집에서 출발', '집에 도착'
@@ -172,6 +173,7 @@ class _DrivesScreenState extends ConsumerState<DrivesScreen> {
             ),
         ]),
       ),
+      const DiaryDoor(),
       Padding(padding: EdgeInsets.fromLTRB(24, 8, 24, 2), child: Text(tr.driveList, style: Type.section)),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: Prose(tr.driveListHow, style: sub)),
       for (final (i, drive) in items.indexed) ...[

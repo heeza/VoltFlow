@@ -6,6 +6,7 @@ import UserNotifications
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let push = Push()
   private let share = Share()
+  private let photos = Photos()
 
   override func application(
     _ application: UIApplication,
@@ -20,6 +21,7 @@ import UserNotifications
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     push.attach(engineBridge.applicationRegistrar.messenger())
     share.attach(engineBridge.applicationRegistrar.messenger())
+    photos.attach(engineBridge.applicationRegistrar.messenger())
   }
 
   override func application(

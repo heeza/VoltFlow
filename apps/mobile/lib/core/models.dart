@@ -247,6 +247,12 @@ class Drive {
   final GeoPoint? start;
   final GeoPoint? end;
 
+  /// The same fields as the server's, for keeping a copy on the phone.
+  Json toJson() => {
+        'id': id, 'startedAt': startedAt.toIso8601String(), 'distanceKm': distanceKm, 'durationMin': durationMin, 'efficiencyWhPerKm': whPerKm,
+        'socUsed': percentUsed, 'avgOutsideTempC': outsideTempC, 'startLat': start?.lat, 'startLng': start?.lng, 'endLat': end?.lat, 'endLng': end?.lng,
+      };
+
   double? get kmPerKwh => whPerKm == null || whPerKm! <= 0 ? null : 1000 / whPerKm!;
 }
 

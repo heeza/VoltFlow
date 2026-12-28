@@ -16,6 +16,7 @@ import '../../demo/demo.dart';
 import '../../widgets/common.dart';
 import '../../widgets/icons.dart';
 import '../auth/social_sign_in.dart';
+import '../diary/diary.dart';
 import '../location/location_screen.dart';
 import 'language_sheet.dart';
 import '../onboarding/connect_tesla_screen.dart';
@@ -89,8 +90,10 @@ class SettingsScreen extends ConsumerWidget {
             title: tr.deleteAccount,
             detail: tr.deleteAccountWhat,
             onTap: () async {
-              final sure = await confirm(context, title: tr.deleteAccountAsk, body: [tr.deleteAccountBody, if (subscription?.paid ?? false) tr.deleteAccountStore].join(' '), action: tr.deleteAll);
-              if (!sure) return;
+              final sure = await confirm(context, title: tr.deleteAccountAsk, body: [tr.deleteAccountBody, if (ref.read(diaryProvider).value?.drives.isNotEmpty ?? false) tr.diaryErased, if (subscription?.paid ?? false) tr.deleteAccountStore].join(' '), action: tr.deleteAll);
+              if (!sure || !context.mounted) return;
+              // This screen is gone once the account is.
+              final erase = diaryEraser(ref);
               await attempt(() async {
                 final me = await ref.read(apiProvider).get('/me') as Json;
                 String? code;
@@ -102,6 +105,7 @@ class SettingsScreen extends ConsumerWidget {
                   }
                 }
                 await ref.read(sessionProvider.notifier).deleteAccount(appleCode: code);
+                await erase();
               });
             },
           ),

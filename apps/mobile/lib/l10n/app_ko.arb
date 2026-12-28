@@ -851,5 +851,104 @@
   "insHave": "이번 보험에 이미 안전운전 할인을 받고 있습니다",
   "insDelete": "보험 정보 지우기",
   "insDeleteWhy": "만기일과 적어 둔 점수, 모은 거리가 모두 지워지고 차의 목적지도 더 받지 않습니다.",
-  "insNote": "거리는 VoltFlow가 폰으로 길 안내를 보낸 주행만 더한 추정치입니다. 정확한 점수와 거리는 내비 앱에서 확인하세요.\n\n점수는 보험에 이름이 오른 피보험자 본인의 것이어야 합니다. 최대 금액은 {date}에 보도된 보험사별 최고 할인율로 계산했습니다. 실제 할인은 나이, 점수, 가입 조건에 따라 1%보다 작을 수 있고, 보험 중간에 넣을 수 있는지도 보험사마다 다릅니다."
+  "insNote": "거리는 VoltFlow가 폰으로 길 안내를 보낸 주행만 더한 추정치입니다. 정확한 점수와 거리는 내비 앱에서 확인하세요.\n\n점수는 보험에 이름이 오른 피보험자 본인의 것이어야 합니다. 최대 금액은 {date}에 보도된 보험사별 최고 할인율로 계산했습니다. 실제 할인은 나이, 점수, 가입 조건에 따라 1%보다 작을 수 있고, 보험 중간에 넣을 수 있는지도 보험사마다 다릅니다.",
+  "diary": "주행 일기",
+  "diaryAll": "모두 보기",
+  "diaryHow": "사진을 고르면 찍은 시각을 보고 그때 차가 서 있던 곳에 넣어 줍니다.",
+  "diaryAdd": "사진 넣기",
+  "diaryAddHere": "이곳에 사진 넣기",
+  "diaryAddMore": "사진 더 넣기",
+  "diaryReading": "사진을 옮기는 중, {done}/{all}장",
+  "@diaryReading": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "all": {
+        "type": "int"
+      }
+    }
+  },
+  "diaryPlaced": "사진 {n}장을 제자리에 넣었습니다.",
+  "@diaryPlaced": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "diaryLeft": "{n}장은 이 주행과 시각이 맞지 않아 넣지 않았습니다.",
+  "@diaryLeft": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "diaryFailed": "사진을 옮기지 못했습니다. 폰의 남은 공간을 확인하고 다시 해 주세요.",
+  "diaryLine": "한 줄 남기기",
+  "diaryStop": "들른 곳",
+  "diaryStops": "들른 곳",
+  "diaryStopCount": "{n}곳",
+  "@diaryStopCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "diaryPhotos": "사진",
+  "diaryPhotoCount": "{n}장",
+  "@diaryPhotoCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "diaryOnlyHere": "사진과 글은 이 폰에만 있습니다.",
+  "diaryDay": "차와 함께한 하루",
+  "diaryVisited": "{place}에 다녀온 날",
+  "diaryDaysAt": "{place}에서 보낸 {n}일",
+  "@diaryDaysAt": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "diaryDayOf": "{n}일째, {date}",
+  "@diaryDayOf": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "diaryRename": "이름 바꾸기",
+  "diaryKeep": "이 이름으로",
+  "diaryRemove": "일기에서 빼기",
+  "diaryRemoveAsk": "이 사진을 일기에서 뺄까요?",
+  "diaryRemoveBody": "폰 갤러리에 있는 원본은 그대로 남습니다.",
+  "diaryKindAll": "전체",
+  "diaryKindTrips": "여행",
+  "diaryKindDays": "일상",
+  "diaryCommute": "출퇴근과 짧은 외출",
+  "diaryEarlier": "이전 주행 더 보기",
+  "diaryEmpty": "아직 일기로 만들 주행이 없습니다",
+  "diaryEmptyBody": "집과 회사가 아닌 곳에 다녀오면 그날의 길이 여기에 생깁니다.",
+  "diaryBackup": "백업",
+  "diaryBackupWhy": "폰을 잃어버리거나 앱을 지우면 함께 사라지니, 가끔 백업 파일을 다른 곳에 보관하세요.",
+  "diaryPack": "백업 파일 만들기",
+  "diaryUnpack": "백업 파일에서 되살리기",
+  "diaryRestored": "백업에서 사진 {n}장을 되살렸습니다.",
+  "@diaryRestored": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "diaryBadFile": "주행 일기 백업 파일이 아닙니다.",
+  "diaryErased": "이 폰의 주행 일기도 지워집니다."
 }
