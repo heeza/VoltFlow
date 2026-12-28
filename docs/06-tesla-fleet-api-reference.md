@@ -188,7 +188,13 @@ VoltFlow가 요청하는 스코프는 `openid offline_access vehicle_device_data
 | 충전 제어 | `charge_start`, `charge_stop`, `set_charge_limit`, `set_charging_amps`, `set_scheduled_charging`, `set_scheduled_departure` |
 | 공조/열선 | `auto_conditioning_start`, `auto_conditioning_stop`, `set_temps`, `remote_seat_heater_request`, `remote_steering_wheel_heater_request` |
 | 보안 | `set_sentry_mode`, `guest_mode`, `set_valet_mode` |
-| 내비 전송 | `navigation_request`(REST 위임). `docs/04` §2.3 이 가정하는 `navigation_gps_request` 는 프록시 목록에 없어 **REST 직접 호출** |
+| 내비 전송 | `navigation_request`(프록시가 REST로 넘김). `navigation_gps_request` 는 프록시가 거부한다 |
+
+2026-12-28부터는 앱에서 쓸 수 있는 차량 제어 명령을 모두 넣었다. 목록은 `docs/08` §2.
+
+API로 할 수 없는 것: 차 호출(Summon, 엔드포인트 없음), 실시간 카메라와 블랙박스 영상, 앞 트렁크 닫기, 문 하나만 열기, 외부 스피커 소리(프록시 미구현), 핸들 열선 단계와 자동(프록시 미구현, 켜고 끄기만 가능), 라이트 쇼 예약.
+
+`set_cop_temp` 의 `cop_temp` 는 Tesla 문서에 0~2로 적혀 있지만 프록시는 1(30도)·2(35도)·3(40도)을 받는다.
 
 ## 4. 파트너 엔드포인트
 
@@ -246,8 +252,8 @@ Tesla가 제공하는 충전 이력·청구 금액·인보이스다. VoltFlow �
 | 파트너 등록 | 드라이런 스크립트 | `partner/partner-registration.ts`, `scripts/tesla/register-partner.sh` |
 | 텔레메트리 수집 워커 | 구현 | `telemetry/*` |
 | 차량 목록 동기화 | 미구현 | — |
-| 차량 명령(서명) | 미구현 | — |
-| 내비 전송 | 파서만 구현, 전송 미구현 | `modules/nav-bridge/nav-bridge.service.ts` |
+| 차량 명령(서명) | 구현(실차 미확인) | `commands/*`, `controls/*` |
+| 내비 전송 | 구현(`navigation_request`, 실차 미확인) | `modules/nav-bridge/nav-bridge.service.ts` |
 | `recent_alerts` / 고장코드 해석 | 미구현 | — |
 | 충전 정산 | 구현(한국형 TOU) | `modules/charging/charge-settlement.service.ts` |
 
@@ -258,12 +264,13 @@ Tesla가 제공하는 충전 이력·청구 금액·인보이스다. VoltFlow �
 | `docs/04` §1 | 경로 변수를 `{id}` 로 적었지만 실제 문서와 프록시는 `{vin}` 을 쓰고, 프록시는 17자 VIN이 아니면 404를 반환한다 |
 | `docs/02` §1.2 | 스코프를 5개로 적었지만 실제로는 11개 이상이며 `user_data`, `energy_*`, 파트너 전용 스코프가 있다. `vehicle_location` 은 `hide_private` 공유 차량에서 위치가 오지 않는 조건이 붙는다 |
 | `docs/02` §2 | 웨이크는 `POST /api/1/vehicles/{vin}/wake_up`(REST, 프록시 포워딩)와 `/command/wake_up`(서명) 두 경로가 있다 |
-| `docs/04` §2.3 | `navigation_gps_request` 로 좌표를 직접 보낸다는 설계는 프록시 목록에 없어 REST 직접 호출이 필요하다 |
 | `docs/02` §3.1 | `VehicleAlerts` 는 시그널이 아니라 `alerts` 레코드 타입이다(`docs/07` §3.3). 고장코드 해석은 `GET /api/1/vehicles/{vin}/recent_alerts` 로도 가능하다 |
 | `infra/fleet-telemetry/config.example.json` | `reliable_ack` 는 upstream에 없는 키다(`docs/07` G1) |
 
 ## 12. 미검증
 
+- 좌표를 글자(`위도,경도`)로 보낸 `navigation_request` 를 차가 목적지로 읽는지.
+- `vehicle_data` 의 설정 값 이름(특히 Model Y L의 3열 좌석)과 차량 제어 명령의 실차 동작.
 - 엔드포인트별 필수 스코프.
 - `vehicle_data_cached` 의 정확한 경로.
 - `dx/charging/*` 의 스코프와 응답 형태.
@@ -275,3 +282,4 @@ Tesla가 제공하는 충전 이력·청구 금액·인보이스다. VoltFlow �
 | :--- | :--- |
 | 2026-12-08 | 최초 작성. `vehicle-command@main` 프록시 소스, Tesla OIDC discovery, developer.tesla.com 문서 추출본, context7 미러 기준 |
 | 2026-12-23 | `id_token` 검증 구현 반영, 사용자 토큰 교환 호스트를 Tesla 문서로 확정 |
+| 2026-12-28 | 차량 제어 명령 전체와 설정 읽기 구현 반영, API로 할 수 없는 기능 정리 |

@@ -23,6 +23,7 @@
 | **차량 상태/제어** | `GET /api/v1/vehicles/:id/state` | 최신 상태 조회 (**Sleep Guard 적용**, Wake-up 없음) |
 | | `GET /api/v1/vehicles/:id/live` (SSE) | 앱 포그라운드 실행 시 실시간 상태 스트림 (2초 확인, 바뀐 값만 전송) |
 | | `POST /api/v1/vehicles/:id/commands/:cmd` | Cloud Fallback 차량 제어 (`trunk`, `frunk`, `climate`, `charge_limit` 등) |
+| | `GET /api/v1/vehicles/:id/controls` | 전체 제어 화면에 보일 차의 현재 설정 (Wake-up 없음) |
 | **주행 & SOH** | `GET /api/v1/vehicles/:id/drives` | 주행 로그 목록 (기간 필터, 현실 전비, 경로 Polyline) |
 | | `GET /api/v1/vehicles/:id/battery-health` | SOH 열화 추이 그래프 및 동일 차종군 내 백분위 조회 |
 | **한국형 충전 정산** | `GET /api/v1/vehicles/:id/charges` | 충전 세션 및 자동 정산 내역 목록 |
@@ -70,7 +71,7 @@
   1. 단축 URL(`kko.to`, `naver.me`, `tmap.life` 등)의 `HTTP 302 Redirect` 최종 URL 추적.
   2. 최종 URL에서 위경도(`lat`, `lng`) 또는 장소명/도로명 주소 추출.
   3. 좌표가 없고 장소명/주소만 있는 경우 카카오 로컬 API(지오코딩)로 좌표 변환.
-  4. Tesla Fleet API `navigation_gps_request` (좌표 직접 전송 — 한글 주소 인식 오류 방지!) 호출하여 차량 화면에 즉시 목적지 띄우기.
+  4. Tesla Fleet API `navigation_request`에 좌표를 글자로 담아(한글 주소 인식 오류 방지) 호출하여 차량 화면에 즉시 목적지 띄우기.
 
 ### 2.4 복합 조건부 자동화 엔진 (`AutomationEngine`)
 - **하이브리드 트리거 구조**:

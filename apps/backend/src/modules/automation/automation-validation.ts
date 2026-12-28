@@ -1,5 +1,5 @@
 import { HttpException } from '@nestjs/common';
-import { buildCommandBody, isTeslaCommandName, TESLA_COMMANDS } from '../tesla/commands/tesla-command.catalog';
+import { buildCommandBody, isTeslaCommandName, mayAutomate, TESLA_COMMANDS } from '../tesla/commands/tesla-command.catalog';
 import type { AutomationCondition, ComparisonOp } from './automation-evaluator.service';
 import { VEHICLE_EVENTS, type AutomationAction, type AutomationTrigger, type RuleSpec, type VehicleEvent } from './automation.types';
 import { parseCron } from './cron';
@@ -99,7 +99,7 @@ function parseAction(input: unknown): AutomationAction {
   }
   if (action.type !== 'TESLA_COMMAND') apiError('invalid_automation_action');
   const { command, params = {} } = object(input, ['type', 'command', 'params'], 'invalid_automation_action');
-  if (typeof command !== 'string' || !isTeslaCommandName(command)) apiError('invalid_automation_command');
+  if (typeof command !== 'string' || !isTeslaCommandName(command) || !mayAutomate(command)) apiError('invalid_automation_command');
   const spec = TESLA_COMMANDS[command];
   const parsed = object(params, 'params' in spec ? spec.params : [], 'invalid_automation_command_params');
   if (!buildCommandBody(command, parsed).ok) apiError('invalid_automation_command_params');

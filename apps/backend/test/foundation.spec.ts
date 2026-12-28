@@ -70,7 +70,9 @@ describe('Tesla command catalog', () => {
     expect(buildCommandBody('frunk')).toEqual({ ok: true, body: { which_trunk: 'front' } });
     expect(buildCommandBody('charge_limit', { percent: 80, extra: 'dropped' })).toEqual({ ok: true, body: { percent: 80 } });
     expect(buildCommandBody('charge_limit', { percent: 120 })).toEqual({ ok: false, reason: 'invalid_param_percent' });
-    expect(buildCommandBody('navigate_gps', { lat: 37.5, lon: 127 })).toEqual({ ok: true, body: { lat: 37.5, lon: 127, order: 1 } });
+    expect(buildCommandBody('navigate_gps', { lat: 37.5, lon: 127 })).toMatchObject({
+      ok: true, body: { type: 'share_ext_content_raw', value: { 'android.intent.extra.TEXT': '37.5,127' } },
+    });
   });
 });
 

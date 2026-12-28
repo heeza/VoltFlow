@@ -3,7 +3,7 @@ import type { HttpTransport } from '../http/http-transport';
 import { HTTP_TRANSPORT, TESLA_CONFIG, VEHICLE_CREDENTIAL_LOOKUP, type TeslaConfig } from '../tesla.tokens';
 import type { VehicleCredentialLookup, VehicleDispatchCredentials } from '../virtual-key/vehicle-credential.lookup';
 import { TeslaUsageService, type UsageRefusal } from '../usage/tesla-usage.service';
-import { buildCommandBody, isTeslaCommandName, TESLA_COMMANDS, type TeslaCommandName } from './tesla-command.catalog';
+import { buildCommandBody, isTeslaCommandName, TESLA_COMMANDS, withoutSecrets, type TeslaCommandName } from './tesla-command.catalog';
 
 export type CommandFailureReason =
   | 'unknown_command'
@@ -59,16 +59,17 @@ export class TeslaCommandService {
     if (!isTeslaCommandName(command)) return { command, dispatched: false, accepted: false, reason: 'unknown_command' };
     const built = buildCommandBody(command, params);
     if (!built.ok) return { command, dispatched: false, accepted: false, reason: built.reason };
-    const endpoint = TESLA_COMMANDS[command].endpoint;
+    const spec = TESLA_COMMANDS[command], endpoint = spec.endpoint;
+    const host = 'direct' in spec ? this.config.fleetApiBaseUrl : this.config.commandProxyUrl;
 
     const creds = await this.resolve(vehicleId);
     const path = `/api/1/vehicles/${creds.ok ? encodeURIComponent(creds.value.vehicleRef) : '{vin}'}/command/${endpoint}`;
-    const prepared = { path, body: built.body };
+    const prepared = { path, body: withoutSecrets(built.body) };
     if (!creds.ok) return { command, dispatched: false, accepted: false, reason: creds.reason, request: prepared };
     const refusal = await this.usage.reserve(vehicleId, 'commands');
     if (refusal) return { command, dispatched: false, accepted: false, reason: refusal, request: prepared };
 
-    return { command, ...(await this.post(`${this.config.commandProxyUrl}${path}`, creds.value, built.body)), request: prepared };
+    return { command, ...(await this.post(`${host}${path}`, creds.value, built.body)), request: prepared };
   }
 
   /**

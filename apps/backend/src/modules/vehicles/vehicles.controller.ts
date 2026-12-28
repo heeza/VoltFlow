@@ -4,6 +4,7 @@ import { CurrentUserId } from '../auth/current-user.decorator';
 import { LocationViewInterceptor } from '../location-consent/location-view.interceptor';
 import { isTeslaCommandName } from '../tesla/commands/tesla-command.catalog';
 import { TeslaCommandService } from '../tesla/commands/tesla-command.service';
+import { VehicleControlsService } from '../tesla/controls/vehicle-controls.service';
 import { TeslaVehicleSyncService } from '../tesla/vehicles/tesla-vehicle-sync.service';
 import { isUsageRefusal } from '../tesla/usage/tesla-usage.service';
 import { VehicleStateService } from './vehicle-state.service';
@@ -22,6 +23,7 @@ export class VehiclesController {
     private readonly states: VehicleStateService,
     private readonly commands: TeslaCommandService,
     private readonly sync: TeslaVehicleSyncService,
+    private readonly controls: VehicleControlsService,
   ) {}
 
   @Get()
@@ -52,6 +54,13 @@ export class VehiclesController {
     const view = await this.states.stateOf(vehicleId);
     if (!view) throw new HttpException({ error: 'vehicle_not_found' }, 404);
     return view;
+  }
+
+  /** How everything the owner can control is set, asked from the car itself. It never wakes the car. */
+  @Get(':vehicleId/controls')
+  @Header('Cache-Control', 'no-store')
+  readControls(@Param('vehicleId') vehicleId: string) {
+    return this.controls.read(vehicleId);
   }
 
   /** Server-sent events: the app keeps it open while in the foreground (docs/04 `live`). */

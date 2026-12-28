@@ -52,7 +52,17 @@ String commandFailure(CommandResult result) => switch (result.reason) {
       'connection_unfinished' => tr.cmdUnfinished,
       'command_limit_reached' => tr.cmdLimit,
       'wake_limit_reached' => tr.cmdWakeLimit,
+      'read_limit_reached' => tr.cmdReadLimit,
       'service_budget_reached' => tr.cmdBudget,
       'tesla_request_failed' => tr.cmdUnsure,
+      final reason => _carsReason(reason?.toLowerCase().replaceAll('_', ' ') ?? ''),
+    };
+
+/// The car gives its reason in English words, which differ a little from model to model.
+String _carsReason(String reason) => switch (reason) {
+      _ when reason.contains('already') || reason == 'is charging' || reason == 'not charging' => tr.cmdAlready,
+      _ when reason.contains('user') && reason.contains('present') => tr.cmdNoOneInside,
+      _ when reason.contains('disconnected') => tr.cmdPlugFirst,
+      _ when RegExp(r'\b(pin|password)\b').hasMatch(reason) => tr.cmdPinWrong,
       _ => tr.cmdRefused,
     };
