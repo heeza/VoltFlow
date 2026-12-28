@@ -173,6 +173,35 @@ Future<bool> confirm(BuildContext context, {required String title, required Stri
     ) ??
     false;
 
+/// One of several answers that stand next to each other.
+class Choice extends StatelessWidget {
+  const Choice(this.label, {super.key, required this.selected, required this.onTap});
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final g = context.garage;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: selected ? Garage.green : g.track,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            child: Text(label, style: Type.body.copyWith(color: selected ? Colors.white : g.ink, height: 1.3)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Failure text for sheets, where a snack bar would sit behind the sheet.
 class SheetProblem extends StatelessWidget {
   const SheetProblem(this.error, {super.key});

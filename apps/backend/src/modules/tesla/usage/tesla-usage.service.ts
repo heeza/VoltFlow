@@ -12,6 +12,8 @@ import {
 export const TRIAL_DAYS = 14;
 /** Listing cars and setting up telemetry. Far above normal use; it only stops someone repeating the call. */
 const REQUESTS_PER_MONTH = 300;
+/** Reading the car for the control screen counts as a request too, and stops earlier so that setting up a car stays possible. */
+const READS_PER_MONTH = 200;
 /** Commands stop here so that the rest of the budget can carry the data cars keep sending. */
 const COMMANDS_STOP_AT = 0.9;
 const WARN_AT = 0.8;
@@ -20,10 +22,11 @@ const LIMITS = {
   commands: ENTITLEMENTS.PRO.teslaCommandsPerMonth,
   wakes: ENTITLEMENTS.PRO.teslaWakesPerMonth,
   signals: ENTITLEMENTS.PRO.teslaSignalsPerMonth,
+  requests: READS_PER_MONTH,
 } as const;
 
 export const USAGE_REFUSALS = [
-  'plan_required', 'connection_unfinished', 'command_limit_reached', 'wake_limit_reached', 'service_budget_reached',
+  'plan_required', 'connection_unfinished', 'command_limit_reached', 'wake_limit_reached', 'read_limit_reached', 'service_budget_reached',
 ] as const;
 export type UsageRefusal = typeof USAGE_REFUSALS[number];
 
@@ -45,7 +48,7 @@ export class TeslaUsageService {
   ) {}
 
   /** Null when the call may go out; it is then already counted. */
-  async reserve(vehicleId: string, kind: 'commands' | 'wakes'): Promise<UsageRefusal | null> {
+  async reserve(vehicleId: string, kind: 'commands' | 'wakes' | 'requests'): Promise<UsageRefusal | null> {
     if (!this.pool) return null;
     const budget = this.config.monthlyBudgetUsd;
     const row = (await this.pool.query(reserveSql(kind), [vehicleId, LIMITS[kind], budget * COMMANDS_STOP_AT])).rows[0];
@@ -54,7 +57,7 @@ export class TeslaUsageService {
     if (row.granted) return null;
     if (!row.paid) return row.trial_available ? 'connection_unfinished' : 'plan_required';
     if (row.spent >= budget * COMMANDS_STOP_AT) return 'service_budget_reached';
-    return kind === 'commands' ? 'command_limit_reached' : 'wake_limit_reached';
+    return ({ commands: 'command_limit_reached', wakes: 'wake_limit_reached', requests: 'read_limit_reached' } as const)[kind];
   }
 
   /** For a request the person asked for. False when they repeated it too often this month. */

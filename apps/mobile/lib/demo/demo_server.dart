@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import '../l10n/l10n.dart';
 import '../core/api_client.dart';
 import '../core/format.dart';
+import '../features/controls/controls.dart';
 
 /// Before the first connection, in the 14 days, after them, or paid.
 enum DemoPlan { unused, trial, over, pro }
@@ -40,6 +41,7 @@ class DemoServer extends http.BaseClient {
   bool _sentry = true;
   int _commands = 0;
   double _inside = 21;
+  late Json _controls;
 
   late List<Json> _charges, _drives, _places, _alerts, _rules, _keys, _faults;
   late String? _delivered;
@@ -79,6 +81,7 @@ class DemoServer extends http.BaseClient {
     _level = 72;
     _locked = _sentry = true;
     _inside = 21;
+    _controls = _madeUpControls();
     _plan = DemoPlan.trial;
     _commands = 0;
     _routesErased = false;
@@ -117,6 +120,52 @@ class DemoServer extends http.BaseClient {
       _rule('r1', tr.jobUnplugged, '0 21 * * *'),
       _rule('r2', tr.jobPreheat, '50 7 * * 1-5'),
     ];
+  }
+
+  static Json _madeUpControls() => {
+        'car': {'type': 'modely', 'sunroof': false, 'homelink': {'count': 1, 'nearby': true}, 'seatCooling': true, 'remoteComfort': true, 'userPresent': false},
+        'doors': {'locked': true, 'open': false, 'frunkOpen': false, 'trunkOpen': false, 'windowsOpen': false, 'chargePortOpen': false, 'remoteStarted': false},
+        'climate': {
+          'on': true, 'driverTemp': 21.5, 'passengerTemp': 21, 'defrost': false, 'keeper': 'off', 'bioweapon': false, 'overheat': 'fan', 'overheatFan': true,
+          'overheatTemp': 2, 'wheel': true, 'heaters': {'0': 3, '1': 0, '2': 0, '4': 0, '5': 1}, 'coolers': {'1': 0, '2': 1}, 'auto': {'1': false, '2': false},
+        },
+        'charge': {
+          'state': 'Disconnected', 'limit': 80, 'amps': 32, 'ampsMax': 32,
+          'schedules': [{'id': 1, 'name': null, 'days': 127, 'oneTime': false, 'enabled': true, 'start': 1380, 'end': 420}],
+          'preconditions': [{'id': 2, 'name': null, 'days': 62, 'oneTime': false, 'enabled': true, 'time': 470}],
+        },
+        'security': {
+          'sentry': true, 'valet': false, 'valetNeedsPin': true, 'speedLimit': {'active': false, 'pinSet': true, 'mph': 74.56, 'minMph': 50, 'maxMph': 120},
+          'parental': {'active': false, 'pinSet': false},
+        },
+        'software': {'status': 'available', 'version': '2026.44.3', 'minutes': 25, 'scheduledAt': null},
+        'media': {'playing': true, 'title': 'Gymnopédie No. 1', 'artist': 'Erik Satie'},
+        'name': null,
+      };
+
+  /// Reading the settings never wakes the car.
+  (int, Object?) _readControls() {
+    if (!_pro) return _ok({'read': false, 'reason': _plan == DemoPlan.unused ? 'connection_unfinished' : 'plan_required'});
+    if (_car == DemoCar.asleep) return _ok({'read': false, 'reason': 'vehicle_asleep'});
+    return _ok({'read': true, 'controls': _controls});
+  }
+
+  static const _dayBits = {'Sun': 1, 'Mon': 2, 'Tues': 4, 'Wed': 8, 'Thurs': 16, 'Fri': 32, 'Sat': 64};
+
+  /// Does to the made-up car what the command does to a real one.
+  void _control(String command, Json params) {
+    if (command == 'charge_schedule_add' || command == 'precondition_schedule_add') {
+      final charge = _controls['charge'] as Json, key = command == 'charge_schedule_add' ? 'schedules' : 'preconditions';
+      final plan = {
+        'id': _nextId++, 'name': null, 'oneTime': params['one_time'], 'enabled': true,
+        'days': (params['days_of_week'] as String).split(',').fold(0, (bits, day) => bits | _dayBits[day]!),
+        'start': params['start_time'], 'end': params['end_time'], 'time': params['precondition_time'],
+      };
+      _controls = {..._controls, 'charge': {...charge, key: [...charge[key] as List, plan]}};
+      return;
+    }
+    final before = Controls(_controls);
+    _controls = before.after(changesOf(command, params, before)).raw;
   }
 
   static Json _rule(String id, String name, String cron) =>
@@ -296,6 +345,7 @@ class DemoServer extends http.BaseClient {
         ('GET', ['drives']) => _ok(_drivePage(query)),
         ('GET', ['drives', final id, 'path']) => _ok({'points': _noRoutes ? const <Object>[] : _route(_drives.firstWhere((d) => d['id'] == id))}),
         ('GET', ['battery-health']) => _ok(_health()),
+        ('GET', ['controls']) => _readControls(),
         ('GET', ['warranty']) => _ok(_warranty()),
         ('PUT', ['warranty']) => _setDelivered(body['deliveredOn'] as String),
         ('POST', ['warranty', 'faults']) => _addFault(body),
@@ -406,7 +456,12 @@ class DemoServer extends http.BaseClient {
         _inside = ((body['params'] as Json)['driver_temp'] as num).toDouble();
       case 'sentry_on' || 'sentry_off':
         _sentry = command == 'sentry_on';
+      case 'charge_start' when _car == DemoCar.parked:
+        showCar(DemoCar.charging, since: Duration.zero);
+      case 'charge_stop' when _car == DemoCar.charging:
+        showCar(DemoCar.parked);
     }
+    _control(command, body['params'] as Json? ?? const {});
     _changed();
     return {'status': 'EXECUTED'};
   }

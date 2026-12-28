@@ -38,11 +38,20 @@ API 경로는 모두 `/api/v1` 아래에 있습니다. 예외는 Tesla 공개 �
 | 차량 상태 (Sleep Guard) | `GET /vehicles/:vehicleId/state` | Redis 캐시를 먼저 보고, 없으면 DB에서 신호별 마지막 값을 읽습니다. `sleepGuard.wakeUpTriggered`는 항상 false입니다. |
 | 실시간 상태 | `GET /vehicles/:vehicleId/live` (SSE) | 2초마다 확인하고 바뀐 값만 보냅니다. |
 | 클라우드 명령 | `POST /vehicles/:vehicleId/commands/:command` | BLE 실패 시 쓰는 대안 경로입니다. 아래 허용 목록의 명령만 받습니다. 차가 자고 있으면 REJECTED를 돌려주고, `wakeIfAsleep=true`일 때만 차를 깨운 뒤 WAKING과 15초 후 재시도를 안내합니다. |
+| 차 설정 읽기 | `GET /vehicles/:vehicleId/controls` | 앱의 전체 제어 화면이 열릴 때 한 번 부릅니다. 차를 깨우지 않으며, 자고 있으면 `read:false`, `vehicle_asleep`을 돌려줍니다. 위치는 요청하지 않습니다. |
 | 가상 키 페어링 링크 | `GET /vehicles/:vehicleId/virtual-key` | |
 | 텔레메트리 구독 설정 | `POST /vehicles/:vehicleId/telemetry/enable` | Fleet Telemetry 수신 설정을 차량에 등록합니다. |
 | Tesla 공개 키 | `GET /.well-known/appspecific/com.tesla.3p.public-key.pem` | 파트너 도메인 검증에 씁니다. |
 
-명령 허용 목록: lock, unlock, trunk, frunk, climate_on/off, set_temps, charge_limit(50–100), charge_start/stop, charge_port_open/close, flash_lights, honk, sentry_on/off, seat_heater, steering_wheel_heater, navigate_gps.
+명령 허용 목록 (`tesla-command.catalog.ts`):
+
+- 문: lock, unlock, trunk, frunk, windows_vent/close, sunroof_vent/close, tonneau_open/close/stop, flash_lights, honk, homelink, remote_start
+- 공조: climate_on/off, set_temps, defrost_on/off, climate_keeper, bioweapon, overheat_protection, overheat_temp, seat_heater, seat_cooler, seat_auto, steering_wheel_heater
+- 충전: charge_start/stop, charge_limit(50–100), charge_amps, charge_port_open/close, charge_schedule_add/remove, precondition_schedule_add/remove, low_power, accessory_power
+- 보안: sentry_on/off, valet_on/off, valet_pin_reset, speed_limit_set/on/off/pin_clear, pin_to_drive_on/off, parental_on/off/setting/speed/pin_clear
+- 그 밖: vehicle_name, media_toggle/next/previous/next_favorite/previous_favorite, volume_up/down, software_install/cancel, navigate_gps
+
+비밀번호는 차에만 보내고 저장하거나 응답에 싣지 않습니다. 키 없이 운전, 보안 설정, 예약, 업데이트처럼 사람이 직접 눌러야 하는 명령은 자동화 규칙에 넣을 수 없습니다.
 
 ## 3. 충전
 
@@ -134,6 +143,7 @@ CSV 내보내기 규칙 (주행·충전 공통):
 | 항목 | 한도 | 넘으면 |
 |---|---|---|
 | 조작 (앱, 자동화, 임시 키, 길 보내기) | 월 500번 | `command_limit_reached` |
+| 차 설정 읽기 | 월 200번 | `read_limit_reached` |
 | 깨우기 | 월 40번 | `wake_limit_reached`. 90초 안에 다시 깨우는 요청은 세지 않고 보내지도 않습니다 |
 | 텔레메트리 시그널 | 월 12만 개 | 다음 달까지 가벼운 설정으로 바꿉니다. 기록은 이어집니다 |
 | 차 목록, 설정 요청 | 월 300번 | `request_limit_reached` |

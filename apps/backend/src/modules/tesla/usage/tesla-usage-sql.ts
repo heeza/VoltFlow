@@ -66,7 +66,7 @@ const SPENT_USD = `COALESCE((SELECT commands * 0.001 + wakes * 0.02 + requests *
  * Checks plan, budget and monthly limit and counts the call, in one statement so that parallel calls cannot pass the limit.
  * $1 = vehicle, $2 = limit, $3 = dollars at which calls stop.
  */
-export const reserveSql = (column: 'commands' | 'wakes'): string => `
+export const reserveSql = (column: MeteredColumn): string => `
 WITH car AS (
   SELECT a.user_id, ${hasPaidPlanSql('a.user_id')} AS paid, ${TRIAL_AVAILABLE} AS trial_available
   FROM vehicles v JOIN tesla_accounts a ON a.id = v.tesla_account_id WHERE v.id = $1

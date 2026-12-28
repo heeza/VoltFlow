@@ -15,6 +15,7 @@ import { ProviderFetchHttpTransport } from '../users/provider-http';
 import { TeslaPublicKeyService } from './public-key/tesla-public-key.service';
 import { loadTeslaConfig, type TeslaConfig } from './tesla.config';
 import { TeslaCommandService } from './commands/tesla-command.service';
+import { VehicleControlsService } from './controls/vehicle-controls.service';
 import { FleetTelemetryClient } from './fleet/fleet-api.client';
 import { TeslaTokenRefreshWorker } from './oauth/tesla-token-refresh.worker';
 import { TeslaVehicleSyncService } from './vehicles/tesla-vehicle-sync.service';
@@ -96,9 +97,10 @@ import { VirtualKeyService } from './virtual-key/virtual-key.service';
     TelemetryWorkerService,
     TeslaUsageService,
     TeslaCommandService,
+    VehicleControlsService,
     TeslaVehicleSyncService,
     TeslaTokenRefreshWorker,
   ],
-  exports: [TELEMETRY_REPOSITORY, VirtualKeyService, TeslaPublicKeyService, TESLA_CONFIG, HTTP_TRANSPORT, TeslaCommandService, TeslaVehicleSyncService, TeslaUsageService],
+  exports: [TELEMETRY_REPOSITORY, VirtualKeyService, TeslaPublicKeyService, TESLA_CONFIG, HTTP_TRANSPORT, TeslaCommandService, VehicleControlsService, TeslaVehicleSyncService, TeslaUsageService],
 })
 export class TeslaModule {}

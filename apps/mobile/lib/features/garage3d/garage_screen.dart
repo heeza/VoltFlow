@@ -16,6 +16,7 @@ import '../../widgets/icons.dart';
 import '../car/car_screen.dart';
 import '../car/commands.dart';
 import '../car/garage_sheet.dart';
+import '../controls/controls_screen.dart';
 import '../car/sheets.dart';
 import 'frame_log.dart';
 import 'garage_panes.dart';
@@ -406,6 +407,7 @@ class ControlPane extends ConsumerWidget {
       if (worked && blink) garage.blink();
     }
 
+    const sentry = {'sentry_on', 'sentry_off'};
     Widget button(VfIcon icon, String label, VoidCallback onTap, {Set<String> commands = const {}}) {
       final busy = running != null && commands.contains(running.name);
       return Expanded(
@@ -416,10 +418,10 @@ class ControlPane extends ConsumerWidget {
           child: InkWell(
             onTap: running == null || commands.isEmpty ? onTap : null,
             child: SizedBox(
-              height: 72,
+              height: 62,
               child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                VfIconView(icon, size: 25),
-                const SizedBox(height: 6),
+                VfIconView(icon, size: 23),
+                const SizedBox(height: 4),
                 FittedBox(child: Text(busy ? running.text : label, style: Type.small.copyWith(fontWeight: FontWeight.w700))),
               ]),
             ),
@@ -446,6 +448,18 @@ class ControlPane extends ConsumerWidget {
             commands: const {'climate_on', 'climate_off', 'set_temps'}),
         button(VfIcon.nav, tr.sendRoute, () => showGarageSheet<void>(context, (_) => const NavSheet())),
         button(VfIcon.key, tr.lendKey, () => showGarageSheet<void>(context, (_) => const TempKeySheet())),
+      ]),
+      const SizedBox(height: 8),
+      Row(spacing: 8, children: [
+        button(VfIcon.frunk, tr.frunk, () async {
+          if (await openFrunk(context)) garage.blink();
+        }, commands: const {'frunk'}),
+        button(VfIcon.trunk, tr.keyTrunk, () => send('trunk', tr.trunkMove, tr.trunkDone), commands: const {'trunk'}),
+        if (state?.sentryMode ?? false)
+          button(VfIcon.shield, tr.sentryOff, () => send('sentry_off', tr.sentryOff, tr.sentryOffDone, blink: false), commands: sentry)
+        else
+          button(VfIcon.shield, tr.sentry, () => send('sentry_on', tr.turnOn, tr.ctlDone(what: '${tr.sentry}, ${tr.on}'), blink: false), commands: sentry),
+        button(VfIcon.grid, tr.ctlAll, () => openControls(context)),
       ]),
       const SizedBox(height: 8),
       Row(children: [

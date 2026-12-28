@@ -13,7 +13,7 @@ function controller(results: TeslaCommandResult[], wakeAccepted = true) {
     send: async (_id: string, command: string) => (calls.push(`send:${command}`), results.shift()!),
     wakeUp: async () => (calls.push('wake'), { dispatched: true, accepted: wakeAccepted }),
   } as unknown as TeslaCommandService;
-  return { calls, controller: new VehiclesController({} as VehicleStateService, commands, {} as never) };
+  return { calls, controller: new VehiclesController({} as VehicleStateService, commands, {} as never, {} as never) };
 }
 
 async function errorOf(promise: Promise<unknown>): Promise<{ status: number; body: unknown } | null> {

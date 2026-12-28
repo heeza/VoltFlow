@@ -8,6 +8,7 @@ import '../../core/models.dart' hide Page;
 import '../../core/providers.dart';
 import '../../core/session.dart';
 import '../../widgets/common.dart';
+import '../controls/controls.dart';
 
 /// The command on its way to the car, so its button can show it. One at a time.
 class RunningCommand {
@@ -33,6 +34,7 @@ class CommandRunner extends Notifier<RunningCommand?> {
         await Future<void>.delayed(result.retryAfter);
         result = await _post(vehicleId, command, params, true);
       }
+      if (result.done && ref.read(controlsProvider.exists)) ref.read(controlsProvider.notifier).applied(command, params);
       return result;
     } finally {
       state = null;

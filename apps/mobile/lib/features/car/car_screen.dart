@@ -12,6 +12,7 @@ import '../../widgets/common.dart';
 import '../../widgets/icons.dart';
 import '../pro/pro_screen.dart';
 import '../warranty/warranty_screen.dart';
+import '../controls/controls_screen.dart';
 import 'bay_limit.dart';
 import 'commands.dart';
 import 'garage_sheet.dart';
@@ -260,14 +261,7 @@ class CarButtons extends ConsumerWidget {
       return MediaQuery.withClampedTextScaling(
         maxScaleFactor: 1.2,
         child: Stack(children: [
-          part(const Rect.fromLTRB(62, 34, 178, 124), 'frunk', label: tr.frunk, hint: tr.open, color: onBody, onTap: () async {
-            // The car cannot close it again by itself.
-            final sure = await confirm(context,
-                title: tr.frunkAsk, body: tr.frunkBody, action: tr.frunkOpen);
-            if (sure && context.mounted) {
-              await runCommand(context, 'frunk', action: tr.frunkOpen, done: tr.frunkDone);
-            }
-          }),
+          part(const Rect.fromLTRB(62, 34, 178, 124), 'frunk', label: tr.frunk, hint: tr.open, color: onBody, onTap: () => openFrunk(context)),
           part(const Rect.fromLTRB(76, 210, 164, 364), lock,
               icon: isLocked ? VfIcon.lock : VfIcon.unlock,
               label: locked == null ? tr.lock : (isLocked ? tr.locked : tr.unlocked),
@@ -283,6 +277,12 @@ class CarButtons extends ConsumerWidget {
     });
   }
 }
+
+/// Asks first: the car cannot close it again by itself.
+Future<bool> openFrunk(BuildContext context) async =>
+    await confirm(context, title: tr.frunkAsk, body: tr.frunkBody, action: tr.frunkOpen) &&
+    context.mounted &&
+    await runCommand(context, 'frunk', action: tr.frunkOpen, done: tr.frunkDone);
 
 /// The one thing to do next, if there is one.
 class CarNotice extends ConsumerWidget {
@@ -361,15 +361,15 @@ class _Actions extends ConsumerWidget {
     final inside = ref.watch(vehicleStateProvider.select((s) => s.value?.insideTempC));
     final busy = ref.watch(commandProvider);
     final climateBusy = busy != null && const {'climate_on', 'climate_off', 'set_temps'}.contains(busy.name);
-    Widget action(VfIcon icon, String label, WidgetBuilder sheet) => Expanded(
+    Widget action(VfIcon icon, String label, VoidCallback onTap) => Expanded(
           child: InkWell(
-            onTap: () => showGarageSheet<void>(context, sheet),
+            onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 4),
+              padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 2),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 VfIconView(icon, size: 28, color: g.ink),
                 const SizedBox(height: 7),
-                Text(label, style: Type.strong.copyWith(fontSize: 14, fontWeight: FontWeight.w700), textAlign: TextAlign.center),
+                Text(label, style: Type.strong.copyWith(fontSize: 13, letterSpacing: -.3, fontWeight: FontWeight.w700), textAlign: TextAlign.center),
               ]),
             ),
           ),
@@ -377,9 +377,10 @@ class _Actions extends ConsumerWidget {
     return Material(
       color: g.wall,
       child: Row(children: [
-        action(VfIcon.fan, climateBusy ? busy.text : (inside != null && inside >= 25 ? tr.coolOn : tr.heatOn), (_) => const ClimateSheet()),
-        action(VfIcon.nav, tr.sendRoute, (_) => const NavSheet()),
-        action(VfIcon.key, tr.lendKey, (_) => const TempKeySheet()),
+        action(VfIcon.fan, climateBusy ? busy.text : (inside != null && inside >= 25 ? tr.coolOn : tr.heatOn), () => showGarageSheet<void>(context, (_) => const ClimateSheet())),
+        action(VfIcon.nav, tr.sendRoute, () => showGarageSheet<void>(context, (_) => const NavSheet())),
+        action(VfIcon.key, tr.lendKey, () => showGarageSheet<void>(context, (_) => const TempKeySheet())),
+        action(VfIcon.grid, tr.ctlAll, () => openControls(context)),
       ]),
     );
   }

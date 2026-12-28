@@ -256,14 +256,14 @@ class _TempKeySheetState extends ConsumerState<TempKeySheet> with SheetWork {
       Text(tr.keyUntil, style: Type.strong),
       const SizedBox(height: 8),
       Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final e in _durations.entries) _Choice(e.value, selected: _minutes == e.key, onTap: () => setState(() => _minutes = e.key)),
+        for (final e in _durations.entries) Choice(e.value, selected: _minutes == e.key, onTap: () => setState(() => _minutes = e.key)),
       ]),
       const SizedBox(height: 16),
       Text(tr.keyCan, style: Type.strong),
       const SizedBox(height: 8),
       Wrap(spacing: 8, runSpacing: 8, children: [
         for (final name in _scopes.keys)
-          _Choice(_scopeName(name), selected: _chosen.contains(name),
+          Choice(_scopeName(name), selected: _chosen.contains(name),
               onTap: () => setState(() => _chosen.contains(name) ? _chosen.remove(name) : _chosen.add(name))),
       ]),
       const SizedBox(height: 20),
@@ -271,34 +271,6 @@ class _TempKeySheetState extends ConsumerState<TempKeySheet> with SheetWork {
       PlanLimitLink(problem),
       BigButton(tr.keyMake, busy: busy, onPressed: _chosen.isEmpty ? null : _create),
     ]);
-  }
-}
-
-class _Choice extends StatelessWidget {
-  const _Choice(this.label, {required this.selected, required this.onTap});
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final g = context.garage;
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: Material(
-        color: selected ? Garage.green : g.track,
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-            child: Text(label, style: Type.body.copyWith(color: selected ? Colors.white : g.ink, height: 1.3)),
-          ),
-        ),
-      ),
-    );
   }
 }
 

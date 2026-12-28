@@ -17,7 +17,24 @@ enum VfIcon {
   back('m15 6-6 6 6 6'),
   next('m9 6 6 6-6 6'),
   share('M12 15V3M8 7l4-4 4 4M5 12v9h14v-9'),
-  check('m5 12.5 4.5 4.5L19 7.5');
+  check('m5 12.5 4.5 4.5L19 7.5'),
+  frunk('M3 17v-3l3-2h12l3 2v3zM6 12 4 5l12-2M7 17v2M17 17v2'),
+  trunk('M3 17v-3l3-2h12l3 2v3zM18 12l2-7L8 3M7 17v2M17 17v2'),
+  window('M4 19V11l6-6h10v14zM4 12h16M12 9l3 3'),
+  port('M8 3v5M16 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3'),
+  light('M12 6a6 6 0 0 0 0 12h1V6zM16.5 8H21M16.5 12H22M16.5 16H21'),
+  horn('M4 10v4h4l7 4V6l-7 4zM18.5 9a4 4 0 0 1 0 6'),
+  start('M12 3v8M7 6a8 8 0 1 0 10 0'),
+  garage('M3 21V9l9-6 9 6v12M7 21V12h10v9M7 15h10M7 18h10'),
+  shield('M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6zM12 9v4M12 16h.01'),
+  grid('M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'),
+  refresh('M20 5v5h-5M19.5 10A8 8 0 1 0 20 14'),
+  play('M7 4.5v15L19.5 12z'),
+  pause('M8 5v14M16 5v14'),
+  skip('M5 5v14l10-7zM19 5v14'),
+  rewind('M19 5v14L9 12zM5 5v14'),
+  louder('M4 10v4h4l5 4V6l-5 4zM17 9v6M20 12h-6'),
+  quieter('M4 10v4h4l5 4V6l-5 4zM21 12h-5');
 
   const VfIcon(this.data);
   final String data;

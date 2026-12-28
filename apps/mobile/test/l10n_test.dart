@@ -137,6 +137,35 @@ void main() {
       expect(problems, isEmpty);
     });
 
+    for (final (tab, name) in [(() => tr.ctlTabDoors), (() => tr.ctlTabClimate), (() => tr.ctlTabCharge), (() => tr.ctlTabSecurity), (() => tr.ctlTabMore)].indexed) {
+      testWidgets('$language fits on controls tab ${tab + 1}${deep ? ' and everything it opens' : ''}', (tester) async {
+        await speak(tester);
+        Future<void> start() async {
+          await tester.pumpWidget(const SizedBox());
+          await open(tester);
+          await tester.tap(find.text(tr.ctlAll));
+          await settle(tester);
+          await tester.tap(find.text(name()).first);
+          await settle(tester);
+          if (tab != 3) return;
+          await tester.tap(find.text(tr.ctlParentalPick));
+          await settle(tester);
+        }
+
+        await start();
+        look(tester, name());
+        final count = deep ? targets.evaluate().length : 0;
+        for (var i = 0; i < count; i++) {
+          if (i > 0) await start();
+          if (i >= targets.evaluate().length) break;
+          await tester.tapAt(tester.getCenter(targets.at(i)));
+          await settle(tester);
+          look(tester, '${name()} > $i');
+        }
+        expect(problems, isEmpty);
+      });
+    }
+
     testWidgets('$language fits in the warranty guard${deep ? ' and everything it opens' : ''}', (tester) async {
       await speak(tester);
       Future<void> start({bool fault = false}) async {
