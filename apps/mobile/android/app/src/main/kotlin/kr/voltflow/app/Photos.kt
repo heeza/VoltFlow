@@ -131,7 +131,8 @@ class Photos(private val activity: Activity, messenger: BinaryMessenger) : Metho
         if (written != null && offset != null && Regex("[+-]\\d\\d:\\d\\d").matches(offset)) {
             time(written, TimeZone.getTimeZone("GMT$offset"))?.let { return it }
         }
-        return known(uri) ?: written?.let { time(it, TimeZone.getDefault()) }
+        // The photo's own time comes first: for a photo that was sent or copied, the picker may name the time of the file.
+        return written?.let { time(it, TimeZone.getDefault()) } ?: known(uri)
     }
 
     private fun time(text: String, zone: TimeZone): Long? = try {
