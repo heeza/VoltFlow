@@ -4,7 +4,7 @@ import { LEGAL_FONT_WOFF2 } from './legal-font';
 
 export interface LegalSection { id: string; title: string; body: string }
 /** Builds the text from operator details that are already safe to put in HTML. */
-export type LegalText = (it: LegalConfig) => { title: string; lead: string; sections: LegalSection[] };
+export type LegalText = (it: LegalConfig) => { title: string; lead: string; sections: LegalSection[]; /** False: the page has no effective date. */ dated?: boolean };
 
 const BLANKS: Partial<Record<keyof LegalConfig, string>> = {
   operator: '운영자 이름', address: '주소', phone: '전화번호', email: '이메일', officer: '책임자 이름',
@@ -47,8 +47,8 @@ nav { margin-top: 28px; border-top: 1px solid var(--rule); }
 nav a { display: block; padding: 11px 0; border-bottom: 1px solid var(--rule); font-weight: 600; text-decoration: none; }
 section { margin-top: 56px; scroll-margin-top: 20px; }
 h2 { font-size: 25px; line-height: 1.3; letter-spacing: -0.03em; font-weight: 800; margin-bottom: 14px; }
-p + p, p + ul, ul + p, dl + p, dl + ul, p + dl { margin-top: 14px; }
-ul { padding-left: 1.15em; }
+p + p, p + ul, ul + p, ol + p, dl + p, dl + ul, p + dl { margin-top: 14px; }
+ul, ol { padding-left: 1.15em; }
 li + li { margin-top: 8px; }
 li::marker { color: var(--sub); }
 b { font-weight: 700; }
@@ -71,7 +71,7 @@ footer { margin: 72px 0 48px; padding-top: 16px; border-top: 1px solid var(--rul
 `;
 
 export function legalPage(text: LegalText, config: LegalConfig, other: { path: string; label: string }): string {
-  const { title, lead, sections } = text(forHtml(config));
+  const { title, lead, sections, dated = true } = text(forHtml(config));
   const name = title.replace('\n', ' ');
   const [year, month, day] = config.effectiveDate.split('-').map(Number);
   return `<!DOCTYPE html>
@@ -87,8 +87,7 @@ ${isDraft(config) ? '<meta name="robots" content="noindex">\n' : ''}<title>VoltF
 ${isDraft(config) ? '<div class="draft"><p class="wrap">아직 시행하지 않는 초안입니다. 색칠한 곳을 채워야 합니다.</p></div>\n' : ''}<header><div class="bay"><h1>${title}</h1></div></header>
 <main class="wrap">
 <p class="lead">${lead}</p>
-<p class="date">${year ? `${year}년 ${month}월 ${day}일부터 시행합니다.` : `${forHtml(config).effectiveDate}부터 시행합니다.`}</p>
-<nav aria-label="차례">${sections.map(({ id, title: heading }) => `<a href="#${id}">${heading}</a>`).join('')}</nav>
+${dated ? `<p class="date">${year ? `${year}년 ${month}월 ${day}일부터 시행합니다.` : `${forHtml(config).effectiveDate}부터 시행합니다.`}</p>\n` : ''}<nav aria-label="차례">${sections.map(({ id, title: heading }) => `<a href="#${id}">${heading}</a>`).join('')}</nav>
 ${sections.map(({ id, title: heading, body }) => `<section id="${id}"><h2>${heading}</h2>\n${body}</section>`).join('\n')}
 </main>
 <footer class="wrap"><a href="${other.path}">${other.label}</a></footer>

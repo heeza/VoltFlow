@@ -46,6 +46,13 @@ describe('terms and privacy pages', () => {
     }
   });
 
+  it('tell someone without the app how to have the account erased', () => {
+    const html = new LegalController(loadLegalConfig(details)).deleteAccount();
+    expect(html).toContain('help@example.test');
+    expect(html).toContain('<section id="kept">');
+    expect(html).not.toMatch(/초안|<mark>|undefined|시행합니다/);
+  });
+
   it('refuse a date nobody can read', () => {
     expect(() => loadLegalConfig({ LEGAL_EFFECTIVE_DATE: '2027.1.31' })).toThrow('LEGAL_EFFECTIVE_DATE');
   });

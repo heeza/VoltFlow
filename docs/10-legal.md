@@ -1,6 +1,6 @@
 # 10. 이용약관과 개인정보 처리방침
 
-서버가 `/terms`와 `/privacy`에서 두 문서를 보여 준다. 글은 `apps/backend/src/modules/legal/`의 `terms-text.ts`와 `privacy-text.ts`에 있다. **초안이며 법률 검토를 받지 않았다.**
+서버가 `/terms`와 `/privacy`에서 두 문서를 보여 준다. 글은 `apps/backend/src/modules/legal/`의 `terms-text.ts`와 `privacy-text.ts`에 있다. **초안이며 법률 검토를 받지 않았다.** `/delete-account`는 앱 없이 계정을 지우는 방법을 알려 주는 페이지다. 구글 플레이가 이 주소를 요구한다. 글은 `delete-account-text.ts`에 있다.
 
 운영자 이름, 주소, 전화번호는 저장소에 넣지 않고 `.env`의 `LEGAL_*`로 넣는다. 필수 값이 하나라도 비면 두 페이지 위에 초안이라고 표시된다.
 
