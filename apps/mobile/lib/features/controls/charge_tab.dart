@@ -29,14 +29,14 @@ class _ChargeTabState extends ConsumerState<ChargeTab> {
     final car = widget.controls, g = context.garage;
     final busy = ref.watch(commandProvider) != null;
     final live = ref.watch(vehicleStateProvider).value;
-    final charging = car.chargeState == null ? live?.charging ?? false : const {'Charging', 'Starting'}.contains(car.chargeState);
-    final limit = _limit ?? car.limit ?? 80, ampsMax = car.ampsMax ?? 32, amps = (_amps ?? car.amps ?? ampsMax).clamp(5, ampsMax < 5 ? 5 : ampsMax);
+    final charging = car.chargeState == null ? live?.charging : const {'Charging', 'Starting'}.contains(car.chargeState);
+    final limit = _limit ?? car.limit, ampsMax = car.ampsMax ?? 32, amps = (_amps ?? car.amps)?.clamp(5, ampsMax < 5 ? 5 : ampsMax);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Panel(
         title: tr.ctlCharging,
-        trailing: Text(charging ? tr.chargingNow : tr.off, style: Type.strong.copyWith(color: charging ? Garage.green : g.sub)),
+        trailing: Text(charging == null ? tr.unknown : (charging ? tr.chargingNow : tr.off), style: Type.strong.copyWith(color: charging ?? false ? Garage.green : g.sub)),
         children: [
-          if (charging)
+          if (charging ?? false)
             BigButton.quiet(context, tr.ctlChargeStop, onPressed: busy ? null : () => control(context, 'charge_stop', tr.ctlChargeStop))
           else
             BigButton(tr.ctlChargeStart, onPressed: busy ? null : () => control(context, 'charge_start', tr.ctlChargeStart)),
@@ -46,6 +46,7 @@ class _ChargeTabState extends ConsumerState<ChargeTab> {
         Dial(
           title: tr.ctlLimit,
           value: limit,
+          from: 80,
           min: 50,
           max: 100,
           text: (v) => '$v%',
@@ -60,6 +61,7 @@ class _ChargeTabState extends ConsumerState<ChargeTab> {
         Dial(
           title: tr.ctlAmps,
           value: amps,
+          from: ampsMax,
           min: 5,
           max: ampsMax <= 5 ? 6 : ampsMax,
           text: (v) => '$v A',

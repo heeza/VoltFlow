@@ -44,7 +44,7 @@ class MoreTab extends ConsumerWidget {
         );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Panel(children: [
-        Text(title ?? (playing ? '♪' : tr.ctlNothingPlays), style: Type.section, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center),
+        Text(title ?? (playing ? '♪' : (media == null ? tr.unknown : tr.ctlNothingPlays)), style: Type.section, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center),
         if (artist != null) Text(artist, style: Type.body.copyWith(color: g.sub), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center),
         const SizedBox(height: 18),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [

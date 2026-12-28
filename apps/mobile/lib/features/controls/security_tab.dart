@@ -18,7 +18,9 @@ class SecurityTab extends ConsumerStatefulWidget {
 class _SecurityTabState extends ConsumerState<SecurityTab> {
   /// km/h, chosen here and not yet sent.
   int? _speed;
-  int _childSpeed = 110;
+
+  /// The car does not tell this one.
+  int? _childSpeed;
   bool _picking = false;
 
   Map<String, String> get _limits => {
@@ -51,7 +53,7 @@ class _SecurityTabState extends ConsumerState<SecurityTab> {
     final limit = car.speedLimit, parental = car.parental;
     final min = _step(limit?['minMph'] as num? ?? 50, up: true), max = _step(limit?['maxMph'] as num? ?? 120, up: false);
     final set = switch (limit?['mph']) { final num mph => kmhOf(mph), _ => null };
-    final speed = (_speed ?? set ?? 110).clamp(min, max);
+    final speed = (_speed ?? set)?.clamp(min, max);
     final parentalOn = parental?['active'] == true;
     Widget quiet(String label, VoidCallback onTap) => Padding(padding: const EdgeInsets.only(top: 10), child: BigButton.quiet(context, label, onPressed: busy ? null : onTap));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -74,6 +76,7 @@ class _SecurityTabState extends ConsumerState<SecurityTab> {
         Dial(
           title: tr.ctlSpeedSet,
           value: speed,
+          from: 110,
           min: min,
           max: max,
           step: 5,
@@ -81,7 +84,7 @@ class _SecurityTabState extends ConsumerState<SecurityTab> {
           changed: _speed != null && _speed != set,
           onChanged: (v) => setState(() => _speed = v),
           onSend: () async {
-            final done = await control(context, 'speed_limit_set', '${tr.ctlSpeedSet} $speed km/h', {'limit_mph': _mph(speed)});
+            final done = await control(context, 'speed_limit_set', '${tr.ctlSpeedSet} $speed km/h', {'limit_mph': _mph(speed!)});
             if (done && mounted) setState(() => _speed = null);
           },
         ),
@@ -102,10 +105,10 @@ class _SecurityTabState extends ConsumerState<SecurityTab> {
               OnOff(title: name, value: car.parentalLimit(setting), divider: true, onChanged: (v) => _limit(setting, name, v)),
               if (setting == 'SpeedLimit')
                 Dial(
-                  title: tr.ctlSpeedSet, value: _childSpeed, min: 85, max: 190, step: 5, text: (v) => '$v km/h',
-                  changed: car.parentalLimit(setting) ?? false,
+                  title: tr.ctlSpeedSet, value: _childSpeed, from: 110, min: 85, max: 190, step: 5, text: (v) => '$v km/h',
+                  changed: _childSpeed != null && (car.parentalLimit(setting) ?? false),
                   onChanged: (v) => setState(() => _childSpeed = v),
-                  onSend: () => control(context, 'parental_speed', '${tr.ctlSpeedSet} $_childSpeed km/h', {'limit_mph': _mph(_childSpeed)}),
+                  onSend: () => control(context, 'parental_speed', '${tr.ctlSpeedSet} $_childSpeed km/h', {'limit_mph': _mph(_childSpeed!)}),
                 ),
             ],
           ],

@@ -207,6 +207,19 @@ void main() {
       });
     }
 
+    testWidgets('$language fits on the controls of a sleeping car', (tester) async {
+      await speak(tester);
+      await open(tester, change: (server) => server.showCar(DemoCar.asleep));
+      await tester.tap(find.text(tr.ctlAll));
+      await settle(tester);
+      for (final name in [tr.ctlTabClimate, tr.ctlTabCharge, tr.ctlTabSecurity, tr.ctlTabMore]) {
+        await tester.tap(find.text(name).first);
+        await settle(tester);
+        look(tester, name);
+      }
+      expect(problems, isEmpty);
+    });
+
     testWidgets('$language fits in the warranty guard${deep ? ' and everything it opens' : ''}', (tester) async {
       await speak(tester);
       Future<void> start({bool fault = false}) async {

@@ -27,8 +27,6 @@ class _ClimateTabState extends ConsumerState<ClimateTab> {
 
   Controls get _car => widget.controls;
 
-  double _set(double? chosen, double? inCar) => chosen ?? inCar ?? 21;
-
   /// Seats and the wheel heat only while the climate is on.
   Future<bool> _withClimate(String command, String what, Json params) async {
     final container = ProviderScope.containerOf(context, listen: false);
@@ -46,12 +44,14 @@ class _ClimateTabState extends ConsumerState<ClimateTab> {
   @override
   Widget build(BuildContext context) {
     final g = context.garage;
-    final driver = _set(_driver, _car.driverTemp), passenger = _set(_passenger, _car.passengerTemp);
+    // The car takes both at once, so where it has told neither, one chosen side stands for the other too.
+    final driver = _driver ?? _car.driverTemp ?? _passenger, passenger = _passenger ?? _car.passengerTemp ?? _driver;
     final busy = ref.watch(commandProvider) != null, on = _car.climateOn;
-    Widget stepper(String label, double value, ValueChanged<double> change) => Expanded(
+    Widget stepper(String label, double? value, ValueChanged<double> change) => Expanded(
           child: NumberStepper(
             label: label,
             value: value,
+            from: 21,
             min: _coldest,
             max: _hottest,
             step: .5,
@@ -69,7 +69,10 @@ class _ClimateTabState extends ConsumerState<ClimateTab> {
             stepper(tr.ctlPassenger, passenger, (v) => _passenger = v),
           ]),
           const SizedBox(height: 16),
-          BigButton(tr.climateOnAt, busy: busy, onPressed: () => _start(driver, passenger)),
+          if (driver != null && passenger != null)
+            BigButton(tr.climateOnAt, busy: busy, onPressed: () => _start(driver, passenger))
+          else
+            BigButton(tr.turnOn, busy: busy, onPressed: () => control(context, 'climate_on', '${tr.ctlTabClimate}, ${tr.on}')),
           if (on != false) ...[
             const SizedBox(height: 10),
             BigButton.quiet(context, tr.turnOff, onPressed: busy ? null : () => runCommand(context, 'climate_off', action: tr.turnOff, done: tr.climateOffDone)),
@@ -180,6 +183,7 @@ class SeatMap extends StatelessWidget {
                     heat: (known[seat] ?? 0).toInt(),
                     cool: (controls.coolers[seat] ?? 0).toInt(),
                     auto: controls.auto[seat] ?? false,
+                    known: known.containsKey(seat) || controls.coolers.containsKey(seat) || controls.auto.containsKey(seat),
                     small: row.length > 2,
                     onTap: onTap == null ? null : () => onTap!(seat),
                   ),
@@ -192,20 +196,21 @@ class SeatMap extends StatelessWidget {
 }
 
 class _Seat extends StatelessWidget {
-  const _Seat({required this.label, required this.heat, required this.cool, required this.auto, required this.small, required this.onTap});
+  const _Seat({required this.label, required this.heat, required this.cool, required this.auto, required this.known, required this.small, required this.onTap});
   final String label;
   final int heat, cool;
-  final bool auto, small;
+  final bool auto, known, small;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final g = context.garage, width = small ? 74.0 : 92.0;
+    final off = known ? tr.off : tr.unknown;
     final level = heat > 0 ? heat : cool, colour = heat > 0 ? _warm : _cold;
     final note = [if (auto) tr.ctlAuto, if (heat > 0) '${tr.ctlHeat} $heat' else if (cool > 0) '${tr.ctlCool} $cool'];
     return Semantics(
       button: true,
-      label: [label, if (note.isEmpty) tr.off else ...note].join(', '),
+      label: [label, if (note.isEmpty) off else ...note].join(', '),
       excludeSemantics: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(22),
@@ -222,7 +227,7 @@ class _Seat extends StatelessWidget {
                 child: Center(
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text(auto ? tr.ctlAuto : (level == 0 ? tr.off : '$level'),
+                    child: Text(auto ? tr.ctlAuto : (level == 0 ? off : '$level'),
                         style: Type.strong.copyWith(fontSize: level > 0 && !auto ? 24 : 14, color: level == 0 ? (auto ? g.ink : g.sub) : Colors.white)),
                   ),
                 ),

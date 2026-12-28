@@ -89,6 +89,39 @@ void main() {
     expect(server.to('GET /vehicles/car/controls'), hasLength(1));
   });
 
+  testWidgets('what the car has not told is never shown as if it had', (tester) async {
+    final server = await open(tester, '공조', state: {'state': 'ASLEEP'});
+    expect(find.text('21°'), findsNothing);
+    expect(find.bySemanticsLabel('운전석, 모름'), findsOneWidget);
+    expect(find.text('이 온도로 켜기'), findsNothing);
+    // The first press begins somewhere sensible, and stands for both sides.
+    final plus = find.descendant(of: find.byType(NumberStepper).first, matching: find.byType(CustomPaint)).last;
+    await tap(tester, plus);
+    expect(find.text('21°'), findsNWidgets(2));
+    expect(find.text('이 온도로 켜기'), findsOneWidget);
+    await tap(tester, find.text('충전').first);
+    for (final guess in ['80%', '32 A']) {
+      expect(find.text(guess), findsNothing);
+    }
+    expect(find.text('바꾸기'), findsNothing);
+    await tester.drag(find.byType(Slider).first, const Offset(400, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('100%'), findsOneWidget);
+    expect(find.text('바꾸기'), findsOneWidget);
+    await tap(tester, find.text('보안'));
+    expect(find.text('110 km/h'), findsNothing);
+    await tap(tester, find.text('미디어'));
+    expect(find.text('재생 중인 곡이 없습니다'), findsNothing);
+    expect(find.text('모름'), findsOneWidget);
+    expect(sent(server), isEmpty);
+  });
+
+  testWidgets('the climate of a car that has told nothing goes on at its own temperature', (tester) async {
+    final server = await open(tester, '공조', answer: {'read': false, 'reason': 'read_limit_reached'});
+    await tap(tester, inPanel(keepWords('실내 온도'), find.text('켜기')));
+    expect(sent(server), [{'climate_on': <String, dynamic>{}}]);
+  });
+
   testWidgets('a used-up reading allowance leaves the controls in use', (tester) async {
     final server = await open(tester, '충전', answer: {'read': false, 'reason': 'read_limit_reached'});
     expect(find.textContaining(keepWords('확인할 수 있는 횟수를 모두')), findsOneWidget);

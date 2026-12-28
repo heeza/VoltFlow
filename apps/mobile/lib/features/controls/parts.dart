@@ -191,11 +191,12 @@ class Tiles extends StatelessWidget {
       ]);
 }
 
-/// A number between two round buttons, for a thumb.
+/// A number between two round buttons, for a thumb. While the car's own is not known the first press begins at [from].
 class NumberStepper extends StatelessWidget {
-  const NumberStepper({super.key, required this.label, required this.value, required this.min, required this.max, required this.step, required this.text, required this.onChanged});
+  const NumberStepper({super.key, required this.label, required this.value, required this.from, required this.min, required this.max, required this.step, required this.text, required this.onChanged});
   final String label;
-  final double value, min, max, step;
+  final double? value;
+  final double from, min, max, step;
   final String Function(double) text;
   final ValueChanged<double> onChanged;
 
@@ -214,11 +215,12 @@ class NumberStepper extends StatelessWidget {
             ),
           ),
         );
-    final less = value > min ? value - step : null, more = value < max ? value + step : null;
+    final value = this.value, shown = value == null ? tr.unknown : text(value);
+    final less = value == null ? from : (value > min ? value - step : null), more = value == null ? from : (value < max ? value + step : null);
     final onLess = less == null ? null : () => onChanged(less), onMore = more == null ? null : () => onChanged(more);
     return Semantics(
       label: label,
-      value: text(value),
+      value: shown,
       increasedValue: more == null ? null : text(more),
       decreasedValue: less == null ? null : text(less),
       onIncrease: onMore,
@@ -229,7 +231,7 @@ class NumberStepper extends StatelessWidget {
         const SizedBox(height: 6),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           round('-', onLess),
-          Expanded(child: FittedBox(fit: BoxFit.scaleDown, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Text(text(value), style: Type.figure)))),
+          Expanded(child: FittedBox(fit: BoxFit.scaleDown, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Text(shown, style: value == null ? Type.strong.copyWith(color: g.sub) : Type.figure)))),
           round('+', onMore),
         ]),
       ]),
@@ -257,14 +259,15 @@ class _SignPainter extends CustomPainter {
   bool shouldRepaint(_SignPainter old) => old.plus != plus || old.color != color;
 }
 
-/// A slider whose value goes to the car only with its button.
+/// A slider whose value goes to the car only with its button. While the car's own is not known it says so and the thumb waits at [from].
 class Dial extends ConsumerWidget {
   const Dial({
-    super.key, required this.title, required this.value, required this.min, required this.max, this.step = 1,
+    super.key, required this.title, required this.value, required this.from, required this.min, required this.max, this.step = 1,
     required this.text, required this.changed, required this.onChanged, this.onSend,
   });
   final String title;
-  final int value, min, max, step;
+  final int? value;
+  final int from, min, max, step;
   final String Function(int) text;
 
   /// The value is not the car's own.
@@ -276,21 +279,22 @@ class Dial extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final free = ref.watch(commandProvider) == null;
+    final g = context.garage, free = ref.watch(commandProvider) == null, value = this.value;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
         Expanded(child: Text(title, style: Type.strong)),
         const SizedBox(width: 12),
-        Text(text(value), style: Type.figure.copyWith(fontSize: 24)),
+        value == null ? Text(tr.unknown, style: Type.strong.copyWith(color: g.sub)) : Text(text(value), style: Type.figure.copyWith(fontSize: 24)),
       ]),
       Slider(
-        value: value.clamp(min, max).toDouble(),
+        value: (value ?? from).clamp(min, max).toDouble(),
         min: min.toDouble(),
         max: max.toDouble(),
         divisions: (max - min) ~/ step,
-        activeColor: Garage.green,
-        inactiveColor: context.garage.track,
-        semanticFormatterCallback: (v) => text(v.round()),
+        activeColor: value == null ? g.track : Garage.green,
+        thumbColor: value == null ? g.sub : Garage.green,
+        inactiveColor: g.track,
+        semanticFormatterCallback: (v) => value == null && v.round() == from.clamp(min, max) ? tr.unknown : text(v.round()),
         onChanged: free ? (v) => onChanged(v.round()) : null,
       ),
       if (changed && onSend != null) BigButton(tr.ctlChange, onPressed: free ? onSend : null),
