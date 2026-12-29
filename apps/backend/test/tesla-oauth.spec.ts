@@ -212,6 +212,41 @@ describe('Tesla OAuth PKCE and token encryption', () => {
     expect(accounts.accounts.size).toBe(0);
   });
 
+  it('lets only the listed users connect, and checks again when Tesla answers', async () => {
+    let calls = 0;
+    const transport: HttpTransport = {
+      request: async () => {
+        calls++;
+        return {
+          status: 200,
+          body: JSON.stringify({ access_token: ACCESS, refresh_token: REFRESH, expires_in: 3600, id_token: idToken() }),
+        };
+      },
+    };
+    const code = 'auth-code-from-test';
+    const closed = { code: 'tesla_connect_closed', httpStatus: 403 };
+    const { oauth, kv, accounts, config } = serviceWith(transport, testConfig({ TESLA_CONNECT_USER_IDS: 'owner-1, owner-2' }));
+
+    await expect(oauth.beginAuthorization({ userId: 'user-test-1' })).rejects.toMatchObject(closed);
+    expect(kv.values.size).toBe(0);
+
+    const { state } = await oauth.beginAuthorization({ userId: 'owner-2' });
+    config.connectUserIds = new Set(['owner-1']);
+    await expect(oauth.completeAuthorization({ code, state })).rejects.toMatchObject(closed);
+    expect(calls).toBe(0);
+    expect(accounts.accounts.size).toBe(0);
+
+    const owner = await oauth.beginAuthorization({ userId: 'owner-1' });
+    await expect(oauth.completeAuthorization({ code, state: owner.state })).resolves.toMatchObject({ connected: true });
+  });
+
+  it('opens connecting to everyone only when the list is empty', () => {
+    expect(testConfig().connectUserIds).toBeNull();
+    expect(testConfig({ TESLA_CONNECT_USER_IDS: ' ' }).connectUserIds).toBeNull();
+    expect(() => testConfig({ TESLA_CONNECT_USER_IDS: ',' })).toThrow('TESLA_CONNECT_USER_IDS');
+    expect(() => testConfig({ TESLA_CONNECT_USER_IDS: 'me@example.com' })).toThrow('TESLA_CONNECT_USER_IDS');
+  });
+
   it('escapes callback errors and does not render tokens', () => {
     const html = renderOauthCallbackHtml({ kind: 'error', error: '<script>alert(1)</script>' });
     expect(html.includes('<script>alert')).toBe(false);

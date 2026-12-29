@@ -42,6 +42,7 @@
   "errSignedOut": "Deine Anmeldung ist abgelaufen. Bitte melde dich erneut an.",
   "errNoVehicle": "Dein Auto wurde nicht gefunden. Bitte verbinde dein Tesla-Konto erneut.",
   "errTeslaNotReady": "Die Tesla-Verbindung wird noch eingerichtet. Danach kannst du sie nutzen.",
+  "errTeslaClosed": "Im Moment können nur ausgewählte Konten einen Tesla verbinden. Sobald es für alle offen ist, geht es hier.",
   "errTempKeyLimit": "Zu viele Schlüssel in Gebrauch. Ziehe zuerst einen nicht mehr benötigten ein.",
   "errRuleBusy": "Diese Automation läuft gerade. Bitte versuche es gleich noch einmal.",
   "errRuleLimit": "Pro Auto sind bis zu 20 Automationen möglich.",

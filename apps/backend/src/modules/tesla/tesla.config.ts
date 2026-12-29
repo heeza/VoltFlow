@@ -54,6 +54,8 @@ export interface TeslaConfig {
   telemetryRedisBlockMs: number;
   /** What a month of Tesla calls may cost, before Tesla's own $10 discount. Commands stop just below it. */
   monthlyBudgetUsd: number;
+  /** Only these VoltFlow users may connect a Tesla account. Null lets everyone. */
+  connectUserIds: ReadonlySet<string> | null;
 }
 
 export class TeslaConfigError extends Error {
@@ -133,6 +135,7 @@ export function loadTeslaConfig(env: NodeJS.ProcessEnv): TeslaConfig {
     telemetryDistanceUnit: parseDistanceUnit(env.TELEMETRY_DISTANCE_UNIT),
     telemetryRedisBlockMs: positiveInt(env.TELEMETRY_REDIS_BLOCK_MS, 2_000, 'TELEMETRY_REDIS_BLOCK_MS'),
     monthlyBudgetUsd: positiveInt(env.TESLA_MONTHLY_BUDGET_USD, 10, 'TESLA_MONTHLY_BUDGET_USD'),
+    connectUserIds: parseUserIds(env.TESLA_CONNECT_USER_IDS),
   };
 }
 
@@ -176,6 +179,16 @@ function loadTelemetryCa(env: NodeJS.ProcessEnv): string {
     throw new TeslaConfigError('TESLA_TELEMETRY_CA_PEM is too large');
   }
   return `${pem}\n`;
+}
+
+/** A value that names nobody, such as a lone comma, is an error: it must not quietly open the door to everyone. */
+function parseUserIds(raw: string | undefined): ReadonlySet<string> | null {
+  if (!raw?.trim()) return null;
+  const ids = raw.split(',').map((id) => id.trim()).filter(Boolean);
+  if (ids.length === 0 || ids.some((id) => !/^[A-Za-z0-9_-]{1,64}$/.test(id))) {
+    throw new TeslaConfigError('TESLA_CONNECT_USER_IDS must be user ids separated by commas');
+  }
+  return new Set(ids);
 }
 
 function parsePersistence(raw: string | undefined): TeslaPersistence {

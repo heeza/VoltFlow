@@ -27,6 +27,7 @@ String? _known(String code) => switch (code) {
       'signed_out' => tr.errSignedOut,
       'vehicle_not_found' => tr.errNoVehicle,
       'tesla_client_not_configured' => tr.errTeslaNotReady,
+      'tesla_connect_closed' => tr.errTeslaClosed,
       'temp_key_limit_reached' => tr.errTempKeyLimit,
       'automation_rule_busy' => tr.errRuleBusy,
       'automation_rule_limit' => tr.errRuleLimit,

@@ -42,6 +42,7 @@
   "errSignedOut": "Your session has ended. Please sign in again.",
   "errNoVehicle": "Your car wasn't found. Please connect your Tesla account again.",
   "errTeslaNotReady": "The Tesla connection is still being set up. You can connect once it's ready.",
+  "errTeslaClosed": "Only selected accounts can connect a Tesla for now. You can connect here once it opens to everyone.",
   "errTempKeyLimit": "Too many keys are in use. Revoke one you no longer need first.",
   "errRuleBusy": "This automation is running right now. Please try again shortly.",
   "errRuleLimit": "You can have up to 20 automations per car.",

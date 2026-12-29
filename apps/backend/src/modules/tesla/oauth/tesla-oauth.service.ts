@@ -64,6 +64,7 @@ export class TeslaOAuthService {
   async beginAuthorization(input: { userId: string }): Promise<AuthorizationStart> {
     this.assertClientConfigured();
     const userId = assertUserId(input.userId);
+    this.assertMayConnect(userId);
     if (!this.config.redirectUri) throw new TeslaOAuthError('tesla_redirect_uri_missing', 503);
     if (!this.config.tokenEncryptionKey) throw new TeslaOAuthError('token_encryption_key_missing', 503);
 
@@ -109,6 +110,9 @@ export class TeslaOAuthService {
     const state = assertBounded(input.state, 'oauth_state_invalid', 16, 256);
     const login = await this.states.consume(state, this.clock());
     if (!login) throw new TeslaOAuthError('oauth_state_invalid', 400);
+
+    // Again here, because the list may have changed while the Tesla page was open.
+    this.assertMayConnect(login.userId);
 
     const token = await this.exchangeAuthorizationCode(code, login.codeVerifier);
     return this.storeTokenResponse(login.userId, token);
@@ -278,6 +282,12 @@ export class TeslaOAuthService {
     }
     if (!sub) throw new TeslaOAuthError('tesla_id_token_invalid', 401);
     return sub;
+  }
+
+  /** Only new connections are checked: an account connected earlier keeps refreshing its token. */
+  private assertMayConnect(userId: string): void {
+    const allowed = this.config.connectUserIds;
+    if (allowed && !allowed.has(userId)) throw new TeslaOAuthError('tesla_connect_closed', 403);
   }
 
   private assertClientConfigured(): void {

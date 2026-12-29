@@ -42,6 +42,7 @@
   "errSignedOut": "La sessione è scaduta. Accedi di nuovo.",
   "errNoVehicle": "Auto non trovata. Ricollega il tuo account Tesla.",
   "errTeslaNotReady": "Il collegamento a Tesla è ancora in preparazione. Potrai collegarti quando sarà pronto.",
+  "errTeslaClosed": "Per ora solo alcuni account possono collegare una Tesla. Potrai farlo qui quando sarà aperto a tutti.",
   "errTempKeyLimit": "Ci sono troppe chiavi in uso. Revoca prima quelle che non servono più.",
   "errRuleBusy": "Questa automazione è in esecuzione. Riprova tra poco.",
   "errRuleLimit": "Puoi creare fino a 20 automazioni per auto.",

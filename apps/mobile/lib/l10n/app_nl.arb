@@ -42,6 +42,7 @@
   "errSignedOut": "Je sessie is verlopen. Log opnieuw in.",
   "errNoVehicle": "Je auto is niet gevonden. Koppel je Tesla-account opnieuw.",
   "errTeslaNotReady": "De Tesla-koppeling wordt nog voorbereid. Daarna kun je koppelen.",
+  "errTeslaClosed": "Voorlopig kunnen alleen bepaalde accounts een Tesla koppelen. Zodra het voor iedereen open is, kan het hier.",
   "errTempKeyLimit": "Er zijn te veel sleutels in gebruik. Trek eerst een ongebruikte sleutel in.",
   "errRuleBusy": "Deze automatisering is nu bezig. Probeer het zo opnieuw.",
   "errRuleLimit": "Je kunt tot 20 automatiseringen per auto maken.",

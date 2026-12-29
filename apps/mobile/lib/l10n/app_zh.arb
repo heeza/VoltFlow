@@ -42,6 +42,7 @@
   "errSignedOut": "登录已失效，请重新登录。",
   "errNoVehicle": "找不到您的车。请重新连接特斯拉账户。",
   "errTeslaNotReady": "特斯拉连接仍在准备中，完成后即可连接。",
+  "errTeslaClosed": "目前只有指定账户可以连接特斯拉。向所有人开放后，即可在此连接。",
   "errTempKeyLimit": "使用中的钥匙太多。请先收回不用的钥匙。",
   "errRuleBusy": "该自动化正在运行，请稍后重试。",
   "errRuleLimit": "每辆车最多可创建 20 个自动化。",

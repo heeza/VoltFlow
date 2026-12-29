@@ -14,12 +14,15 @@ import '../../widgets/common.dart';
 import '../location/location_screen.dart';
 import '../settings/settings_screen.dart';
 
-/// Opens Tesla's sign-in page in the browser. Tesla sends the result to our server, not to the app.
-Future<bool> openTeslaSignIn(WidgetRef ref) async {
+/// The address of Tesla's sign-in page. Throws when this account may not connect a car.
+Future<Uri> _teslaSignIn(WidgetRef ref) async {
   final json = await ref.read(apiProvider).get('/auth/tesla/authorize') as Json;
-  final url = Uri.parse(json['authorizationUrl'] as String);
-  return launchUrl(url, mode: LaunchMode.externalApplication);
+  return Uri.parse(json['authorizationUrl'] as String);
 }
+
+/// Opens Tesla's sign-in page in the browser. Tesla sends the result to our server, not to the app.
+Future<bool> openTeslaSignIn(WidgetRef ref) async =>
+    launchUrl(await _teslaSignIn(ref), mode: LaunchMode.externalApplication);
 
 /// Opens the Tesla app's page for approving our virtual key.
 Future<bool> openVirtualKey(WidgetRef ref, Vehicle vehicle) async {
@@ -57,6 +60,8 @@ class _ConnectTeslaScreenState extends ConsumerState<ConnectTeslaScreen> {
   /// The location question comes first, because Tesla starts sending it once the car is connected.
   Future<void> _connect() => _run(() async {
         if (!_asked && (await ref.read(locationConsentProvider.future)).off) {
+          // Someone who can't connect now must not be asked for their location first.
+          await _teslaSignIn(ref);
           if (!mounted) return;
           final answered = await Navigator.of(context)
               .push(MaterialPageRoute<bool>(builder: (_) => const LocationScreen(beforeConnecting: true)));

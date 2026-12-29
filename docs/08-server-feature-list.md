@@ -26,7 +26,7 @@ API 경로는 모두 `/api/v1` 아래에 있습니다. 예외는 Tesla 공개 �
 | 인앱 결제 검증 | `POST /me/subscription/apple`, `/google` | Apple JWS 인증서 체인과 Google Play subscriptionsv2로 검증합니다. 구매는 사용자 UUID에 묶입니다. 돈이 나가지 않는 시험 결제(TestFlight, 애플 심사, Play 라이선스 테스터)는 `STORE_TEST_PURCHASES_ENABLED=true`일 때만 받습니다. |
 | 스토어 알림 | `POST /store-notifications/apple`, `/google` | 갱신, 만료, 환불을 앱 없이 반영합니다. 애플은 서명과 인증서 체인을, 구글은 Pub/Sub 토큰의 대상과 서비스 계정을 확인한 뒤 Google Play에 현재 상태를 다시 묻습니다. 늦게 온 알림과 지난 기간의 환불은 현재 구독을 바꾸지 않습니다. |
 | 약관 · 개인정보 · 계정 삭제 · 지원 | `GET /terms`, `/privacy`, `/delete-account`, `/support` (`/api/v1` 밖) | 운영자 정보(`LEGAL_*`)가 비어 있으면 초안이라고 표시합니다. 공개 전에 할 일은 docs/10-legal.md에 있습니다. |
-| Tesla 계정 연결 | `GET /auth/tesla/authorize` → `GET·POST /auth/tesla/callback` (@Public) | OAuth 2.0과 PKCE를 쓰고, `id_token`을 Tesla JWKS로 검증합니다(서명, iss, aud, exp). 1회용 state는 Redis에 둡니다. 토큰은 AES-256-GCM으로 암호화해 저장합니다. |
+| Tesla 계정 연결 | `GET /auth/tesla/authorize` → `GET·POST /auth/tesla/callback` (@Public) | OAuth 2.0과 PKCE를 쓰고, `id_token`을 Tesla JWKS로 검증합니다(서명, iss, aud, exp). 1회용 state는 Redis에 둡니다. 토큰은 AES-256-GCM으로 암호화해 저장합니다. `TESLA_CONNECT_USER_IDS`를 채우면 적힌 사용자만 새로 연결할 수 있고, 나머지는 403 `tesla_connect_closed`를 받습니다. 이미 연결된 계정에는 영향이 없습니다. |
 | Tesla 토큰 자동 갱신 | 워커 | 만료까지 60분 남은 계정의 토큰을 갱신합니다. |
 
 ## 2. 차량 · 원격 제어
@@ -213,7 +213,7 @@ CSV 내보내기 규칙 (주행·충전 공통):
 | 영역 | 변수 |
 |---|---|
 | 공통 | `PORT`, `DATABASE_URL`, `REDIS_URL`, `TESLA_PERSISTENCE`, `VOLTFLOW_AUTH_SECRET`, `VOLTFLOW_AUTH_ISSUER`, `TOKEN_ENCRYPTION_KEY` |
-| Tesla | `TESLA_FLEET_API_ENABLED`, `TESLA_CLIENT_ID/SECRET`, `TESLA_REDIRECT_URI`, `TESLA_ID_TOKEN_ISSUER`, `TESLA_JWKS_URL`, `TESLA_FLEET_API_BASE_URL`, `TESLA_COMMAND_PROXY_URL`, `TESLA_DOMAIN`, `TESLA_PUBLIC_KEY_*`, `TESLA_TELEMETRY_*`, `TELEMETRY_*` |
+| Tesla | `TESLA_FLEET_API_ENABLED`, `TESLA_CONNECT_USER_IDS`, `TESLA_CLIENT_ID/SECRET`, `TESLA_REDIRECT_URI`, `TESLA_ID_TOKEN_ISSUER`, `TESLA_JWKS_URL`, `TESLA_FLEET_API_BASE_URL`, `TESLA_COMMAND_PROXY_URL`, `TESLA_DOMAIN`, `TESLA_PUBLIC_KEY_*`, `TESLA_TELEMETRY_*`, `TELEMETRY_*` |
 | 소셜 로그인 | `SOCIAL_LOGIN_{APPLE,GOOGLE,KAKAO}_ENABLED`, `APPLE_CLIENT_IDS`, `GOOGLE_CLIENT_IDS`, `KAKAO_APP_ID` |
 | 결제 | `STORE_PURCHASE_{APPLE,GOOGLE}_ENABLED`, `STORE_TEST_PURCHASES_ENABLED`, `APPLE_*`, `GOOGLE_PLAY_*` |
 | 푸시 | `PUSH_ENABLED`, `FCM_*`, `APNS_*` |

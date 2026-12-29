@@ -65,32 +65,47 @@ void main() {
       'GET /vehicles': (_) => ok([]),
       'GET /auth/tesla/authorize': (_) {
         opened++;
-        return refuse(503, 'tesla_oauth_not_configured');
+        // Each time the question is shown, the app first asks whether this account may connect.
+        return opened < 3 ? ok({'authorizationUrl': 'https://auth.tesla.com/test'}) : refuse(503, 'tesla_client_not_configured');
       },
     }));
     await pumpApp(tester, server);
     await tester.tap(find.text('테슬라 계정 연결하기'));
     await tester.pumpAndSettle();
     expect(find.byType(LocationScreen), findsOneWidget);
-    expect(opened, 0);
+    expect(opened, 1);
 
     // Going back is no answer.
     await tester.tap(find.byTooltip('뒤로'));
     await tester.pumpAndSettle();
-    expect(opened, 0);
+    expect(opened, 1);
 
     await tester.tap(find.text('테슬라 계정 연결하기'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('위치 없이 쓰기'));
     await tester.pumpAndSettle();
-    expect(opened, 1);
+    expect(opened, 3);
     expect(consent.status, 'NONE');
 
     // Asked once.
     await tester.tap(find.text('테슬라 계정 연결하기'));
     await tester.pumpAndSettle();
     expect(find.byType(LocationScreen), findsNothing);
-    expect(opened, 2);
+    expect(opened, 4);
+  });
+
+  testWidgets('an account that may not connect is told so and is not asked for its location', (tester) async {
+    final consent = ConsentServer();
+    await pumpApp(tester, FakeServer(garage(more: {
+      ...consent.routes,
+      'GET /vehicles': (_) => ok([]),
+      'GET /auth/tesla/authorize': (_) => refuse(403, 'tesla_connect_closed'),
+    })));
+    await tester.tap(find.text('테슬라 계정 연결하기'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LocationScreen), findsNothing);
+    expect(find.textContaining('지금은 정해진 계정만'), findsOneWidget);
+    expect(consent.status, 'NONE');
   });
 
   testWidgets('agrees, pauses, resumes and withdraws from settings', (tester) async {
