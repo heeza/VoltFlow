@@ -413,6 +413,7 @@
   "consentAutomation": "使用位置的自动化和提醒",
   "consentAutomationDetail": "识别是否到家，并查询车辆所在地天气",
   "consentWithout": "不同意也可以查看电量、控制车辆和记录行驶距离。位置会保存到您删除账户或撤回同意为止，可随时在设置中撤回或暂停。",
+  "consentDrivers": "如果家人等其他人也驾驶这辆车，请先告知对方位置会被记录，并征得同意后再开启。",
   "consentTerms": "查看位置服务条款（韩语）",
   "consentAgree": "同意并记录位置",
   "consentSkip": "不使用位置",

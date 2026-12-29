@@ -16,6 +16,10 @@ export interface LocationUseRecord {
   hour: Date;
   firstAt: Date;
   lastAt: Date;
+  /** 취득경로와 방법, 제공받는 자, as they were when it happened. */
+  source: string;
+  method: string;
+  recipient: string | null;
 }
 
 type Action = 'AGREED' | 'PAUSED' | 'RESUMED' | 'WITHDRAWN';

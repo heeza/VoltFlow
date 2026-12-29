@@ -413,6 +413,7 @@
   "consentAutomation": "Automations and alerts that use location",
   "consentAutomationDetail": "Recognizes when you're home and checks the weather at the car",
   "consentWithout": "Without it you can still check the battery, control the car and record distances. Locations are kept until you delete your account or withdraw consent, and you can withdraw or pause anytime in Settings.",
+  "consentDrivers": "If anyone else drives this car, such as family, tell them the location is recorded and get their consent before turning this on.",
   "consentTerms": "View location service terms (Korean)",
   "consentAgree": "Agree and record location",
   "consentSkip": "Continue without location",

@@ -413,6 +413,7 @@
   "consentAutomation": "Automatiseringen en meldingen met locatie",
   "consentAutomationDetail": "Herkent dat je thuiskomt en bekijkt het weer bij de auto",
   "consentWithout": "Zonder toestemming kun je nog steeds de batterij bekijken, de auto bedienen en afstanden vastleggen. Locaties blijven bewaard tot je je account verwijdert of je toestemming intrekt. Intrekken of pauzeren kan altijd in Instellingen.",
+  "consentDrivers": "Rijden er ook anderen in deze auto, zoals familie? Vertel hun dat de locatie wordt vastgelegd en vraag hun toestemming voordat je dit aanzet.",
   "consentTerms": "Voorwaarden locatiedienst (Koreaans)",
   "consentAgree": "Akkoord en vastleggen",
   "consentSkip": "Doorgaan zonder locatie",

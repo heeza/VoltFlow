@@ -413,6 +413,7 @@
   "consentAutomation": "Automationen und Meldungen mit Standort",
   "consentAutomationDetail": "Erkennt die Ankunft zu Hause und prüft das Wetter am Auto",
   "consentWithout": "Auch ohne Einwilligung kannst du die Batterie sehen, das Auto steuern und Distanzen aufzeichnen. Standorte bleiben gespeichert, bis du dein Konto löschst oder widerrufst. Das geht jederzeit in den Einstellungen, auch Pausieren.",
+  "consentDrivers": "Fährt noch jemand dieses Auto, etwa Familienmitglieder, informiere sie über die Standortaufzeichnung und hole ihre Einwilligung ein, bevor du sie einschaltest.",
   "consentTerms": "Bedingungen für Standortdienste (Koreanisch)",
   "consentAgree": "Zustimmen und aufzeichnen",
   "consentSkip": "Ohne Standort nutzen",

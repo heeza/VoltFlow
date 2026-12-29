@@ -413,6 +413,7 @@
   "consentAutomation": "Automatisations et alertes liées à la position",
   "consentAutomationDetail": "Reconnaît l'arrivée à la maison et vérifie la météo près de la voiture",
   "consentWithout": "Sans accord, vous pouvez toujours voir la batterie, commander la voiture et enregistrer les distances. Les positions sont gardées jusqu'à la suppression du compte ou au retrait de l'accord, possible à tout moment dans les réglages, comme la pause.",
+  "consentDrivers": "Si d'autres personnes conduisent cette voiture, comme vos proches, informez-les que la position est enregistrée et obtenez leur accord avant de l'activer.",
   "consentTerms": "Conditions de localisation (coréen)",
   "consentAgree": "Accepter et enregistrer",
   "consentSkip": "Continuer sans position",

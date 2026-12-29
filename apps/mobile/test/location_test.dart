@@ -104,6 +104,7 @@ void main() {
     await tester.tap(find.text('기록하지 않음'));
     await tester.pumpAndSettle();
     expect(find.text('위치 없이 쓰기'), findsNothing);
+    expect(prose('가족처럼 이 차를 함께 운전하는 사람이 있다면, 위치가 기록된다고 알리고 동의를 받은 뒤 켜 주세요.'), findsOneWidget);
     await tester.tap(find.text('동의하고 위치 기록하기'));
     await tester.pumpAndSettle();
     expect(consent.status, 'AGREED');

@@ -5,17 +5,13 @@ import type { TelemetryRepository } from '../tesla/telemetry/telemetry.repositor
 import { TELEMETRY_REPOSITORY } from '../tesla/tesla.tokens';
 import { VirtualKeyService } from '../tesla/virtual-key/virtual-key.service';
 import { LocationConsentStore, type ConsentStatus, type LocationConsent } from './location-consent.store';
-import type { LocationUseKind } from './location-use-sql';
 
 /** The wording the user agreed to. Raise it, and ask again, when the location part of the terms changes. */
-export const LOCATION_TERMS_VERSION = '2026-12-28';
+export const LOCATION_TERMS_VERSION = '2026-12-29';
 export const LOCATION_CACHE = Symbol('LOCATION_CACHE');
 
 const HOUR_MS = 3_600_000;
 const PAGE = 200;
-
-/** 취득경로와 제공받는 자. Everything comes from Tesla; only the weather lookup leaves the server. */
-const RECIPIENT: Partial<Record<LocationUseKind, string>> = { WEATHER: 'MET Norway' };
 
 @Injectable()
 export class LocationConsentService implements OnModuleInit, OnModuleDestroy {
@@ -62,7 +58,7 @@ export class LocationConsentService implements OnModuleInit, OnModuleDestroy {
     const oldest = rows.at(-1)?.hour.getTime();
     const whole = full && rows[0].hour.getTime() !== oldest ? rows.filter((row) => row.hour.getTime() !== oldest) : rows;
     return {
-      items: whole.map(({ hour: _hour, ...row }) => ({ ...row, source: 'Tesla', recipient: RECIPIENT[row.kind] ?? null })),
+      items: whole.map(({ hour: _hour, ...row }) => row),
       nextCursor: full ? whole.at(-1)!.hour.toISOString() : null,
     };
   }

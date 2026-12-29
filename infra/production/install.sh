@@ -12,7 +12,7 @@ main() {
   echo "== packages"
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq
-  apt-get install -y -qq git curl openssl cron unattended-upgrades > /dev/null
+  apt-get install -y -qq git curl openssl cron unattended-upgrades rsyslog logrotate > /dev/null
   # Leaves a Docker from another source alone; the two cannot be installed together.
   docker compose version > /dev/null 2>&1 || apt-get install -y -qq docker.io docker-compose-v2 docker-buildx > /dev/null
   systemctl enable --now docker cron
@@ -28,6 +28,24 @@ main() {
     echo "vm.nr_hugepages = $((shared / 2 + shared / 20))" > /etc/sysctl.d/60-voltflow.conf
     sysctl -q --system
   fi
+
+  # Who signed in to this server and what they ran with sudo, kept for a year (위치정보 보호조치 고시 제10조).
+  echo 'auth,authpriv.* /var/log/voltflow-access.log' > /etc/rsyslog.d/60-voltflow-access.conf
+  cat > /etc/logrotate.d/voltflow-access <<'ROTATE'
+/var/log/voltflow-access.log {
+  monthly
+  rotate 13
+  compress
+  delaycompress
+  missingok
+  notifempty
+  create 0640 syslog adm
+  postrotate
+    /usr/lib/rsyslog/rsyslog-rotate
+  endscript
+}
+ROTATE
+  systemctl restart rsyslog
 
   echo "== settings"
   # A Tesla key pair made elsewhere, put here beforehand. setup.sh keeps it instead of making a new one.

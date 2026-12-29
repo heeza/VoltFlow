@@ -84,6 +84,8 @@ class _LocationScreenState extends ConsumerState<LocationScreen> with SheetWork 
               Prose(tr.consentAsk, style: Type.title),
               const SizedBox(height: 10),
               Prose(tr.consentWhat, style: sub),
+              const SizedBox(height: 10),
+              Prose(tr.consentDrivers, style: Type.body.copyWith(color: g.ink)),
               const SizedBox(height: 14),
               InfoRow(divider: false, title: tr.useCost, detail: tr.consentCost),
               InfoRow(title: tr.driveList, detail: tr.consentDrives),

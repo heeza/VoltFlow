@@ -413,6 +413,7 @@
   "consentAutomation": "Automatizaciones y alertas con ubicación",
   "consentAutomationDetail": "Reconoce cuándo llegas a casa y consulta el tiempo donde está el coche",
   "consentWithout": "Sin permiso puedes seguir viendo la batería, controlar el coche y registrar distancias. Las ubicaciones se guardan hasta que elimines la cuenta o retires el permiso, y puedes retirarlo o pausarlo cuando quieras en Ajustes.",
+  "consentDrivers": "Si alguien más conduce este coche, como tu familia, avísale de que se registra la ubicación y obtén su permiso antes de activarlo.",
   "consentTerms": "Condiciones de ubicación (coreano)",
   "consentAgree": "Aceptar y registrar",
   "consentSkip": "Seguir sin ubicación",

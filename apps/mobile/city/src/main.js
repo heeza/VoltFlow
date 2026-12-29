@@ -312,7 +312,10 @@ $('save').onclick = () => {
       g.fillText(say.lit, 50, 1202);
       g.fillStyle = 'rgba(255,255,255,.62)';
       g.font = '700 24px "Wanted Sans"';
-      g.fillText(`VoltFlow  ${say.map} © OpenStreetMap${$('sample').hidden ? '' : `  ${say.sampleShort}`}`, 50, 1244);
+      g.fillText(`VoltFlow${$('sample').hidden ? '' : `  ${say.sampleShort}`}`, 50, 1240);
+      g.font = '600 18px "Wanted Sans"';
+      g.letterSpacing = '0px';
+      g.fillText(`${say.map} © OpenMapTiles.org © OpenStreetMap contributors`, 50, 1264);
       if (c.outro === 1 && time >= film.length) close();
     },
   };

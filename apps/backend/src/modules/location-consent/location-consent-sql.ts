@@ -48,7 +48,7 @@ WHERE u.id = l.user_id AND (l.hour < now() - interval '6 months' OR u.location_c
 /** Newest hours first. $1 = user id, $2 = before this hour (nullable), $3 = limit. */
 export const LIST_USE_LOG_SQL = `
 SELECT l.kind, l.vehicle_id AS "vehicleId", COALESCE(v.display_name, '모델 ' || v.model_code) AS "vehicleName",
-       l.hour, l.first_at AS "firstAt", l.last_at AS "lastAt"
+       l.hour, l.first_at AS "firstAt", l.last_at AS "lastAt", l.source, l.method, l.recipient
 FROM location_use_log l JOIN vehicles v ON v.id = l.vehicle_id
 WHERE l.user_id = $1 AND ($2::timestamptz IS NULL OR l.hour < $2)
 ORDER BY l.hour DESC, l.kind, l.vehicle_id LIMIT $3`;

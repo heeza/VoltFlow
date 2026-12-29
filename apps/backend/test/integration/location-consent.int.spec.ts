@@ -5,6 +5,7 @@ import { PostgresSafetyAlertStore } from '../../src/modules/alerts/safety-alert.
 import { PostgresAutomationStore } from '../../src/modules/automation/automation.repository';
 import { PostgresChargeSettlementStore } from '../../src/modules/charging/charge-settlement.repository';
 import { LocationConsentService } from '../../src/modules/location-consent/location-consent.service';
+import { LOG_LOCATION_USE_SQL } from '../../src/modules/location-consent/location-use-sql';
 import { LocationConsentStore } from '../../src/modules/location-consent/location-consent.store';
 import { loadTeslaConfig } from '../../src/modules/tesla/tesla.config';
 import { InMemoryVehicleStateCache, TelemetryIngestionService } from '../../src/modules/tesla/telemetry/telemetry-ingestion.service';
@@ -93,7 +94,7 @@ describe.skipIf(!reachable)('Location consent against Postgres', () => {
     await trip();
     expect(await stored()).toMatchObject({ sample_places: 5, drive_places: 2, charge_places: 1, log: 1 });
     const page = await consent.records(userId, undefined);
-    expect(page).toMatchObject({ nextCursor: null, items: [{ kind: 'COLLECT', vehicleId, vehicleName: '붕붕이', source: 'Tesla', recipient: null }] });
+    expect(page).toMatchObject({ nextCursor: null, items: [{ kind: 'COLLECT', vehicleId, vehicleName: '붕붕이', source: 'Tesla', method: 'FLEET_TELEMETRY', recipient: null }] });
     expect(JSON.stringify(page)).not.toMatch(/37\.5|126\.9/);
   });
 
@@ -188,11 +189,13 @@ describe.skipIf(!reachable)('Location consent against Postgres', () => {
     await consent.change(userId, 'AGREED');
     await store.logView(userId, vehicleId);
     await store.logView(userId, null);
+    await pool.query(LOG_LOCATION_USE_SQL, [[vehicleId], 'WEATHER']);
     await pool.query(
-      `INSERT INTO location_use_log SELECT $1::uuid, $2::uuid, k, h, h, h + interval '10 minutes'
+      `INSERT INTO location_use_log (user_id, vehicle_id, kind, hour, first_at, last_at, recipient)
+       SELECT $1::uuid, $2::uuid, k, h, h, h + interval '10 minutes', CASE WHEN k = 'WEATHER' THEN 'Open-Meteo' END
        FROM unnest(ARRAY['COLLECT', 'WEATHER', 'AUTOMATION']) k,
             generate_series(date_trunc('hour', now()) - interval '100 hours', date_trunc('hour', now()) - interval '1 hour', '1 hour') h
-       UNION ALL SELECT $1::uuid, $2::uuid, 'COLLECT', now() - interval '7 months', now(), now()`, [userId, vehicleId]);
+       UNION ALL SELECT $1::uuid, $2::uuid, 'COLLECT', now() - interval '7 months', now(), now(), NULL`, [userId, vehicleId]);
     await consent.sweep();
     const seen = [];
     let before: string | undefined;
@@ -202,8 +205,11 @@ describe.skipIf(!reachable)('Location consent against Postgres', () => {
       if (!nextCursor) break;
       before = nextCursor;
     }
-    expect(seen).toHaveLength(301);
-    expect(seen[0].kind).toBe('VIEW');
-    expect(seen.find(({ kind }) => kind === 'WEATHER')?.recipient).toBe('MET Norway');
+    expect(seen).toHaveLength(302);
+    expect(seen.slice(0, 2).map(({ kind }) => kind)).toEqual(['VIEW', 'WEATHER']);
+    // A new provider must not rewrite who received the older locations.
+    const sent = seen.filter(({ kind }) => kind === 'WEATHER').map(({ recipient }) => recipient);
+    expect(sent[0]).toBe('MET Norway');
+    expect(new Set(sent.slice(1))).toEqual(new Set(['Open-Meteo']));
   });
 });
