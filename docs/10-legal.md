@@ -1,14 +1,10 @@
 # 10. 이용약관과 개인정보 처리방침
 
-서버가 `/terms`와 `/privacy`에서 두 문서를 보여 준다. 글은 `apps/backend/src/modules/legal/`의 `terms-text.ts`와 `privacy-text.ts`에 있다. **초안이며 법률 검토를 받지 않았다.** `/delete-account`는 앱 없이 계정을 지우는 방법을 알려 주는 페이지다. 구글 플레이가 이 주소를 요구한다. 글은 `delete-account-text.ts`에 있다.
+서버가 `/terms`, `/privacy`, `/delete-account`, `/support`를 보여 준다. 글은 `apps/backend/src/modules/legal/`의 `terms-text.ts`, `privacy-text.ts`, `delete-account-text.ts`, `support-text.ts`에 있다. **초안이며 법률 검토를 받지 않았다.** `/delete-account`는 앱 없이 계정을 지우는 방법을 알려 주는 페이지다(구글 플레이 요구). `/support`는 연락처와 자주 묻는 질문을 보여 주며 `https://voltflow.co.kr/`에서 그대로 연결된다(앱스토어 지원 주소).
 
-운영자 이름, 주소, 전화번호는 저장소에 넣지 않고 `.env`의 `LEGAL_*`로 넣는다. 필수 값이 하나라도 비면 두 페이지 위에 초안이라고 표시된다.
+운영자 이름, 주소, 전화번호는 저장소에 넣지 않고 `.env`의 `LEGAL_*`로 넣는다. 필수 값이 하나라도 비면 페이지 위에 초안이라고 표시된다.
 
 ## 공개하기 전에 끝낼 일
-
-아직 코드에 없는 것이다.
-
-1. **차 연결 해제 재시도.** 계정을 지울 때 테슬라에 등록한 텔레메트리 설정도 지운다. 그때 테슬라가 응답하지 않으면 설정이 남고 로그(`telemetry_left_running`)만 남는다. 그 뒤에 온 정보는 저장하지 않는다.
 
 운영자가 할 일:
 
@@ -16,7 +12,8 @@
 2. 사업자등록과 통신판매업 신고가 필요한지 확인하고, 번호가 나오면 `LEGAL_REGISTRATION`에 넣는다.
 3. 두 문서를 전문가에게 검토받는다.
 4. App Store Connect에 개인정보 처리방침 주소와 이용약관(사용자 지정 EULA 또는 설명의 링크)을 넣는다.
-5. Open-Meteo 무료 API는 상업적 이용을 허용하지 않는다. 유료 서비스로 열기 전에 상업용 요금제로 바꾸거나 `AUTOMATION_WEATHER_ENABLED=false`로 둔다.
+
+*(날씨 자동화는 상업적 이용이 무료로 허용되는 MET Norway Locationforecast 2.0(CC BY 4.0)을 쓰며, 계정 삭제 시 테슬라 연결 해제 실패 재시도는 `pending_telemetry_disconnects`(최대 7일)로 자동 처리된다.)*
 
 ## 고칠 때
 

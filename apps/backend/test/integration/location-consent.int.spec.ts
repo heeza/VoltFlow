@@ -204,6 +204,6 @@ describe.skipIf(!reachable)('Location consent against Postgres', () => {
     }
     expect(seen).toHaveLength(301);
     expect(seen[0].kind).toBe('VIEW');
-    expect(seen.find(({ kind }) => kind === 'WEATHER')?.recipient).toBe('Open-Meteo');
+    expect(seen.find(({ kind }) => kind === 'WEATHER')?.recipient).toBe('MET Norway');
   });
 });

@@ -23,6 +23,7 @@ import {
   HTTP_TRANSPORT,
   OAUTH_KV,
   POSTGRES_POOL,
+  TELEMETRY_DISCONNECT_STORE,
   TELEMETRY_REPOSITORY,
   TESLA_ACCOUNT_REPOSITORY,
   TESLA_CONFIG,
@@ -35,6 +36,7 @@ import { DestinationFeed } from './telemetry/destination-feed';
 import { TelemetryIngestionService, InMemoryVehicleStateCache } from './telemetry/telemetry-ingestion.service';
 import { RedisVehicleStateCache } from './telemetry/redis-vehicle-state.cache';
 import { TelemetryWorkerService } from './telemetry/telemetry-worker.service';
+import { NestTelemetryDisconnectStore } from './virtual-key/telemetry-disconnect.store';
 import { NestVehicleCredentialLookup } from './virtual-key/vehicle-credential.lookup';
 import { NestVehicleFlagStore } from './virtual-key/vehicle-flag.store';
 import { TeslaUsageService } from './usage/tesla-usage.service';
@@ -71,6 +73,7 @@ import { VirtualKeyService } from './virtual-key/virtual-key.service';
     },
     { provide: VEHICLE_CREDENTIAL_LOOKUP, useClass: NestVehicleCredentialLookup },
     { provide: VEHICLE_FLAG_STORE, useClass: NestVehicleFlagStore },
+    { provide: TELEMETRY_DISCONNECT_STORE, useClass: NestTelemetryDisconnectStore },
     FleetTelemetryClient,
     {
       provide: TeslaIdTokenVerifier,

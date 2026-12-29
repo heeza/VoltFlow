@@ -4,10 +4,18 @@
 
 Tesla 로그인이 끝나면 브라우저가 `https://voltflow.co.kr/auth/callback`으로 돌아오고, Worker가 이를 `https://api.voltflow.co.kr/api/v1/auth/tesla/callback`으로 넘긴다. API의 `TESLA_REDIRECT_URI`에는 앞의 주소를 넣는다.
 
+`https://voltflow.co.kr/`와 `/support`는 API 서버의 `/support`(고객 지원·연락처 페이지)를 그대로 보여 주며, 서버가 잠시 멈춘 동안에는 내장 안내 페이지로 대체한다(선택 변수 `SUPPORT_EMAIL`을 넘기면 대체 페이지에도 문의 이메일이 표시된다). `/privacy`, `/terms`, `/delete-account`는 `https://api.voltflow.co.kr`의 같은 경로로 넘긴다.
+
 ```bash
 npx wrangler login
 ./deploy.sh <tesla-public-key.pem 경로>
 curl https://voltflow.co.kr/.well-known/appspecific/com.tesla.3p.public-key.pem
+```
+
+로컬 검증:
+
+```bash
+node --test worker.test.mjs
 ```
 
 - 도메인 연결과 HTTPS 인증서는 배포할 때 Cloudflare가 자동으로 만든다. `voltflow.co.kr`에 기존 CNAME 레코드가 있으면 먼저 지워야 한다.

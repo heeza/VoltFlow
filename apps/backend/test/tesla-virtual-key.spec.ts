@@ -219,4 +219,109 @@ describe('Virtual Key pairing and fleet telemetry config', () => {
     expect(await answer(200, accepted)).toMatchObject({ teslaAccepted: true, virtualKeyPairedLocally: true });
     expect(flags.isPaired(VEHICLE_ID)).toBe(true);
   });
+
+  it('retries pending disconnects after token refresh, backs off on 503, and drops revoked or expired rows', async () => {
+    const live = config({ TESLA_FLEET_API_ENABLED: 'true', TESLA_CLIENT_ID: 'client-1', TESLA_CLIENT_SECRET: 'secret-1' });
+    const key = live.tokenEncryptionKey!;
+    const now = Date.parse('2026-12-29T06:00:00Z');
+    const calls: HttpRequest[] = [];
+    let fleetStatus = 503;
+    let refreshStatus = 200;
+    const transport: HttpTransport = {
+      request: async (input) => {
+        calls.push(input);
+        if (input.url === live.tokenUrl) {
+          return {
+            status: refreshStatus,
+            body: JSON.stringify({ access_token: 'fresh-access', refresh_token: 'fresh-refresh', expires_in: 3600 }),
+          };
+        }
+        return { status: fleetStatus, body: '' };
+      },
+    };
+    const { MemoryTelemetryDisconnectStore } = await import('../src/modules/tesla/virtual-key/telemetry-disconnect.store');
+    const { TeslaOAuthService } = await import('../src/modules/tesla/oauth/tesla-oauth.service');
+    const { InMemoryKvStore, OAuthStateDirectory } = await import('../src/modules/tesla/oauth/oauth-state.store');
+    const { InMemoryTeslaAccountRepository } = await import('../src/modules/tesla/oauth/tesla-account.repository');
+    const { TeslaIdTokenVerifier } = await import('../src/modules/tesla/oauth/tesla-id-token.verifier');
+
+    const disconnects = new MemoryTelemetryDisconnectStore();
+    const oauth = new TeslaOAuthService(
+      live,
+      new OAuthStateDirectory(new InMemoryKvStore()),
+      new InMemoryTeslaAccountRepository(),
+      transport,
+      new TeslaIdTokenVerifier(live, transport),
+    );
+    oauth.clock = () => now;
+    const service = new VirtualKeyService(
+      live,
+      new FleetTelemetryClient(live, transport),
+      new MemoryVehicleFlagStore(),
+      { findForDispatch: async () => null },
+      unmetered,
+      disconnects,
+      oauth,
+    );
+    service.clock = () => now;
+
+    // 1. Expired access token + transient 503 -> refreshes token, reschedules with 1h backoff & rotated token
+    disconnects.seed({
+      id: 'd-1',
+      vin: VEHICLE_REF,
+      accessTokenEnc: encryptToken('old-access', key),
+      refreshTokenEnc: encryptToken('old-refresh', key),
+      tokenExpiresAt: new Date(now - 60_000),
+      attempts: 0,
+      nextAttemptAt: new Date(now - 1_000),
+      expiresAt: new Date(now + 7 * 86_400_000),
+    });
+    // 2. Expired row (> 7d) -> dropped without hitting Tesla
+    disconnects.seed({
+      id: 'd-expired',
+      vin: 'EXPIREDVIN0000001',
+      accessTokenEnc: encryptToken('x', key),
+      refreshTokenEnc: encryptToken('y', key),
+      tokenExpiresAt: new Date(now + 60_000),
+      attempts: 0,
+      nextAttemptAt: new Date(now - 1_000),
+      expiresAt: new Date(now - 1_000),
+    });
+
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const first = await service.retryPendingDisconnects();
+      expect(first).toEqual({ removed: 0, rescheduled: 1, dropped: 1 });
+      expect(disconnects.items.has('d-expired')).toBe(false);
+      expect(disconnects.items.get('d-1')?.attempts).toBe(1);
+      expect(disconnects.items.get('d-1')?.nextAttemptAt.getTime()).toBe(now + 3_600_000);
+      expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1);
+      expect(calls.find((c) => c.method === 'DELETE')?.headers.Authorization).toBe('Bearer fresh-access');
+
+      // 3. Next sweep after 1h -> Tesla answers 200 -> removed cleanly without refreshing again
+      fleetStatus = 200;
+      service.clock = () => now + 3_600_000;
+      const second = await service.retryPendingDisconnects();
+      expect(second).toEqual({ removed: 1, rescheduled: 0, dropped: 0 });
+      expect(disconnects.items.size).toBe(0);
+
+      // 4. Revoked refresh token -> dropped immediately
+      refreshStatus = 400;
+      disconnects.seed({
+        id: 'd-revoked',
+        vin: 'REVOKEDVIN0000001',
+        accessTokenEnc: encryptToken('old-access', key),
+        refreshTokenEnc: encryptToken('revoked-refresh', key),
+        tokenExpiresAt: new Date(now),
+        attempts: 0,
+        nextAttemptAt: new Date(now),
+        expiresAt: new Date(now + 86_400_000),
+      });
+      const third = await service.retryPendingDisconnects();
+      expect(third).toEqual({ removed: 0, rescheduled: 0, dropped: 1 });
+      expect(disconnects.items.size).toBe(0);
+    } finally {
+      log.mockRestore();
+    }
+  });
 });

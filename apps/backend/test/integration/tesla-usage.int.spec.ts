@@ -1,13 +1,15 @@
-import { randomUUID } from 'crypto';
+import { randomBytes, randomUUID } from 'crypto';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PostgresSubscriptionsStore } from '../../src/modules/subscriptions/subscriptions.store';
+import { encryptToken } from '../../src/modules/tesla/crypto/token-cipher';
 import { FleetTelemetryClient } from '../../src/modules/tesla/fleet/fleet-api.client';
 import type { HttpRequest } from '../../src/modules/tesla/http/http-transport';
 import { loadTeslaConfig } from '../../src/modules/tesla/tesla.config';
 import { InMemoryVehicleStateCache, TelemetryIngestionService } from '../../src/modules/tesla/telemetry/telemetry-ingestion.service';
 import { PostgresTelemetryRepository } from '../../src/modules/tesla/telemetry/telemetry.repository';
 import type { TeslaUsageService } from '../../src/modules/tesla/usage/tesla-usage.service';
+import { PostgresTelemetryDisconnectStore } from '../../src/modules/tesla/virtual-key/telemetry-disconnect.store';
 import { NestVehicleFlagStore } from '../../src/modules/tesla/virtual-key/vehicle-flag.store';
 import { VirtualKeyService } from '../../src/modules/tesla/virtual-key/virtual-key.service';
 import { AccountController } from '../../src/modules/users/account.controller';
@@ -31,12 +33,14 @@ describe.skipIf(!reachable)('Tesla usage, trial and limits against Postgres', ()
   let userId: string;
   let vin: string;
   let vehicleId: string;
+  const encKey = randomBytes(32);
   const users: string[] = [];
   const vins: string[] = [];
 
   beforeAll(() => { pool = new Pool({ connectionString: DATABASE_URL, max: 6, application_name: 'voltflow-itest' }); });
   afterAll(async () => {
     await pool?.query('DELETE FROM users WHERE id = ANY($1)', [users]);
+    await pool?.query('DELETE FROM pending_telemetry_disconnects WHERE vin = ANY($1)', [vins]);
     await pool?.query(`DELETE FROM trial_vehicles WHERE vin_hash IN (SELECT encode(sha256(convert_to(v, 'UTF8')), 'hex') FROM unnest($1::text[]) v)`, [vins]);
     await pool?.end();
   });
@@ -49,11 +53,13 @@ describe.skipIf(!reachable)('Tesla usage, trial and limits against Postgres', ()
   }
   async function insertCar(owner: string, carVin = testId('ITEST')): Promise<string> {
     vins.push(carVin);
+    const accessEnc = encryptToken('tok', encKey);
+    const refreshEnc = encryptToken('ref', encKey);
     return (await pool.query(
       `WITH a AS (INSERT INTO tesla_accounts (user_id, tesla_user_sub, access_token_enc, refresh_token_enc, token_expires_at)
-         VALUES ($1, $2, '\\x00', '\\x00', now()) RETURNING id)
+         VALUES ($1, $2, $4, $5, now() + interval '1 hour') RETURNING id)
        INSERT INTO vehicles (tesla_account_id, vin, tesla_vehicle_id) SELECT id, $3, 1 FROM a RETURNING id`,
-      [owner, testId('sub-'), carVin],
+      [owner, testId('sub-'), carVin, accessEnc, refreshEnc],
     )).rows[0].id;
   }
 
@@ -62,13 +68,20 @@ describe.skipIf(!reachable)('Tesla usage, trial and limits against Postgres', ()
     teslaStatus = 200;
     usage = meteredBy(pool);
     subscriptions = new PostgresSubscriptionsStore(pool);
-    const config = loadTeslaConfig({ NODE_ENV: 'test', TESLA_PERSISTENCE: 'postgres', DATABASE_URL, TESLA_FLEET_API_ENABLED: 'true' });
+    const config = loadTeslaConfig({
+      NODE_ENV: 'test',
+      TESLA_PERSISTENCE: 'postgres',
+      DATABASE_URL,
+      TESLA_FLEET_API_ENABLED: 'true',
+      TOKEN_ENCRYPTION_KEY: encKey.toString('hex'),
+    });
     keys = new VirtualKeyService(
       config,
       new FleetTelemetryClient(config, { request: async (input) => (calls.push(input), { status: teslaStatus, body: '' }) }),
       new NestVehicleFlagStore(config, pool),
-      { findForDispatch: async (id) => ({ vehicleRef: id, accessToken: 'tok', expiresAt: new Date(), locationAllowed: false }) },
+      { findForDispatch: async (id) => ({ vehicleRef: id, accessToken: 'tok', expiresAt: new Date(), locationAllowed: false, destinationWanted: false }) },
       usage,
+      new PostgresTelemetryDisconnectStore(pool),
     );
     userId = await insertUser();
     vin = testId('ITEST');
@@ -185,19 +198,50 @@ describe.skipIf(!reachable)('Tesla usage, trial and limits against Postgres', ()
     expect(await usage.modeFor(vehicleId)).toBe('FULL');
   });
 
-  it('stops the stream before an account is deleted, and deletes it even when Tesla does not answer', async () => {
+  it('stops the stream before an account is deleted, and queues a retry when Tesla does not answer', async () => {
     const api = new AccountController(new PostgresUsersStore(pool), entitlementsFor('FREE'), new PostgresAccountExportStore(pool), keys, {} as never);
     await keys.enableTelemetry(vehicleId, true);
     await api.delete(userId);
     expect(calls.at(-1)).toMatchObject({ method: 'DELETE' });
+    expect((await pool.query('SELECT 1 FROM pending_telemetry_disconnects WHERE vin = $1', [vin])).rowCount).toBe(0);
 
+    const retryVin = testId('ITEST');
     userId = await insertUser();
-    vehicleId = await insertCar(userId);
+    vehicleId = await insertCar(userId, retryVin);
     await keys.enableTelemetry(vehicleId, true);
     teslaStatus = 503;
     await api.delete(userId);
     expect(calls.at(-1)).toMatchObject({ method: 'DELETE' });
     expect((await pool.query('SELECT 1 FROM users WHERE id = $1', [userId])).rowCount).toBe(0);
+    expect((await pool.query('SELECT 1 FROM pending_telemetry_disconnects WHERE vin = $1', [retryVin])).rowCount).toBe(1);
+
+    // Once Tesla recovers and the retry window passes, the hourly sweep removes the stream and clears the row.
+    teslaStatus = 200;
+    calls.length = 0;
+    keys.clock = () => Date.now() + 20 * 60_000;
+    await keys.syncOutdated();
+    const retryCalls = calls.filter((call) => call.url.includes(retryVin));
+    expect(retryCalls).toHaveLength(1);
+    expect(retryCalls[0]).toMatchObject({ method: 'DELETE' });
+    expect((await pool.query('SELECT 1 FROM pending_telemetry_disconnects WHERE vin = $1', [retryVin])).rowCount).toBe(0);
+
+    // If a new owner connects the same VIN before a pending retry runs, the stale queue row is dropped safely.
+    const reregVin = testId('ITEST');
+    userId = await insertUser();
+    vehicleId = await insertCar(userId, reregVin);
+    await keys.enableTelemetry(vehicleId, true);
+    teslaStatus = 503;
+    await api.delete(userId);
+    expect((await pool.query('SELECT 1 FROM pending_telemetry_disconnects WHERE vin = $1', [reregVin])).rowCount).toBe(1);
+
+    const nextOwner = await insertUser();
+    await insertCar(nextOwner, reregVin);
+    teslaStatus = 200;
+    calls.length = 0;
+    keys.clock = () => Date.now() + 40 * 60_000;
+    await keys.retryPendingDisconnects();
+    expect(calls).toHaveLength(0);
+    expect((await pool.query('SELECT 1 FROM pending_telemetry_disconnects WHERE vin = $1', [reregVin])).rowCount).toBe(0);
   });
 
   it('asks again only hours later after Tesla refused a config', async () => {

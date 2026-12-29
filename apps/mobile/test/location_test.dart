@@ -37,7 +37,7 @@ class ConsentServer {
             'items': [
               use('COLLECT', const Duration(minutes: 58), const Duration(minutes: 2)),
               use('COLLECT', const Duration(minutes: 100), const Duration(minutes: 61)),
-              use('WEATHER', const Duration(hours: 10), const Duration(hours: 10), 'Open-Meteo'),
+              use('WEATHER', const Duration(hours: 10), const Duration(hours: 10), 'MET Norway'),
               use('COLLECT', const Duration(hours: 10, minutes: 40), const Duration(hours: 10, minutes: 5)),
               use('CHARGE_COST', const Duration(hours: 20), const Duration(hours: 20)),
             ],
@@ -136,7 +136,7 @@ void main() {
     await tester.tap(find.text('기록하는 중'));
     await tester.pumpAndSettle();
     expect(prose('낮 4:20부터 저녁 5:58까지\n아침 7:20부터 아침 7:55까지'), findsOneWidget);
-    expect(prose('Open-Meteo에 1km쯤으로 뭉갠 위치를 보냄\n아침 8:00'), findsOneWidget);
+    expect(prose('MET Norway에 1km쯤으로 뭉갠 위치를 보냄\n아침 8:00'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('이전 기록 보기'), 200, scrollable: find.byType(Scrollable).last);
     await tester.tap(find.text('이전 기록 보기'));
     await tester.pumpAndSettle();

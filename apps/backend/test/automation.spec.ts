@@ -6,7 +6,7 @@ import { InMemoryAutomationStore } from '../src/modules/automation/automation.re
 import { matchesCron, parseCron } from '../src/modules/automation/cron';
 import { AutomationEngine } from '../src/modules/automation/automation-engine.service';
 import { AutomationEvaluatorService } from '../src/modules/automation/automation-evaluator.service';
-import { OpenMeteoWeatherProvider } from '../src/modules/automation/weather-provider';
+import { MetNorwayWeatherProvider } from '../src/modules/automation/weather-provider';
 import { TeslaCommandService } from '../src/modules/tesla/commands/tesla-command.service';
 import type { HttpTransport } from '../src/modules/tesla/http/http-transport';
 import { loadTeslaConfig } from '../src/modules/tesla/tesla.config';
@@ -95,22 +95,37 @@ describe('automation weather and schedule evaluation', () => {
   const vehicle = randomUUID();
 
   it('leaves weather unknown when disabled or unavailable and shares a grid-cell cache until expiry', async () => {
-    const calls: string[] = [];
+    const calls: Array<{ url: string; headers: Record<string, string> }> = [];
     const transport: HttpTransport = {
-      async request({ url }) {
-        calls.push(url);
-        return { status: calls.length === 1 ? 200 : 503, body: '{"current":{"temperature_2m":4.5}}' };
+      async request({ url, headers }) {
+        calls.push({ url, headers });
+        return {
+          status: calls.length === 1 ? 200 : 503,
+          body: JSON.stringify({
+            properties: {
+              timeseries: [
+                { time: '2026-12-29T05:00:00Z', data: { instant: { details: { air_temperature: 4.5 } } } },
+                { time: '2026-12-29T06:00:00Z', data: { instant: { details: { air_temperature: 6.0 } } } },
+              ],
+            },
+          }),
+        };
       },
     };
-    const disabled = new OpenMeteoWeatherProvider(transport, false);
+    const disabled = new MetNorwayWeatherProvider(transport, false);
     await expect(disabled.temperature(37.561, 126.981)).resolves.toBeNull();
     expect(calls).toHaveLength(0);
-    const weather = new OpenMeteoWeatherProvider(transport, true);
-    const now = Date.now();
+    const weather = new MetNorwayWeatherProvider(transport, true);
+    const now = Date.parse('2026-12-29T05:10:00Z');
     weather.clock = () => now;
     await expect(weather.temperature(37.561, 126.981)).resolves.toBe(4.5);
     await expect(weather.temperature(37.562, 126.982)).resolves.toBe(4.5);
-    expect(new URL(calls[0]).searchParams.get('current')).toBe('temperature_2m');
+    const firstUrl = new URL(calls[0].url);
+    expect(firstUrl.hostname).toBe('api.met.no');
+    expect(firstUrl.pathname).toBe('/weatherapi/locationforecast/2.0/compact');
+    expect(firstUrl.searchParams.get('lat')).toBe('37.56');
+    expect(firstUrl.searchParams.get('lon')).toBe('126.98');
+    expect(calls[0].headers['User-Agent']).toContain('VoltFlow');
     expect(calls).toHaveLength(1);
     weather.clock = () => now + 600_000;
     await expect(weather.temperature(37.562, 126.982)).resolves.toBeNull();

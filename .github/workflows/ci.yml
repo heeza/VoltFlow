@@ -32,6 +32,10 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      - name: Cloudflare Worker tests
+        working-directory: infra/cloudflare
+        run: node --test worker.test.mjs
+
   integration:
     name: Backend integration tests
     runs-on: ubuntu-latest

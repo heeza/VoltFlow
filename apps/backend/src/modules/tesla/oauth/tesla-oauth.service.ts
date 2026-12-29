@@ -143,6 +143,48 @@ export class TeslaOAuthService {
     return { accountId: stored.accountId, tokenExpiresAt: stored.tokenExpiresAt };
   }
 
+  /**
+   * Refreshes an orphaned refresh token held briefly in pending_telemetry_disconnects so a deleted
+   * account's telemetry stream can still be removed after an earlier outage.
+   */
+  async refreshRawToken(
+    refreshToken: string,
+  ): Promise<{ accessToken: string; refreshToken: string; tokenExpiresAt: Date } | 'revoked' | 'failed'> {
+    if (!this.config.fleetApiEnabled || !this.config.clientId) return 'failed';
+    const body = new URLSearchParams({
+      grant_type: 'refresh_token',
+      client_id: this.config.clientId,
+      refresh_token: refreshToken,
+    });
+    let response;
+    try {
+      response = await this.transport.request({
+        url: this.config.tokenUrl,
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString(),
+      });
+    } catch {
+      return 'failed';
+    }
+    if (response.status === 400 || response.status === 401 || response.status === 403) return 'revoked';
+    if (response.status < 200 || response.status >= 300) return 'failed';
+    let token: TokenResponse;
+    try {
+      token = JSON.parse(response.body) as TokenResponse;
+    } catch {
+      return 'failed';
+    }
+    if (typeof token.access_token !== 'string' || !token.access_token) return 'failed';
+    const nextRefresh = typeof token.refresh_token === 'string' && token.refresh_token ? token.refresh_token : refreshToken;
+    const expiresIn = typeof token.expires_in === 'number' && token.expires_in > 0 ? token.expires_in : 28_800;
+    return {
+      accessToken: token.access_token,
+      refreshToken: nextRefresh,
+      tokenExpiresAt: new Date(this.clock() + expiresIn * 1000),
+    };
+  }
+
   private async exchangeAuthorizationCode(code: string, codeVerifier: string): Promise<TokenResponse> {
     const body = new URLSearchParams({
       grant_type: 'authorization_code',

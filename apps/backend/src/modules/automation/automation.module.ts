@@ -11,7 +11,7 @@ import { AutomationEngine } from './automation-engine.service';
 import { AutomationEvaluatorService } from './automation-evaluator.service';
 import { AUTOMATION_STORE, InMemoryAutomationStore, PostgresAutomationStore } from './automation.repository';
 import { AutomationWorker } from './automation.worker';
-import { OpenMeteoWeatherProvider, WEATHER_PROVIDER } from './weather-provider';
+import { MET_NORWAY_USER_AGENT, MetNorwayWeatherProvider, WEATHER_PROVIDER } from './weather-provider';
 
 @Module({
   imports: [SubscriptionsModule, DatabaseModule, TeslaModule],
@@ -26,7 +26,11 @@ import { OpenMeteoWeatherProvider, WEATHER_PROVIDER } from './weather-provider';
       provide: WEATHER_PROVIDER,
       inject: [HTTP_TRANSPORT],
       useFactory: (transport: HttpTransport) =>
-        new OpenMeteoWeatherProvider(transport, process.env.AUTOMATION_WEATHER_ENABLED?.trim().toLowerCase() === 'true'),
+        new MetNorwayWeatherProvider(
+          transport,
+          process.env.AUTOMATION_WEATHER_ENABLED?.trim().toLowerCase() === 'true',
+          process.env.AUTOMATION_WEATHER_USER_AGENT?.trim() || MET_NORWAY_USER_AGENT,
+        ),
     },
     AutomationEvaluatorService,
     AutomationEngine,

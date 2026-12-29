@@ -53,6 +53,20 @@ describe('terms and privacy pages', () => {
     expect(html).not.toMatch(/초안|<mark>|undefined|시행합니다/);
   });
 
+  it('serve a support page with operator contact details and links to the legal pages', () => {
+    const html = new LegalController(loadLegalConfig(details)).support();
+    expect(html).toContain('help@example.test');
+    expect(html).toContain('02-000-0000');
+    expect(html).toContain('href="/privacy"');
+    expect(html).toContain('href="/terms"');
+    expect(html).toContain('href="/delete-account"');
+    expect(html).not.toMatch(/초안|<mark>|undefined|시행합니다/);
+
+    const draft = new LegalController(loadLegalConfig({})).support();
+    expect(draft).toContain('초안입니다');
+    expect(draft).toContain('<mark>');
+  });
+
   it('refuse a date nobody can read', () => {
     expect(() => loadLegalConfig({ LEGAL_EFFECTIVE_DATE: '2027.1.31' })).toThrow('LEGAL_EFFECTIVE_DATE');
   });

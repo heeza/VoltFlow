@@ -15,7 +15,7 @@ const HOUR_MS = 3_600_000;
 const PAGE = 200;
 
 /** 취득경로와 제공받는 자. Everything comes from Tesla; only the weather lookup leaves the server. */
-const RECIPIENT: Partial<Record<LocationUseKind, string>> = { WEATHER: 'Open-Meteo' };
+const RECIPIENT: Partial<Record<LocationUseKind, string>> = { WEATHER: 'MET Norway' };
 
 @Injectable()
 export class LocationConsentService implements OnModuleInit, OnModuleDestroy {

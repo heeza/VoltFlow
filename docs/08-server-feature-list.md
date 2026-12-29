@@ -18,14 +18,14 @@ API 경로는 모두 `/api/v1` 아래에 있습니다. 예외는 Tesla 공개 �
 |---|---|---|
 | 소셜 로그인 | `POST /auth/apple`, `/auth/google`, `/auth/kakao` (@Public) | ID 토큰을 JWKS로 검증합니다(aud, iss, exp, nonce). Apple은 nonce가 필수이고, Apple·Google ID 토큰은 한 번만 세션으로 바꿀 수 있습니다. 성공하면 액세스 토큰과 리프레시 토큰을 발급합니다. |
 | 토큰 갱신 · 로그아웃 | `POST /auth/refresh` (@Public), `POST /auth/logout` | 리프레시 토큰은 쓸 때마다 교체됩니다. |
-| 내 계정 | `GET /me`, `DELETE /me` | 탈퇴하면 먼저 Tesla에 등록한 차의 텔레메트리 설정을 지우고, 구독, 세션, Tesla 계정, 차량 데이터, 장소를 함께 삭제합니다. Tesla가 응답하지 않아도 탈퇴는 됩니다(로그 `telemetry_left_running`). |
+| 내 계정 | `GET /me`, `DELETE /me` | 탈퇴하면 먼저 Tesla에 등록한 차의 텔레메트리 설정을 지우고, 구독, 세션, Tesla 계정, 차량 데이터, 장소를 함께 삭제합니다. 그때 Tesla가 응답하지 않으면 `pending_telemetry_disconnects`에 VIN과 암호화된 토큰만 최대 7일간 담아 두고 1시간마다 자동 재시도합니다. |
 | 데이터 백업 (Pro) | `GET /me/export` | 내 계정 데이터를 JSON 파일(`voltflow-backup.json`)로 내려받습니다. 프로필, 차량(판 차는 `retired: true`), 주행 요약(경로 제외), 충전, 배터리 건강도(하루 1건), 장소, 자동화 규칙, 임시 키 정보, 알림, 알림 설정이 들어 있습니다. Tesla 토큰, 리프레시 토큰, 푸시 토큰, 임시 키 토큰, 게스트 사용 기록(IP)은 넣지 않습니다. 항목마다 최대 건수가 있고, 넘으면 최신 건만 넣고 `truncated`에 항목 이름을 적습니다. |
 | 차 위치 동의 | `GET·PUT·DELETE /me/location-consent` | `PUT`의 `status`는 `AGREED`(동의, 다시 시작)나 `PAUSED`(잠시 멈춤)입니다. 동의하지 않은 계정은 차의 좌표를 저장하지 않고, 요금 계산, 자동화, 알림에서도 쓰지 않습니다. `DELETE`는 동의를 거두고 저장한 위치와 이용 기록을 지웁니다. 주행 거리, 충전 금액, 등록한 장소는 남습니다. |
 | 위치 이용 기록 | `GET /me/location-records?before=` | 위치를 받고 쓰고 보낸 때와 목적입니다. 좌표는 없고 6개월 뒤 지웁니다. |
 | 구독 상태 | `GET /me/subscription` | 플랜은 FREE, PRO, FOUNDERS 중 하나입니다. 14일 체험은 `plan: 'PRO'`에 `trial: true`이고, 아직 체험을 시작하지 않았으면 `trialAvailable: true`입니다. `usage`는 이번 달 조작과 깨우기의 사용량과 한도입니다. `stores`는 이 서버가 결제를 검증할 수 있는 스토어(`apple`, `google`)입니다. |
 | 인앱 결제 검증 | `POST /me/subscription/apple`, `/google` | Apple JWS 인증서 체인과 Google Play subscriptionsv2로 검증합니다. 구매는 사용자 UUID에 묶입니다. 돈이 나가지 않는 시험 결제(TestFlight, 애플 심사, Play 라이선스 테스터)는 `STORE_TEST_PURCHASES_ENABLED=true`일 때만 받습니다. |
 | 스토어 알림 | `POST /store-notifications/apple`, `/google` | 갱신, 만료, 환불을 앱 없이 반영합니다. 애플은 서명과 인증서 체인을, 구글은 Pub/Sub 토큰의 대상과 서비스 계정을 확인한 뒤 Google Play에 현재 상태를 다시 묻습니다. 늦게 온 알림과 지난 기간의 환불은 현재 구독을 바꾸지 않습니다. |
-| 이용약관, 개인정보 처리방침 | `GET /terms`, `GET /privacy` (`/api/v1` 밖) | 운영자 정보(`LEGAL_*`)가 비어 있으면 초안이라고 표시합니다. 공개 전에 할 일은 docs/10-legal.md에 있습니다. |
+| 약관 · 개인정보 · 계정 삭제 · 지원 | `GET /terms`, `/privacy`, `/delete-account`, `/support` (`/api/v1` 밖) | 운영자 정보(`LEGAL_*`)가 비어 있으면 초안이라고 표시합니다. 공개 전에 할 일은 docs/10-legal.md에 있습니다. |
 | Tesla 계정 연결 | `GET /auth/tesla/authorize` → `GET·POST /auth/tesla/callback` (@Public) | OAuth 2.0과 PKCE를 쓰고, `id_token`을 Tesla JWKS로 검증합니다(서명, iss, aud, exp). 1회용 state는 Redis에 둡니다. 토큰은 AES-256-GCM으로 암호화해 저장합니다. |
 | Tesla 토큰 자동 갱신 | 워커 | 만료까지 60분 남은 계정의 토큰을 갱신합니다. |
 
@@ -112,7 +112,7 @@ CSV 내보내기 규칙 (주행·충전 공통):
 
 | 기능 | API | 비고 |
 |---|---|---|
-| 자동화 규칙 | `GET·POST /vehicles/:vehicleId/automations`, `GET·PATCH·DELETE …/:ruleId` | 트리거는 일정(cron), 지오펜스 진입·이탈, 차량 이벤트(충전 시작·완료, 주행 시작, 주차)입니다. 조건(배터리, 날씨 등, 날씨는 Open-Meteo)을 추가할 수 있습니다. 동작은 푸시 알림이나 허용 목록의 Tesla 명령입니다. |
+| 자동화 규칙 | `GET·POST /vehicles/:vehicleId/automations`, `GET·PATCH·DELETE …/:ruleId` | 트리거는 일정(cron), 지오펜스 진입·이탈, 차량 이벤트(충전 시작·완료, 주행 시작, 주차)입니다. 조건(배터리, 날씨 등, 날씨는 MET Norway CC BY 4.0)을 추가할 수 있습니다. 동작은 푸시 알림이나 허용 목록의 Tesla 명령입니다. |
 | 자동화 실행 이력 | `GET …/automations/:ruleId/runs` | 전송이 중간에 끊긴 명령은 `uncertain`으로 남기고 다시 보내지 않습니다. |
 | 자동화 엔진 | 워커 (60초) | |
 | 임시 스마트 키 발급 · 회수 | `POST·GET /vehicles/:vehicleId/temp-keys`, `DELETE …/:keyId` | 공유 링크를 만들고, 기간과 명령 범위를 제한합니다. |
@@ -237,8 +237,14 @@ CSV 내보내기 규칙 (주행·충전 공통):
 | `09-alerts-push.sql` | 알림, 푸시, 경고 코드 사전 |
 | `10-users-subscriptions.sql` | 소셜 계정, 세션, 구독 |
 | `11-user-devices.sql` | 푸시 기기 등록 시각 (기기 수 제한용) |
+| `12-location-consent.sql` | 차 위치 동의 상태, 동의 이력, 위치 이용 기록 |
+| `13-tesla-usage.sql` | Tesla 월별 사용량, 14일 체험 VIN 해시, 텔레메트리 모드 |
+| `14-charging-bay.sql` | 충전 구역 과태료 알림 여부 |
+| `15-alert-words.sql` | 차량 경고 코드 쉬운 한국어 안내 |
+| `16-languages.sql` | 기기별 푸시 언어 설정 |
 | `17-warranty-guard.sql` | 차 받은 날, 고장·수리 기록, 고장으로 볼 경고 코드 표시 |
 | `18-insurance-guard.sql` | 보험 만기와 내비 앱, 길 안내를 보낸 시각, 차에 목적지를 달라고 할지 |
+| `19-telemetry-disconnect-retry.sql` | 계정 삭제 시 실패한 Tesla 텔레메트리 해제 재시도 큐 (최대 7일) |
 
 ## 12. 출시 전 확인할 점
 

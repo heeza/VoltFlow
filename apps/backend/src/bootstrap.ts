@@ -28,6 +28,7 @@ export function configureApp(app: INestApplication): void {
       { path: 'privacy', method: RequestMethod.GET },
       { path: 'terms', method: RequestMethod.GET },
       { path: 'delete-account', method: RequestMethod.GET },
+      { path: 'support', method: RequestMethod.GET },
     ],
   });
   app.enableCors();
