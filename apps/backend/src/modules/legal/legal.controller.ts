@@ -1,5 +1,6 @@
 import { Controller, Get, Header, Inject } from '@nestjs/common';
 import { Public } from '../auth/public.decorator';
+import { deleteAccountText } from './delete-account-text';
 import { LEGAL_PAGE_CSP, legalPage } from './legal-page';
 import { LEGAL_CONFIG, type LegalConfig } from './legal.config';
 import { privacyText } from './privacy-text';
@@ -11,10 +12,12 @@ import { termsText } from './terms-text';
 export class LegalController {
   private readonly privacyPage: string;
   private readonly termsPage: string;
+  private readonly deleteAccountPage: string;
 
   constructor(@Inject(LEGAL_CONFIG) config: LegalConfig) {
     this.privacyPage = legalPage(privacyText, config, { path: '/terms', label: '이용약관 보기' });
     this.termsPage = legalPage(termsText, config, { path: '/privacy', label: '개인정보 처리방침 보기' });
+    this.deleteAccountPage = legalPage(deleteAccountText, config, { path: '/privacy', label: '개인정보 처리방침 보기' });
   }
 
   @Get('privacy')
@@ -33,5 +36,14 @@ export class LegalController {
   @Header('Content-Security-Policy', LEGAL_PAGE_CSP)
   terms(): string {
     return this.termsPage;
+  }
+
+  @Get('delete-account')
+  @Header('Content-Type', 'text/html; charset=utf-8')
+  @Header('Cache-Control', 'public, max-age=300')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Header('Content-Security-Policy', LEGAL_PAGE_CSP)
+  deleteAccount(): string {
+    return this.deleteAccountPage;
   }
 }

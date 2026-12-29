@@ -221,8 +221,14 @@ class DemoServer extends http.BaseClient {
   static List<Json> _madeUpDrives(DateTime now) {
     final random = Random(3);
     final all = <Json>[];
+    var been = false;
     for (var i = 1; i <= 60; i++) {
       final at = _midnight(now, i), korean = at.add(const Duration(hours: 9));
+      // A Saturday at the sea for the drive diary, never the newest drive.
+      if (korean.weekday == 6 && i > 2 && !been) {
+        been = true;
+        all.addAll(_dayAtTheSea(at));
+      }
       if (korean.weekday > 5) continue;
       for (final back in [true, false]) {
         final from = back ? _work : _home, to = back ? _home : _work;
@@ -235,6 +241,28 @@ class DemoServer extends http.BaseClient {
           'startLat': from.lat, 'startLng': from.lng, 'endLat': to.lat, 'endLng': to.lng, 'town': town,
         });
       }
+    }
+    return all;
+  }
+
+  /// Jumunjin beach, tofu in Chodang, coffee at Anmok, the pass at Daegwallyeong and home again, newest first.
+  static List<Json> _dayAtTheSea(DateTime midnight) {
+    const legs = [
+      (at: 290, minutes: 150, km: 231.4, percent: 48, to: (lat: 37.9105, lng: 128.8205)),
+      (at: 515, minutes: 25, km: 17.2, percent: 4, to: (lat: 37.7912, lng: 128.9142)),
+      (at: 600, minutes: 9, km: 4.1, percent: 1, to: (lat: 37.7718, lng: 128.9475)),
+      (at: 800, minutes: 48, km: 31.6, percent: 11, to: (lat: 37.6880, lng: 128.7560)),
+      (at: 935, minutes: 160, km: 204.8, percent: 38, to: _home),
+    ];
+    var from = _home;
+    final all = <Json>[];
+    for (final (i, leg) in legs.indexed) {
+      all.insert(0, {
+        'id': 'sea$i', 'startedAt': _iso(midnight.add(Duration(minutes: leg.at))), 'distanceKm': leg.km, 'durationMin': leg.minutes,
+        'efficiencyWhPerKm': (leg.percent * 780 / leg.km).round(), 'socUsed': leg.percent, 'avgOutsideTempC': 2 + i,
+        'startLat': from.lat, 'startLng': from.lng, 'endLat': leg.to.lat, 'endLng': leg.to.lng, 'town': false,
+      });
+      from = leg.to;
     }
     return all;
   }
@@ -551,6 +579,10 @@ class DemoServer extends http.BaseClient {
 
   static List<List<Object>> _route(Json drive) {
     final start = DateTime.parse(drive['startedAt'] as String), length = Duration(minutes: drive['durationMin'] as int);
+    // Too few points for "내가 켠 도시", which would draw a car across the mountains.
+    if ('${drive['id']}'.startsWith('sea')) {
+      return [[drive['startLat']!, drive['startLng']!, _iso(start)], [drive['endLat']!, drive['endLng']!, _iso(start.add(length))]];
+    }
     final back = drive['startLat'] == _work.lat, road = drive['town'] == true ? _townRoad : _road, last = road.length ~/ 2 - 1;
     return [
       for (var i = 0; i <= last; i++)

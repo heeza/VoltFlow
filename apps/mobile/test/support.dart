@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,9 @@ import 'package:voltflow/app.dart';
 import 'package:voltflow/core/api_client.dart';
 import 'package:voltflow/core/providers.dart';
 import 'package:voltflow/core/session.dart';
+import 'package:voltflow/features/diary/diary.dart';
+import 'package:voltflow/features/diary/outing.dart';
+import 'package:voltflow/features/diary/phone_photos.dart';
 import 'package:voltflow/features/pro/store.dart';
 import 'package:voltflow/features/auth/social_sign_in.dart';
 import 'package:voltflow/features/push/push_platform.dart';
@@ -111,10 +115,60 @@ Future<MemoryTokens> pumpApp(WidgetTester tester, FakeServer server, {MemoryToke
       if (social != null) socialSignInProvider.overrideWithValue(social),
       if (store != null) storeProvider.overrideWithValue(store),
       clockProvider.overrideWithValue(() => now),
+      // Files need the real clock; test/diary_test.dart has it.
+      diaryRootProvider.overrideWith((_) async => null),
       apiProvider.overrideWith((ref) => ApiClient(origin: 'http://server', holder: ref.read(sessionProvider.notifier), client: server)),
     ],
     child: const VoltFlowApp(),
   ));
   await tester.pumpAndSettle();
   return saved;
+}
+
+/// A phone with [photos], whose saved picture is the file in [picture].
+class FakePhotos extends PhonePhotos {
+  FakePhotos(this.root, {this.photos = const [], this.picture});
+  final Directory root;
+  List<Picked> photos;
+  String? Function(String ref)? picture;
+  String? backup;
+
+  @override
+  Future<String> folder() async => root.path;
+  @override
+  Future<List<Picked>> pick() async => photos;
+  @override
+  Future<void> save(String ref, String path) async {
+    final from = picture?.call(ref);
+    from == null ? File(path).writeAsStringSync('photo $ref') : File(from).copySync(path);
+  }
+
+  @override
+  Future<String?> open() async => backup;
+  @override
+  Future<({String? city, String? spot})> name(double lat, double lng, String language) async => switch (lat) {
+        // A map service answers in the language it is asked in.
+        _ when language != 'ko' => (city: null, spot: null),
+        > 37.9 => (city: '강릉시', spot: '주문진읍'),
+        > 37.79 => (city: '강릉시', spot: '초당동'),
+        > 37.75 => (city: '강릉시', spot: '견소동'),
+        _ => (city: '평창군', spot: '대관령면'),
+      };
+}
+
+/// The sample car's day at the sea with photos, words and names, without a file: tests without a real clock can't read one.
+class KeptDiary extends DiaryBook {
+  @override
+  Future<Diary> build() async => Diary(
+        photos: [for (final (i, stop) in ['sea0', 'sea0', 'sea0', 'sea1', 'sea2', 'sea2'].indexed) DiaryPhoto('$i.jpg', taken: now, stop: stop)],
+        lines: const {'sea0': 'Schönes Wetter.'},
+        found: const {
+          'sea0': {'city': 'Gangneung-si', 'spot': 'Jumunjin-eup'}, 'sea1': {'city': 'Gangneung-si', 'spot': 'Chodang-dong'},
+          'sea2': {'city': 'Gangneung-si', 'spot': 'Gyeonso-dong'}, 'sea3': {'city': 'Pyeongchang-gun', 'spot': 'Daegwallyeong-myeon'},
+        },
+      );
+  @override
+  String pathOf(DiaryPhoto photo) => '/nowhere/${photo.file}';
+  @override
+  Future<void> findNames(Outing outing) async {}
 }

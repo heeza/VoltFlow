@@ -12,6 +12,7 @@ import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/icons.dart';
+import '../diary/diary.dart';
 import '../drives/drives_screen.dart' show RoadPainter;
 
 /// Agree to, pause or withdraw the use of the car's location, and read how it was used.
@@ -36,6 +37,7 @@ class _LocationScreenState extends ConsumerState<LocationScreen> with SheetWork 
         ref.invalidate(locationUsesProvider);
         ref.invalidate(vehicleStateProvider);
         if (status == null) {
+          await forgetDiaryPlaces(ref);
           ref.invalidate(drivesProvider);
           ref.invalidate(driveTrackProvider);
           ref.invalidate(chargesProvider);

@@ -8,7 +8,7 @@ import { LocationConsentStore, type ConsentStatus, type LocationConsent } from '
 import type { LocationUseKind } from './location-use-sql';
 
 /** The wording the user agreed to. Raise it, and ask again, when the location part of the terms changes. */
-export const LOCATION_TERMS_VERSION = '2026-12-24';
+export const LOCATION_TERMS_VERSION = '2026-12-28';
 export const LOCATION_CACHE = Symbol('LOCATION_CACHE');
 
 const HOUR_MS = 3_600_000;

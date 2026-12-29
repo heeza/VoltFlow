@@ -11,6 +11,7 @@ class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     private var waiting: String? = null
     private var push: Push? = null
+    private var photos: Photos? = null
     private var fresh = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -33,12 +34,22 @@ class MainActivity : FlutterActivity() {
             }
         }
         push = Push(this, flutterEngine.dartExecutor.binaryMessenger).also { if (fresh) it.opened(intent) }
+        photos = Photos(this, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         push?.close()
         push = null
+        photos?.close()
+        photos = null
         super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    @Deprecated("FlutterActivity is no ComponentActivity, so there is no newer way")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        photos?.onActivityResult(requestCode, if (resultCode == RESULT_OK) data else null)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
