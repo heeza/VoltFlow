@@ -76,7 +76,7 @@ class DemoStore implements Store {
   Stream<List<Payment>> get payments => _payments.stream;
   @override
   Future<List<ProOffer>> offers() async => const [
-        ProOffer(term: Term.yearly, price: '₩49,000', amount: 49000, currency: 'KRW'),
+        ProOffer(term: Term.yearly, price: '₩39,000', amount: 39000, currency: 'KRW'),
         ProOffer(term: Term.monthly, price: '₩5,900', amount: 5900, currency: 'KRW'),
       ];
   @override

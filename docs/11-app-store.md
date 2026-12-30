@@ -15,7 +15,7 @@
    - APNs 키: 서버의 `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY`, `APNS_BUNDLE_ID=kr.voltflow.app`, `APNS_PRODUCTION=true`
    - Sign in with Apple 키: 서버의 `APPLE_SIGN_IN_KEY_ID`, `APPLE_SIGN_IN_TEAM_ID`, `APPLE_SIGN_IN_PRIVATE_KEY`. 계정을 지울 때 애플 로그인 연결도 끊는 데 쓴다. 애플이 요구하는 동작이다.
 4. 서버에서 `SOCIAL_LOGIN_APPLE_ENABLED=true`, `APPLE_CLIENT_IDS=kr.voltflow.app`을 켠다.
-5. 구독 그룹 하나에 `voltflow_pro_yearly`(49,000원)와 `voltflow_pro_monthly`(5,900원)를 만든다. 스토어의 무료 체험은 만들지 않는다. 서버 값은 `apps/mobile/README.md`의 "인앱 결제"에 있다.
+5. 구독 그룹 하나에 `voltflow_pro_yearly`(출시 가격 39,000원)와 `voltflow_pro_monthly`(5,900원)를 만든다. 스토어의 무료 체험은 만들지 않는다. 서버 값은 `apps/mobile/README.md`의 "인앱 결제"에 있다.
 6. App Store Connect의 서버 알림 주소(프로덕션, 샌드박스)를 `https://api.voltflow.co.kr/api/v1/store-notifications/apple`, Version 2로 넣는다.
 7. `ios/Flutter/Keys.xcconfig`에 `KAKAO_NATIVE_APP_KEY`와 `DEVELOPMENT_TEAM`을 넣고 `flutter build ipa --release --dart-define-from-file=app_config.json`으로 만들어 올린다.
 8. TestFlight 내부 테스트로 진짜 아이폰에서 아래 3절을 확인한다.

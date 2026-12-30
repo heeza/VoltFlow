@@ -102,7 +102,7 @@ void main() {
     await tap(tester, find.byType(Switch).first);
     await tap(tester, find.text('요금제'));
     expect(find.text(keepWords('Pro로 다시 연결하기')), findsOneWidget);
-    await tap(tester, find.text('1년에 49,000원으로 시작하기'));
+    await tap(tester, find.text('1년에 39,000원으로 시작하기'));
     expect(find.text('Pro를 쓰고 있습니다'), findsOneWidget);
     expect(find.byType(Switch), findsNothing);
   });
